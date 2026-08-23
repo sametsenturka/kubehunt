@@ -27,6 +27,9 @@ func TestRuleMetadata(t *testing.T) {
 		if !hasMapping(metadata.OWASPMappings, "K07", rules.MappingPrimary) {
 			t.Errorf("missing K07 primary mapping for %q: %#v", metadata.ID, metadata.OWASPMappings)
 		}
+		if metadata.ID == "KSCAN-K07-002" && !hasMapping(metadata.OWASPMappings, "K09", rules.MappingRelated) {
+			t.Errorf("%s missing related K09 mapping: %#v", metadata.ID, metadata.OWASPMappings)
+		}
 	}
 }
 

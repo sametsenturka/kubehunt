@@ -83,11 +83,11 @@ func TestClusterCollectorCollectsAndNormalizesInventory(t *testing.T) {
 		t.Errorf("secret envFrom references were not normalized: %#v", container.SecretEnvironmentSources)
 	}
 	component := state.Pods[0].Spec.Containers[1].ClusterComponent
-	if component == nil || component.Name != "kube-apiserver" || component.Flags["authorization-mode"] != "AlwaysAllow" || component.Flags["anonymous-auth"] != "true" {
+	if component == nil || component.Name != "kube-apiserver" || component.Flags["authorization-mode"] != "AlwaysAllow" || component.Flags["anonymous-auth"] != "true" || component.Flags["audit-policy-file"] != "configured" || component.Flags["audit-log-path"] != "empty" {
 		t.Errorf("cluster component configuration was not safely normalized: %#v", component)
 	}
 	normalizedState := fmt.Sprintf("%#v", state)
-	for _, forbidden := range []string{"literal-secret-canary", "component-secret-canary"} {
+	for _, forbidden := range []string{"literal-secret-canary", "component-secret-canary", "audit-policy-path-canary"} {
 		if strings.Contains(normalizedState, forbidden) {
 			t.Fatalf("normalized state retained sensitive raw value %q", forbidden)
 		}
@@ -112,12 +112,12 @@ func TestNormalizeClusterComponentIsExactAndDataMinimized(t *testing.T) {
 	normalized := normalizeContainer(corev1.Container{
 		Name:  "control-plane",
 		Image: "registry.k8s.io/kubelet@sha256:0123456789abcdef",
-		Args:  []string{"--authorization-mode=Webhook,AlwaysAllow", "--read-only-port", "10255", "--bootstrap-token", "component-secret-canary"},
+		Args:  []string{"--authorization-mode=Webhook,AlwaysAllow", "--read-only-port", "10255", "--anonymous-auth=true", "--bootstrap-token", "component-secret-canary"},
 	})
 	if normalized.ClusterComponent == nil || normalized.ClusterComponent.Name != "kubelet" {
 		t.Fatalf("component = %#v, want kubelet recognized from image digest", normalized.ClusterComponent)
 	}
-	if got := normalized.ClusterComponent.Flags; len(got) != 2 || got["authorization-mode"] != "AlwaysAllow" || got["read-only-port"] != "10255" {
+	if got := normalized.ClusterComponent.Flags; len(got) != 3 || got["authorization-mode"] != "AlwaysAllow" || got["read-only-port"] != "10255" || got["anonymous-auth"] != "true" {
 		t.Fatalf("component flags = %#v, want only sanitized allowlisted flags", got)
 	}
 	if strings.Contains(fmt.Sprintf("%#v", normalized), "component-secret-canary") {
@@ -217,7 +217,7 @@ func inventoryObjects(privileged *bool) []runtime.Object {
 		Name:    "kube-apiserver",
 		Image:   "registry.k8s.io/kube-apiserver:v1.35.0",
 		Command: []string{"kube-apiserver"},
-		Args:    []string{"--authorization-mode", "Node,RBAC,AlwaysAllow", "--anonymous-auth=true", "--token=component-secret-canary"},
+		Args:    []string{"--authorization-mode", "Node,RBAC,AlwaysAllow", "--anonymous-auth=true", "--audit-policy-file=C:/audit-policy-path-canary/policy.yaml", "--audit-log-path=", "--token=component-secret-canary"},
 	}}, Volumes: []corev1.Volume{{Name: "host", VolumeSource: corev1.VolumeSource{HostPath: &corev1.HostPathVolumeSource{Path: "/etc"}}}}}
 	ignore := admissionv1.Ignore
 	return []runtime.Object{

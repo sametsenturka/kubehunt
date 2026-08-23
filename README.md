@@ -6,7 +6,7 @@
 </div>
 
 > [!IMPORTANT]
-> KubeHunt is under active development. The current version provides cluster inventory, partial K01-K08 deterministic checks, and initial evidence-backed attack-path correlation. It does not yet provide JSON/SARIF output, CI severity gates, K09-K10 rules, or prebuilt release binaries.
+> KubeHunt is under active development. The current version provides cluster inventory, bounded K01-K10 deterministic checks, and initial evidence-backed attack-path correlation. It does not yet provide JSON/SARIF output, CI severity gates, formal category coverage output, or prebuilt release binaries.
 
 ## What KubeHunt does
 
@@ -25,6 +25,8 @@ Current capabilities include:
 - OWASP K06:2025 potential Service, Ingress, and Kubernetes API endpoint exposure indicators.
 - OWASP K07:2025 checks for explicit insecure flags on recognized kube-apiserver, kubelet, and etcd containers.
 - OWASP K08:2025 indicators for workload identities, metadata-service egress, and static cloud credential references.
+- OWASP K09:2025 checks for anonymous RBAC, default ServiceAccount credential automount, and explicit kubelet anonymous authentication.
+- OWASP K10:2025 checks for explicit empty API-server audit policy and local audit log settings.
 - Analysis of regular and init containers, plus ephemeral containers where the applicable rule supports them.
 - Deduplication of supported controller templates and their child Pods.
 - An in-memory attack graph with stable node identifiers and evidence-bearing semantic edges.
@@ -342,6 +344,33 @@ K08 reports bounded Kubernetes-side indicators, not proof that cloud access or l
 
 Cloud annotation values are not copied into finding evidence, and Secret values are never requested. NetworkPolicy analysis honors `ipBlock.except` and port constraints, but it cannot prove CNI enforcement or metadata reachability. KubeHunt does not inspect cloud IAM policies, node roles, external identity federation, IMDS configuration, credential lifetime, or runtime use; K08 coverage therefore remains partial.
 
+### OWASP K09:2025 — Broken Authentication Mechanisms
+
+K09 evaluates Kubernetes-side authentication and credential exposure evidence:
+
+| Rule | Detection | Default severity |
+| --- | --- | --- |
+| `KSCAN-K09-001` | `system:unauthenticated` or `system:anonymous` receives effective RBAC permissions beyond reviewed GET-only health/version endpoints | Medium, adjusted by scope and permission impact |
+| `KSCAN-K09-002` | Workload using the `default` ServiceAccount has API credential automount effectively enabled | Medium |
+| `KSCAN-K09-003` | Recognized kubelet container explicitly sets `anonymous-auth=true` | High |
+
+The existing API-server anonymous-auth finding, `KSCAN-K07-002`, now has K09 as a related mapping instead of producing a duplicate finding. Default ServiceAccount evaluation applies Pod-level precedence over the collected ServiceAccount setting and only uses Kubernetes' default-true behavior when enough state is present to resolve it.
+
+KubeHunt cannot evaluate complete API-server AuthenticationConfiguration, OIDC or webhook authenticators, MFA and IdP policy, client-certificate revocation or lifetime, issued-token lifetime, or long-lived manually created ServiceAccount token Secrets. K09 coverage remains partial.
+
+### OWASP K10:2025 — Inadequate Logging And Monitoring
+
+K10 reports only explicit audit configuration visible on recognized kube-apiserver containers:
+
+| Rule | Detection | Default severity |
+| --- | --- | --- |
+| `KSCAN-K10-001` | `audit-policy-file` is explicitly empty | High |
+| `KSCAN-K10-002` | Local `audit-log-path` is explicitly empty | Low |
+
+Audit paths are reduced to `empty` or `configured`; filesystem paths are not retained. Missing flags are not findings because image defaults, wrapper commands, managed control planes, or other configuration may be invisible. An empty local log path does not prove that an audit webhook is absent.
+
+KubeHunt cannot inspect audit policy contents, audit events, webhook delivery, retention, tamper resistance, node/workload log collection, SIEM ingestion, alerting, or incident response. It does not infer monitoring effectiveness from logging DaemonSet names or images. K10 coverage remains partial.
+
 ## Attack-path correlation
 
 KubeHunt builds an in-memory directed graph from observed Kubernetes resources. Nodes use stable identifiers; edges have semantic types, confidence, scope, and supporting evidence. No external graph database is required.
@@ -450,7 +479,7 @@ CLI
   -> kubeconfig + guarded client-go client
   -> Kubernetes collectors
   -> normalized ClusterState
-  -> deterministic K01-K08 rule engine
+  -> deterministic K01-K10 rule engine
   -> in-memory relationship graph
   -> deterministic attack-path correlator
   -> terminal reporter
@@ -479,8 +508,8 @@ KubeHunt is mapped to OWASP Kubernetes Top 10:2025; it is not “OWASP compliant
 | K06 Overly Exposed Kubernetes Components | Partially implemented with potential exposure indicators for Services, Ingresses, and literal API endpoint IPs; Internet reachability, source restrictions, kubelet, and etcd exposure are not assessed. |
 | K07 Misconfigured and Vulnerable Cluster Components | Partially implemented for explicit insecure flags visible on recognized kube-apiserver, kubelet, and etcd Pod/container specifications; host configuration, managed components, versions, patch state, and CVE intelligence are not assessed. |
 | K08 Cluster to Cloud Lateral Movement | Partially implemented for recognized ServiceAccount cloud-identity annotations, explicit metadata-endpoint egress intent, host-network identity combinations, and cloud credential-shaped Secret environment references; effective IAM and reachability are not assessed. |
-| K09 Broken Authentication Mechanisms | Not assessed. |
-| K10 Inadequate Logging and Monitoring | Not assessed. |
+| K09 Broken Authentication Mechanisms | Partially implemented for anonymous native RBAC, default ServiceAccount credential automount, and explicit kubelet/API-server anonymous-auth evidence; external identity, MFA, certificate and token lifecycle remain unassessed. |
+| K10 Inadequate Logging and Monitoring | Partially implemented for explicit visible kube-apiserver audit policy and local log settings; policy contents, alternate delivery, retention, node/workload logs, alerting, and response remain unassessed. |
 
 The CLI does not yet emit a formal category coverage report. Until that capability exists, the absence of findings in an unimplemented category must not be interpreted as a pass.
 
@@ -496,6 +525,8 @@ The CLI does not yet emit a formal category coverage report. Until that capabili
 - K06 reports potential exposure from explicit configuration and does not claim Internet accessibility.
 - K07 observes only explicit allowlisted flags on recognized component containers; hidden configuration, host processes, component versions, patch state, and vulnerability status remain unknown.
 - K08 reports Kubernetes-side cloud trust and credential-path indicators; it cannot determine effective cloud permissions, metadata reachability, credential validity, or lateral movement.
+- K09 cannot establish the cluster's complete authentication posture from kubeconfig and native API resources; external identity and credential lifecycle remain unknown.
+- K10 observes only explicit allowlisted audit flags on recognized kube-apiserver containers and cannot validate an end-to-end logging or monitoring pipeline.
 - Jobs, CronJobs, and ReplicaSets are not implemented as first-class desired-state targets; K01-specific ephemeral-container checks are also not implemented.
 - API-server admission defaults, runtime behavior, cloud networking, CNI enforcement, control-plane configuration beyond the selected endpoint, node configuration, audit pipelines, and verified Internet reachability are not visible.
 - Collection failures currently stop the scan with an incomplete-inventory error rather than producing a machine-readable partial-coverage report.
@@ -578,7 +609,7 @@ Near-term work includes:
 - JSON and SARIF 2.1.0 reporters.
 - CI severity thresholds with `--fail-on`.
 - Transparent contextual risk scoring.
-- Broader control-plane, kubelet, etcd, CNI, and cloud-provider visibility for deeper K05-K08 coverage.
+- Broader control-plane, kubelet, etcd, CNI, cloud-provider, authentication, and observability visibility for deeper K05-K10 coverage.
 - Safe Secret metadata collection without Secret payloads.
 - Versioned, checksummed cross-platform GitHub Releases.
 - A Kubernetes compatibility matrix and integration-test environments.

@@ -11,7 +11,10 @@ import (
 	workloadtarget "github.com/sametsenturka/kubehunt/internal/rules/workload"
 )
 
-var category = domain.OWASPCategory{ID: "K07", Version: "2025", Title: "Misconfigured And Vulnerable Cluster Components"}
+var (
+	category    = domain.OWASPCategory{ID: "K07", Version: "2025", Title: "Misconfigured And Vulnerable Cluster Components"}
+	categoryK09 = domain.OWASPCategory{ID: "K09", Version: "2025", Title: "Broken Authentication Mechanisms"}
+)
 
 type workloadRule struct {
 	metadata  rules.Metadata
@@ -48,14 +51,24 @@ func (rule workloadRule) Evaluate(ctx context.Context, state domain.ClusterState
 func Rules() []rules.Rule {
 	return []rules.Rule{
 		newRule("KSCAN-K07-001", "kube-apiserver uses AlwaysAllow authorization", "A recognized kube-apiserver container explicitly includes AlwaysAllow in its authorization modes, allowing authenticated requests without policy authorization.", domain.SeverityCritical, "kube-apiserver", "authorization-mode", "Remove AlwaysAllow and configure reviewed authorization modes such as Node and RBAC, then verify bootstrap and control-plane access paths.", containsAlwaysAllow),
-		newRule("KSCAN-K07-002", "kube-apiserver explicitly enables anonymous authentication", "A recognized kube-apiserver container explicitly enables anonymous authentication, expanding the unauthenticated API surface subject to its authorization configuration.", domain.SeverityMedium, "kube-apiserver", "anonymous-auth", "Disable anonymous authentication where operationally possible, or tightly constrain anonymous authorization and non-resource endpoints with reviewed policy.", isTrue),
+		withRelatedK09(newRule("KSCAN-K07-002", "kube-apiserver explicitly enables anonymous authentication", "A recognized kube-apiserver container explicitly enables anonymous authentication, expanding the unauthenticated API surface subject to its authorization configuration.", domain.SeverityMedium, "kube-apiserver", "anonymous-auth", "Disable anonymous authentication where operationally possible, or tightly constrain anonymous authorization and non-resource endpoints with reviewed policy.", isTrue)),
 		newRule("KSCAN-K07-003", "kubelet uses AlwaysAllow authorization", "A recognized kubelet container explicitly uses AlwaysAllow authorization instead of enforcing webhook authorization decisions.", domain.SeverityHigh, "kubelet", "authorization-mode", "Configure kubelet authorization mode Webhook with kubelet authentication and API-server authorization controls appropriate for the distribution.", containsAlwaysAllow),
 		newRule("KSCAN-K07-004", "kubelet read-only port explicitly enabled", "A recognized kubelet container explicitly configures a positive unauthenticated read-only port.", domain.SeverityHigh, "kubelet", "read-only-port", "Set the kubelet read-only port to 0 and use authenticated, authorized kubelet endpoints for required monitoring and administration.", isPositiveInteger),
 		newRule("KSCAN-K07-005", "etcd client certificate authentication explicitly disabled", "A recognized etcd container explicitly disables client certificate authentication for its client listener.", domain.SeverityHigh, "etcd", "client-cert-auth", "Enable client certificate authentication, use a trusted client CA, require TLS on client URLs, and rotate any credentials exposed under the previous configuration.", isFalse),
 	}
 }
 
-func newRule(id, title, description string, severity domain.Severity, component, flag, remediation string, insecure func(string) bool) rules.Rule {
+func withRelatedK09(rule workloadRule) workloadRule {
+	rule.metadata.OWASPMappings = append(rule.metadata.OWASPMappings, rules.OWASPMapping{
+		TaxonomyID: rules.OWASPTaxonomyID,
+		Category:   categoryK09,
+		Type:       rules.MappingRelated,
+		Rationale:  "Anonymous API-server authentication directly expands the unauthenticated request surface.",
+	})
+	return rule
+}
+
+func newRule(id, title, description string, severity domain.Severity, component, flag, remediation string, insecure func(string) bool) workloadRule {
 	return workloadRule{
 		metadata: rules.Metadata{
 			ID:                    id,

@@ -20,6 +20,8 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k06"
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k07"
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k08"
+	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k09"
+	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k10"
 	"github.com/sametsenturka/kubehunt/internal/rules/engine"
 )
 
@@ -64,6 +66,8 @@ func NewScanner() *Scanner {
 	registeredRules = append(registeredRules, k06.Rules()...)
 	registeredRules = append(registeredRules, k07.Rules()...)
 	registeredRules = append(registeredRules, k08.Rules()...)
+	registeredRules = append(registeredRules, k09.Rules()...)
+	registeredRules = append(registeredRules, k10.Rules()...)
 	ruleEngine, err := engine.New(registeredRules...)
 	return &Scanner{
 		Clients:             kubeclient.DefaultProvider{},

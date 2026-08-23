@@ -14,7 +14,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/kube/collectors"
 )
 
-func TestNewScannerRegistersK01ThroughK08Rules(t *testing.T) {
+func TestNewScannerRegistersK01ThroughK10Rules(t *testing.T) {
 	t.Parallel()
 
 	trueValue := true
@@ -28,7 +28,7 @@ func TestNewScannerRegistersK01ThroughK08Rules(t *testing.T) {
 			Spec: domain.PodSpec{ServiceAccountName: "cloud-app", Containers: []domain.Container{{
 				Name: "app", SecurityContext: domain.ContainerSecurityContext{Privileged: &trueValue},
 				SecretEnvironmentVariables: []domain.SecretEnvironmentVariable{{Name: "TOKEN", SecretName: "credentials", SecretKey: "token"}},
-				ClusterComponent:           &domain.ClusterComponentConfiguration{Name: "kube-apiserver", Flags: map[string]string{"authorization-mode": "AlwaysAllow"}},
+				ClusterComponent:           &domain.ClusterComponentConfiguration{Name: "kube-apiserver", Flags: map[string]string{"authorization-mode": "AlwaysAllow", "audit-policy-file": "empty"}},
 			}}},
 		}},
 		ServiceAccounts: []domain.ServiceAccount{{Metadata: domain.Metadata{Name: "cloud-app", Namespace: "team-a", Annotations: map[string]string{"eks.amazonaws.com/role-arn": "arn:aws:iam::123456789012:role/app"}}}},
@@ -39,7 +39,10 @@ func TestNewScannerRegistersK01ThroughK08Rules(t *testing.T) {
 		ClusterRoleBindings: []domain.RoleBinding{{
 			Metadata: domain.Metadata{Name: "secret-reader"},
 			RoleRef:  domain.RoleReference{APIGroup: "rbac.authorization.k8s.io", Kind: "ClusterRole", Name: "secret-reader"},
-			Subjects: []domain.Subject{{APIGroup: "rbac.authorization.k8s.io", Kind: "User", Name: "alice"}},
+			Subjects: []domain.Subject{
+				{APIGroup: "rbac.authorization.k8s.io", Kind: "User", Name: "alice"},
+				{APIGroup: "rbac.authorization.k8s.io", Kind: "Group", Name: "system:unauthenticated"},
+			},
 		}},
 		Services: []domain.Service{{Metadata: domain.Metadata{Name: "public", Namespace: "team-a"}, Type: "LoadBalancer"}},
 	}
@@ -51,7 +54,7 @@ func TestNewScannerRegistersK01ThroughK08Rules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v", err)
 	}
-	wanted := map[string]bool{"KSCAN-K01-001": false, "KSCAN-K02-003": false, "KSCAN-K03-001": false, "KSCAN-K04-001": false, "KSCAN-K05-001": false, "KSCAN-K06-001": false, "KSCAN-K07-001": false, "KSCAN-K08-001": false}
+	wanted := map[string]bool{"KSCAN-K01-001": false, "KSCAN-K02-003": false, "KSCAN-K03-001": false, "KSCAN-K04-001": false, "KSCAN-K05-001": false, "KSCAN-K06-001": false, "KSCAN-K07-001": false, "KSCAN-K08-001": false, "KSCAN-K09-001": false, "KSCAN-K10-001": false}
 	for _, finding := range findings {
 		if _, exists := wanted[finding.RuleID]; exists {
 			wanted[finding.RuleID] = true

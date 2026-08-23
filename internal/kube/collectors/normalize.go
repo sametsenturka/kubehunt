@@ -162,9 +162,12 @@ func normalizeEphemeralContainer(container corev1.EphemeralContainer) domain.Con
 var clusterComponentFlags = map[string]map[string]struct{}{
 	"kube-apiserver": {
 		"anonymous-auth":     {},
+		"audit-log-path":     {},
+		"audit-policy-file":  {},
 		"authorization-mode": {},
 	},
 	"kubelet": {
+		"anonymous-auth":     {},
 		"authorization-mode": {},
 		"read-only-port":     {},
 	},
@@ -272,6 +275,11 @@ func safeComponentFlagValue(name, value string) (string, bool) {
 			return "", false
 		}
 		return strconv.Itoa(parsed), true
+	case "audit-log-path", "audit-policy-file":
+		if strings.TrimSpace(value) == "" {
+			return "empty", true
+		}
+		return "configured", true
 	default:
 		return "", false
 	}
