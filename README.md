@@ -6,7 +6,7 @@
 </div>
 
 > [!IMPORTANT]
-> KubeHunt is under active development. The current version provides cluster inventory, K01-K06 deterministic checks, and initial evidence-backed attack-path correlation. It does not yet provide JSON/SARIF output, CI severity gates, K07-K10 rules, or prebuilt release binaries.
+> KubeHunt is under active development. The current version provides cluster inventory, partial K01-K08 deterministic checks, and initial evidence-backed attack-path correlation. It does not yet provide JSON/SARIF output, CI severity gates, K09-K10 rules, or prebuilt release binaries.
 
 ## What KubeHunt does
 
@@ -23,7 +23,9 @@ Current capabilities include:
 - OWASP K04:2025 Pod Security Admission, ValidatingAdmissionPolicy, and validating webhook checks.
 - OWASP K05:2025 per-Pod native NetworkPolicy isolation and broad allow-rule checks.
 - OWASP K06:2025 potential Service, Ingress, and Kubernetes API endpoint exposure indicators.
-- Analysis of regular and init containers, plus ephemeral containers for K03 Secret environment references.
+- OWASP K07:2025 checks for explicit insecure flags on recognized kube-apiserver, kubelet, and etcd containers.
+- OWASP K08:2025 indicators for workload identities, metadata-service egress, and static cloud credential references.
+- Analysis of regular and init containers, plus ephemeral containers where the applicable rule supports them.
 - Deduplication of supported controller templates and their child Pods.
 - An in-memory attack graph with stable node identifiers and evidence-bearing semantic edges.
 - High-confidence correlation for Pod creation and RBAC modification opportunities.
@@ -313,6 +315,33 @@ K06 emits bounded potential-exposure indicators:
 
 These findings do not claim that a Service, Ingress, or API endpoint is reachable from the Internet. KubeHunt does not resolve endpoint hostnames, probe routes, verify that an Ingress controller exists, or inspect cloud firewalls and authorized-network settings. Kubelet and etcd exposure are not assessed by the current inventory.
 
+### OWASP K07:2025 — Misconfigured And Vulnerable Cluster Components
+
+K07 recognizes kube-apiserver, kubelet, and etcd containers by an exact container name, image basename, or executable basename. It retains only a small allowlist of security-relevant flag values in the normalized state; raw command arrays, arguments, and non-allowlisted flags are discarded.
+
+| Rule | Detection | Default severity |
+| --- | --- | --- |
+| `KSCAN-K07-001` | kube-apiserver explicitly includes `AlwaysAllow` authorization | Critical |
+| `KSCAN-K07-002` | kube-apiserver explicitly sets `anonymous-auth=true` | Medium |
+| `KSCAN-K07-003` | kubelet explicitly sets `authorization-mode=AlwaysAllow` | High |
+| `KSCAN-K07-004` | kubelet explicitly enables a positive `read-only-port` | High |
+| `KSCAN-K07-005` | etcd explicitly sets `client-cert-auth=false` | High |
+
+Only unambiguous, explicit insecure values trigger. Duplicate allowlisted flags are discarded instead of assuming replacement or accumulation semantics. Missing flags do not produce findings because configuration files, distribution defaults, or managed control-plane settings may not be visible in Pod specifications. K07 remains partial: KubeHunt does not collect Nodes or host configuration, identify every component deployment method, maintain CVE intelligence, or claim that an image tag is vulnerable.
+
+### OWASP K08:2025 — Cluster to Cloud Lateral Movement
+
+K08 reports bounded Kubernetes-side indicators, not proof that cloud access or lateral movement is possible:
+
+| Rule | Detection | Default severity |
+| --- | --- | --- |
+| `KSCAN-K08-001` | Workload uses a ServiceAccount with a recognized AWS, GCP, or Azure workload-identity annotation | Info |
+| `KSCAN-K08-002` | Egress NetworkPolicy permits TCP/80 to a known cloud metadata endpoint | Medium |
+| `KSCAN-K08-003` | Host-network workload uses a cloud-mapped ServiceAccount | Medium |
+| `KSCAN-K08-004` | Cloud credential-shaped environment variable is sourced from a Secret reference | Medium |
+
+Cloud annotation values are not copied into finding evidence, and Secret values are never requested. NetworkPolicy analysis honors `ipBlock.except` and port constraints, but it cannot prove CNI enforcement or metadata reachability. KubeHunt does not inspect cloud IAM policies, node roles, external identity federation, IMDS configuration, credential lifetime, or runtime use; K08 coverage therefore remains partial.
+
 ## Attack-path correlation
 
 KubeHunt builds an in-memory directed graph from observed Kubernetes resources. Nodes use stable identifiers; edges have semantic types, confidence, scope, and supporting evidence. No external graph database is required.
@@ -421,7 +450,7 @@ CLI
   -> kubeconfig + guarded client-go client
   -> Kubernetes collectors
   -> normalized ClusterState
-  -> deterministic K01-K06 rule engine
+  -> deterministic K01-K08 rule engine
   -> in-memory relationship graph
   -> deterministic attack-path correlator
   -> terminal reporter
@@ -448,8 +477,8 @@ KubeHunt is mapped to OWASP Kubernetes Top 10:2025; it is not “OWASP compliant
 | K04 Lack of Cluster Level Policy Enforcement | Partially implemented for explicit PSA privileged enforcement, non-denying VAP bindings, and fail-open VAP/webhook settings; cluster defaults and policy-engine CRDs are not assessed. |
 | K05 Missing Network Segmentation Controls | Partially implemented for native per-Pod NetworkPolicy intent; CNI enforcement, runtime flows, vendor policy CRDs, and non-Kubernetes network controls are not assessed. |
 | K06 Overly Exposed Kubernetes Components | Partially implemented with potential exposure indicators for Services, Ingresses, and literal API endpoint IPs; Internet reachability, source restrictions, kubelet, and etcd exposure are not assessed. |
-| K07 Misconfigured and Vulnerable Cluster Components | Not assessed. |
-| K08 Cluster to Cloud Lateral Movement | Not assessed. |
+| K07 Misconfigured and Vulnerable Cluster Components | Partially implemented for explicit insecure flags visible on recognized kube-apiserver, kubelet, and etcd Pod/container specifications; host configuration, managed components, versions, patch state, and CVE intelligence are not assessed. |
+| K08 Cluster to Cloud Lateral Movement | Partially implemented for recognized ServiceAccount cloud-identity annotations, explicit metadata-endpoint egress intent, host-network identity combinations, and cloud credential-shaped Secret environment references; effective IAM and reachability are not assessed. |
 | K09 Broken Authentication Mechanisms | Not assessed. |
 | K10 Inadequate Logging and Monitoring | Not assessed. |
 
@@ -465,6 +494,8 @@ The CLI does not yet emit a formal category coverage report. Until that capabili
 - K04 cannot prove complete cluster-wide policy coverage from Namespace labels and native admission objects alone.
 - K05 models native NetworkPolicy intent but cannot verify CNI enforcement or observed network reachability.
 - K06 reports potential exposure from explicit configuration and does not claim Internet accessibility.
+- K07 observes only explicit allowlisted flags on recognized component containers; hidden configuration, host processes, component versions, patch state, and vulnerability status remain unknown.
+- K08 reports Kubernetes-side cloud trust and credential-path indicators; it cannot determine effective cloud permissions, metadata reachability, credential validity, or lateral movement.
 - Jobs, CronJobs, and ReplicaSets are not implemented as first-class desired-state targets; K01-specific ephemeral-container checks are also not implemented.
 - API-server admission defaults, runtime behavior, cloud networking, CNI enforcement, control-plane configuration beyond the selected endpoint, node configuration, audit pipelines, and verified Internet reachability are not visible.
 - Collection failures currently stop the scan with an incomplete-inventory error rather than producing a machine-readable partial-coverage report.
@@ -547,7 +578,7 @@ Near-term work includes:
 - JSON and SARIF 2.1.0 reporters.
 - CI severity thresholds with `--fail-on`.
 - Transparent contextual risk scoring.
-- Broader control-plane, kubelet, etcd, CNI, and cloud-network visibility for deeper K05/K06 coverage.
+- Broader control-plane, kubelet, etcd, CNI, and cloud-provider visibility for deeper K05-K08 coverage.
 - Safe Secret metadata collection without Secret payloads.
 - Versioned, checksummed cross-platform GitHub Releases.
 - A Kubernetes compatibility matrix and integration-test environments.

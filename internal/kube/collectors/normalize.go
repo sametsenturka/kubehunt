@@ -2,6 +2,9 @@ package collectors
 
 import (
 	"fmt"
+	"path"
+	"strconv"
+	"strings"
 
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -134,6 +137,7 @@ func normalizeContainer(container corev1.Container) domain.Container {
 	return domain.Container{
 		Name:                       container.Name,
 		Image:                      container.Image,
+		ClusterComponent:           normalizeClusterComponent(container.Name, container.Image, container.Command, container.Args),
 		SecurityContext:            normalizeContainerSecurityContext(container.SecurityContext),
 		VolumeMounts:               normalizeVolumeMounts(container.VolumeMounts),
 		Limits:                     normalizeResourceList(container.Resources.Limits),
@@ -147,10 +151,129 @@ func normalizeEphemeralContainer(container corev1.EphemeralContainer) domain.Con
 	return domain.Container{
 		Name:                       container.Name,
 		Image:                      container.Image,
+		ClusterComponent:           normalizeClusterComponent(container.Name, container.Image, container.Command, container.Args),
 		SecurityContext:            normalizeContainerSecurityContext(container.SecurityContext),
 		VolumeMounts:               normalizeVolumeMounts(container.VolumeMounts),
 		SecretEnvironmentVariables: normalizeSecretEnvironmentVariables(container.Env),
 		SecretEnvironmentSources:   normalizeSecretEnvironmentSources(container.EnvFrom),
+	}
+}
+
+var clusterComponentFlags = map[string]map[string]struct{}{
+	"kube-apiserver": {
+		"anonymous-auth":     {},
+		"authorization-mode": {},
+	},
+	"kubelet": {
+		"authorization-mode": {},
+		"read-only-port":     {},
+	},
+	"etcd": {
+		"client-cert-auth": {},
+	},
+}
+
+func normalizeClusterComponent(containerName, image string, command, arguments []string) *domain.ClusterComponentConfiguration {
+	component := recognizedClusterComponent(containerName, image, command)
+	if component == "" {
+		return nil
+	}
+	tokens := make([]string, 0, len(command)+len(arguments))
+	tokens = append(tokens, command...)
+	tokens = append(tokens, arguments...)
+	flags := normalizeComponentFlags(component, tokens)
+	return &domain.ClusterComponentConfiguration{Name: component, Flags: flags}
+}
+
+func recognizedClusterComponent(containerName, image string, command []string) string {
+	candidates := []string{containerName, imageComponentName(image)}
+	if len(command) > 0 {
+		candidates = append(candidates, path.Base(strings.ReplaceAll(command[0], "\\", "/")))
+	}
+	for _, candidate := range candidates {
+		candidate = strings.ToLower(strings.TrimSpace(candidate))
+		if _, found := clusterComponentFlags[candidate]; found {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func imageComponentName(image string) string {
+	image = strings.TrimSpace(image)
+	if digest := strings.IndexByte(image, '@'); digest >= 0 {
+		image = image[:digest]
+	}
+	name := path.Base(image)
+	if tag := strings.LastIndexByte(name, ':'); tag >= 0 {
+		name = name[:tag]
+	}
+	return name
+}
+
+func normalizeComponentFlags(component string, tokens []string) map[string]string {
+	allowed := clusterComponentFlags[component]
+	result := make(map[string]string)
+	seen := make(map[string]bool)
+	for index := 0; index < len(tokens); index++ {
+		token := tokens[index]
+		if !strings.HasPrefix(token, "--") {
+			continue
+		}
+		nameValue := strings.TrimPrefix(token, "--")
+		name, value, hasValue := strings.Cut(nameValue, "=")
+		name = strings.ToLower(strings.TrimSpace(name))
+		if _, found := allowed[name]; !found {
+			continue
+		}
+		if !hasValue {
+			value = "true"
+			if index+1 < len(tokens) && !strings.HasPrefix(tokens[index+1], "--") {
+				index++
+				value = tokens[index]
+			}
+		}
+		if seen[name] {
+			// Component flag libraries do not use one uniform duplicate-flag
+			// semantic. Discard an ambiguous duplicate rather than guessing
+			// whether values replace or accumulate.
+			delete(result, name)
+			continue
+		}
+		seen[name] = true
+		if safe, found := safeComponentFlagValue(name, value); found {
+			result[name] = safe
+		}
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
+}
+
+func safeComponentFlagValue(name, value string) (string, bool) {
+	switch name {
+	case "authorization-mode":
+		for _, mode := range strings.Split(value, ",") {
+			if strings.EqualFold(strings.TrimSpace(mode), "AlwaysAllow") {
+				return "AlwaysAllow", true
+			}
+		}
+		return "", false
+	case "anonymous-auth", "client-cert-auth":
+		parsed, err := strconv.ParseBool(strings.TrimSpace(value))
+		if err != nil {
+			return "", false
+		}
+		return strconv.FormatBool(parsed), true
+	case "read-only-port":
+		parsed, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil {
+			return "", false
+		}
+		return strconv.Itoa(parsed), true
+	default:
+		return "", false
 	}
 }
 

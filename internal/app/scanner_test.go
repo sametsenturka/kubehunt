@@ -14,7 +14,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/kube/collectors"
 )
 
-func TestNewScannerRegistersK01ThroughK06Rules(t *testing.T) {
+func TestNewScannerRegistersK01ThroughK08Rules(t *testing.T) {
 	t.Parallel()
 
 	trueValue := true
@@ -25,11 +25,13 @@ func TestNewScannerRegistersK01ThroughK06Rules(t *testing.T) {
 		}}},
 		Pods: []domain.Pod{{
 			Metadata: domain.Metadata{Name: "privileged", Namespace: "team-a"},
-			Spec: domain.PodSpec{Containers: []domain.Container{{
+			Spec: domain.PodSpec{ServiceAccountName: "cloud-app", Containers: []domain.Container{{
 				Name: "app", SecurityContext: domain.ContainerSecurityContext{Privileged: &trueValue},
 				SecretEnvironmentVariables: []domain.SecretEnvironmentVariable{{Name: "TOKEN", SecretName: "credentials", SecretKey: "token"}},
+				ClusterComponent:           &domain.ClusterComponentConfiguration{Name: "kube-apiserver", Flags: map[string]string{"authorization-mode": "AlwaysAllow"}},
 			}}},
 		}},
+		ServiceAccounts: []domain.ServiceAccount{{Metadata: domain.Metadata{Name: "cloud-app", Namespace: "team-a", Annotations: map[string]string{"eks.amazonaws.com/role-arn": "arn:aws:iam::123456789012:role/app"}}}},
 		ClusterRoles: []domain.Role{{
 			Metadata: domain.Metadata{Name: "secret-reader"},
 			Rules:    []domain.PolicyRule{{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{"get"}}},
@@ -49,7 +51,7 @@ func TestNewScannerRegistersK01ThroughK06Rules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Evaluate() error = %v", err)
 	}
-	wanted := map[string]bool{"KSCAN-K01-001": false, "KSCAN-K02-003": false, "KSCAN-K03-001": false, "KSCAN-K04-001": false, "KSCAN-K05-001": false, "KSCAN-K06-001": false}
+	wanted := map[string]bool{"KSCAN-K01-001": false, "KSCAN-K02-003": false, "KSCAN-K03-001": false, "KSCAN-K04-001": false, "KSCAN-K05-001": false, "KSCAN-K06-001": false, "KSCAN-K07-001": false, "KSCAN-K08-001": false}
 	for _, finding := range findings {
 		if _, exists := wanted[finding.RuleID]; exists {
 			wanted[finding.RuleID] = true

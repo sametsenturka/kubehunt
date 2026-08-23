@@ -148,12 +148,21 @@ type PodSecurityContext struct {
 type Container struct {
 	Name                       string
 	Image                      string
+	ClusterComponent           *ClusterComponentConfiguration
 	SecurityContext            ContainerSecurityContext
 	VolumeMounts               []VolumeMount
 	Limits                     map[string]string
 	Requests                   map[string]string
 	SecretEnvironmentVariables []SecretEnvironmentVariable
 	SecretEnvironmentSources   []SecretEnvironmentSource
+}
+
+// ClusterComponentConfiguration is a data-minimized projection of explicit,
+// security-relevant component flags. Raw container command and argument values
+// are deliberately not retained.
+type ClusterComponentConfiguration struct {
+	Name  string
+	Flags map[string]string
 }
 
 // SecretEnvironmentVariable is a report-safe reference to one Secret key.
