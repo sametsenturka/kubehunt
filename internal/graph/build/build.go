@@ -330,7 +330,7 @@ func addPermissionEdges(graph *model.Graph, clusterKey string, assignment rbac.A
 		return nil
 	}
 	for _, resourceURL := range permission.NonResourceURLs {
-		targetID := model.APIResourceNodeID(clusterKey, "", resourceURL, string(rbac.ScopeCluster), "", nil)
+		targetID := model.NonResourceURLNodeID(clusterKey, resourceURL)
 		if err := graph.AddNode(model.Node{ID: targetID, Type: model.NodeTypeAPIResource, Kind: "NonResourceURL", Attributes: map[string]string{"url": resourceURL, "scope": string(rbac.ScopeCluster)}}); err != nil {
 			return err
 		}

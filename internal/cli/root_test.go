@@ -10,6 +10,7 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/web"
 )
 
 type recordingScanner struct {
@@ -17,6 +18,18 @@ type recordingScanner struct {
 	err     error
 	options app.ScanOptions
 	called  bool
+}
+
+type recordingWebServer struct {
+	options web.Options
+	err     error
+	called  bool
+}
+
+func (server *recordingWebServer) Run(_ context.Context, options web.Options) error {
+	server.called = true
+	server.options = options
+	return server.err
 }
 
 func (scanner *recordingScanner) Scan(_ context.Context, options app.ScanOptions) (domain.ScanResult, error) {
@@ -83,5 +96,48 @@ func TestVersionCommand(t *testing.T) {
 	}
 	if !strings.HasPrefix(output.String(), "kubehunt version ") {
 		t.Fatalf("unexpected version output: %q", output.String())
+	}
+}
+
+func TestServeCommandPassesWebAndScanOptions(t *testing.T) {
+	t.Parallel()
+
+	server := &recordingWebServer{}
+	command := newRootCommandWithWeb(&recordingScanner{}, server, &bytes.Buffer{})
+	command.SetArgs([]string{
+		"serve",
+		"--listen", "127.0.0.1:9090",
+		"--kubeconfig", "test-config",
+		"--context", "test-context",
+		"--namespace", "team-b,team-a",
+		"--allow-exec-credential",
+	})
+
+	if err := command.Execute(); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if !server.called {
+		t.Fatal("web server was not called")
+	}
+	if server.options.Listen != "127.0.0.1:9090" {
+		t.Fatalf("listen address = %q", server.options.Listen)
+	}
+	if server.options.Scan.Kubeconfig != "test-config" || server.options.Scan.Context != "test-context" || !server.options.Scan.AllowExecCredential {
+		t.Fatalf("scan options = %#v", server.options.Scan)
+	}
+	if !reflect.DeepEqual(server.options.Scan.Namespaces, []string{"team-b", "team-a"}) {
+		t.Fatalf("namespaces = %#v", server.options.Scan.Namespaces)
+	}
+}
+
+func TestServeCommandReturnsServerError(t *testing.T) {
+	t.Parallel()
+
+	expected := errors.New("address unavailable")
+	server := &recordingWebServer{err: expected}
+	command := newRootCommandWithWeb(&recordingScanner{}, server, &bytes.Buffer{})
+	command.SetArgs([]string{"serve"})
+	if err := command.Execute(); !errors.Is(err, expected) {
+		t.Fatalf("Execute() error = %v, want %v", err, expected)
 	}
 }

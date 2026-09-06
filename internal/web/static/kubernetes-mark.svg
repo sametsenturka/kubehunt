@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <path d="M50 3 86 20 98 58 73 91H27L2 58 14 20Z" fill="white" fill-opacity=".1"/>
+  <g stroke="white" stroke-width="5.5" stroke-linecap="round">
+    <circle cx="50" cy="49" r="25"/>
+    <path id="spoke" d="M50 13V43"/>
+    <use href="#spoke" transform="rotate(51.43 50 49)"/>
+    <use href="#spoke" transform="rotate(102.86 50 49)"/>
+    <use href="#spoke" transform="rotate(154.29 50 49)"/>
+    <use href="#spoke" transform="rotate(205.71 50 49)"/>
+    <use href="#spoke" transform="rotate(257.14 50 49)"/>
+    <use href="#spoke" transform="rotate(308.57 50 49)"/>
+  </g>
+  <circle cx="50" cy="49" r="8" fill="white"/>
+</svg>

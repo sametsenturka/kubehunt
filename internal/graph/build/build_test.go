@@ -131,6 +131,43 @@ func TestBuildMarksDanglingAdmissionPolicyReferenceUnknown(t *testing.T) {
 	assertEdge(t, graph, binding, policy, model.EdgeReferences, model.ConfidenceUnknown)
 }
 
+func TestBuildSeparatesResourceAndNonResourceWildcards(t *testing.T) {
+	state := domain.ClusterState{
+		Cluster: domain.ClusterMetadata{Name: "test"},
+		ClusterRoles: []domain.Role{{
+			Metadata: domain.Metadata{Name: "wildcard-role"},
+			Rules: []domain.PolicyRule{{
+				APIGroups:       []string{"*"},
+				Resources:       []string{"*"},
+				Verbs:           []string{"get"},
+				NonResourceURLs: []string{"*"},
+			}},
+		}},
+		ClusterRoleBindings: []domain.RoleBinding{{
+			Metadata: domain.Metadata{Name: "wildcard-binding"},
+			RoleRef:  domain.RoleReference{APIGroup: "rbac.authorization.k8s.io", Kind: "ClusterRole", Name: "wildcard-role"},
+			Subjects: []domain.Subject{{APIGroup: "rbac.authorization.k8s.io", Kind: "Group", Name: "operators"}},
+		}},
+	}
+
+	graph, err := graphbuild.Build(state, nil)
+	if err != nil {
+		t.Fatalf("build graph: %v", err)
+	}
+	clusterKey := model.ClusterKey(state.Cluster)
+	role := resourceID(clusterKey, "rbac.authorization.k8s.io/v1", "ClusterRole", "", "wildcard-role")
+	resourceWildcard := model.APIResourceNodeID(clusterKey, "*", "*", "cluster", "", nil)
+	nonResourceWildcard := model.NonResourceURLNodeID(clusterKey, "*")
+	if resourceWildcard == nonResourceWildcard {
+		t.Fatal("resource and non-resource wildcards must use different node IDs")
+	}
+	assertEdge(t, graph, role, resourceWildcard, model.EdgePermits, model.ConfidenceConfirmed)
+	assertEdge(t, graph, role, nonResourceWildcard, model.EdgePermits, model.ConfidenceConfirmed)
+	if node, found := graph.Node(nonResourceWildcard); !found || node.Kind != "NonResourceURL" {
+		t.Fatalf("non-resource wildcard node = %#v, found=%v", node, found)
+	}
+}
+
 func graphFixture() domain.ClusterState {
 	return domain.ClusterState{
 		Cluster:    domain.ClusterMetadata{Context: "kind-kubehunt", Name: "kind-kubehunt", Server: "https://127.0.0.1:6443"},

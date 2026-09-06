@@ -125,6 +125,56 @@ PowerShell example:
 kubehunt scan cluster --kubeconfig "$HOME\.kube\config" --context docker-desktop
 ```
 
+Start the local web dashboard with the current context:
+
+```bash
+kubehunt serve
+```
+
+Then open `http://127.0.0.1:8080`. The dashboard runs the same deterministic scan as `scan cluster`, keeps only the latest result in memory, and includes the complete terminal rendering. Context, namespace, kubeconfig, and trusted credential-plugin options are shared with the terminal command:
+
+```bash
+kubehunt serve --context docker-desktop --namespace production
+kubehunt serve --listen 127.0.0.1:9090
+```
+
+### Multi-model AI Workflows
+
+Open **AI Workflows** at `/workflows` to build a visual analysis pipeline. Add
+blocks by dragging or clicking, move their headers, and use **From → To → Connect**
+to wire them together. The **Multi-model example** starts with finding selection,
+two independent model branches, comparison, human approval, verification and a report.
+
+Choose findings from the loaded scan, configure each model's OpenAI-compatible
+endpoint and instructions, and enter its run-only API key under the matching
+credential reference. Review every provider and explicitly consent before running.
+Track step status and outputs, approve waiting gates, cancel a run, or download
+workflow definitions and separate analysis reports. Keys are not included in exports.
+
+Workflows are bounded to 24 nodes, eight model calls, two concurrent steps and a
+three-minute deadline. Models receive at most 24 KiB of input per call; filter or
+select fewer findings if the input is too large. There are no automatic retries.
+Definitions and the latest run are not automatically persisted across restarts.
+Model agreement is not proof: AI hypotheses never change deterministic findings
+or CI outcomes. Kubernetes verification checks supported configuration relationships,
+not exploitability.
+
+The dashboard includes the same findings and terminal output as `scan cluster`. When correlation produces an evidence-backed attack path, it also renders the directed path as a graph. No graph is shown as a successful result: an empty attack-path section means the scanner did not have every required supported relationship for a correlation.
+
+### Optional AI-assisted attack paths
+
+Open **Attack paths** in the navigation (or `/attack-paths`) for all deterministic and AI-assisted diagrams, generation and verification. The overview keeps findings, resource inventory and terminal output.
+
+Each AI path has a **Verify** button. It performs a fresh read-only scan using the dashboard context and namespace scope, then checks exact resource relationships and supported native RBAC claims. Results show per-step evidence and a verification timestamp. `CONFIGURATION_SUPPORTED` confirms the step relationships; the AI narrative, assumptions and exploitability remain unverified. Unrecognized claims and incomplete references are `NOT_ASSESSED`; absent confirmed relationships are `NOT_OBSERVED`. Verification requires no AI key or provider request.
+
+Deterministic attack paths also have a **Verify** button with green, amber, and red results. Full verification requires the same path to be emitted again by the fresh scan's correlation rule, including its supporting security conditions. Surviving relationships alone produce only partial verification. All checks remain read-only and results update automatically.
+
+The dashboard can optionally submit the completed terminal output to an OpenAI-compatible API, including OpenAI, Ollama, or LM Studio. Enter the API base URL (for example, `https://api.openai.com/v1` or `http://127.0.0.1:11434/v1`), model, and a per-request API key, then explicitly confirm the data-egress notice.
+
+The API key is used once and is not saved. AI output is shown separately from KubeHunt's evidence-backed graph correlations as an **AI-assisted, unverified hypothesis**. It cannot change findings, severities, OWASP mappings, coverage, risk scores, or exit status. Review the terminal output carefully before sending it to a third-party provider because it can include Kubernetes object names, namespaces, RBAC relationships, and other sensitive metadata.
+
+For predictable response time and provider request limits, AI analysis sends a 12 KiB bounded view made only from terminal output: inventory plus short Critical/High-prioritized finding excerpts. The excerpts retain evidence and relationship facts, not lengthy description/remediation prose. It requests at most three concise paths, uses an 800-token completion budget, and times out after 20 seconds.
+
 ### Example output
 
 ```text
@@ -177,6 +227,7 @@ Actual counts and findings depend on the selected cluster and the permissions of
 
 ```text
 kubehunt scan cluster [flags]
+kubehunt serve [flags]
 kubehunt version
 ```
 
@@ -191,6 +242,8 @@ kubehunt version
 | `--help` | `-h` | Show command help. |
 
 Namespace filtering applies to namespaced resources. Cluster-scoped resources such as ClusterRoles and ClusterRoleBindings are still collected because effective RBAC analysis depends on them.
+
+`serve` accepts the same cluster-selection flags plus `--listen <address>`, which defaults to `127.0.0.1:8080`. Only loopback addresses are accepted. Use an SSH tunnel or another authenticated local access mechanism instead of exposing the unauthenticated dashboard on a network interface.
 
 ### Managed-cluster credentials
 
@@ -469,6 +522,7 @@ The current scanner returns an incomplete-inventory error if a required collecti
 - **No active exploitation:** KubeHunt reads configuration; it does not execute commands in workloads, probe services, mint tokens, or mutate resources.
 - **No probabilistic adjudication:** rules and correlations are deterministic. A future optional AI layer may explain an existing finding, but it must not decide findings, severity, or exit status.
 - **Safe kubeconfig default:** local credential plugins require an explicit trust opt-in.
+- **Local web boundary:** the embedded dashboard listens only on loopback, keeps reports in memory, disables browser caching, escapes cluster-controlled text, and uses a per-process token for rescan requests.
 
 Kubernetes resource names, labels, annotations, user names, group names, and server hostnames can still be sensitive. Review and redact terminal output before sharing it publicly.
 
@@ -482,7 +536,7 @@ CLI
   -> deterministic K01-K10 rule engine
   -> in-memory relationship graph
   -> deterministic attack-path correlator
-  -> terminal reporter
+  -> terminal reporter or loopback-only web dashboard
 ```
 
 The main boundaries are kept separate:
@@ -515,7 +569,7 @@ The CLI does not yet emit a formal category coverage report. Until that capabili
 
 ### Current limitations
 
-- Terminal output is the only report format; JSON and SARIF are planned.
+- Terminal and local web presentation are implemented; versioned JSON and SARIF report formats are planned.
 - `--fail-on` and CI-specific exit policy are not implemented. A successful scan exits successfully even when findings exist; collection or analysis errors return a non-zero exit code.
 - Contextual risk scoring is not implemented.
 - Secret metadata collection is not implemented, and Secret values are intentionally excluded.

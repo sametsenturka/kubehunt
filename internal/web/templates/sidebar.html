@@ -1,0 +1,20 @@
+{{define "sidebar"}}
+<aside id="console-sidebar" class="console-sidebar" aria-label="Console navigation">
+  <a class="sidebar-brand" href="/" aria-label="KubeHunt home"><img src="/static/kubernetes-mark.svg" alt="" width="68" height="68"><span class="nav-label">KUBEHUNT</span></a>
+  <div class="sidebar-section">WORKSPACE</div>
+  <nav class="sidebar-nav" aria-label="Main navigation">
+    <a href="/" data-page="overview" title="Overview"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Overview</span></a>
+    <a href="/#findings" data-page="findings" title="Findings"><span class="nav-icon" aria-hidden="true">≡</span><span class="nav-label">Findings</span></a>
+    <a href="/attack-paths" data-page="paths" title="Attack paths"><span class="nav-icon" aria-hidden="true">⑂</span><span class="nav-label">Attack paths</span></a>
+    <a href="/workflows" data-page="workflows" title="AI Workflows"><span class="nav-icon" aria-hidden="true">◇</span><span class="nav-label">AI Workflows</span></a>
+  </nav>
+  <div class="sidebar-section">CLUSTER DATA</div>
+  <nav class="sidebar-nav" aria-label="Cluster data">
+    <a href="/#inventory" data-page="inventory" title="Resource inventory"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Resource inventory</span></a>
+    <a href="/#terminal" data-page="terminal" title="Terminal output"><span class="nav-icon" aria-hidden="true">›_</span><span class="nav-label">Terminal output</span></a>
+  </nav>
+  <div class="sidebar-bottom"><span class="local-indicator" aria-hidden="true"></span><span class="nav-label">Local workspace<small>Read-only Kubernetes access</small></span></div>
+</aside>
+<button id="sidebar-backdrop" class="sidebar-backdrop" type="button" aria-label="Close navigation" hidden></button>
+{{end}}
+{{define "sidebar-toggle"}}<button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-controls="console-sidebar" aria-expanded="true" aria-label="Collapse navigation" title="Toggle navigation"><span aria-hidden="true">☰</span></button>{{end}}

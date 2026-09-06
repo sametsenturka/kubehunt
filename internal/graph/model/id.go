@@ -38,6 +38,10 @@ func APIResourceNodeID(clusterKey, apiGroup, resource, scope, namespace string, 
 	return NodeID(stableID("api-resource", clusterKey, apiGroup, resource, scope, namespace, strings.Join(unique, "\x00")))
 }
 
+func NonResourceURLNodeID(clusterKey, resourceURL string) NodeID {
+	return NodeID(stableID("non-resource-url", clusterKey, resourceURL))
+}
+
 func StableEdgeID(from NodeID, edgeType EdgeType, to NodeID, discriminator string) EdgeID {
 	return EdgeID(stableID("edge", string(from), string(edgeType), string(to), discriminator))
 }

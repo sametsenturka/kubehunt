@@ -24,6 +24,9 @@ func TestStableIdentifiers(t *testing.T) {
 	if APIResourceNodeID(cluster, "", "secrets", "namespace", "production", []string{"a", "a", "b"}) != APIResourceNodeID(cluster, "", "secrets", "namespace", "production", []string{"b", "a"}) {
 		t.Fatal("API resource IDs must canonicalize resource names")
 	}
+	if APIResourceNodeID(cluster, "*", "*", "cluster", "", nil) == NonResourceURLNodeID(cluster, "*") {
+		t.Fatal("resource and non-resource wildcards must use distinct IDs")
+	}
 
 	edgeOne := StableEdgeID(first, EdgeUses, second, "pod")
 	edgeTwo := StableEdgeID(first, EdgeUses, second, "pod")

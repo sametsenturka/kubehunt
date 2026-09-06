@@ -1,4 +1,5 @@
 .idea/
+.tools/
 
 # Local engineering and architecture notes
 /AGENTS.md
