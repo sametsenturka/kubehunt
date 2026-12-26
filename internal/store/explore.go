@@ -47,9 +47,9 @@ var FindingSchema = &query.Schema{
 		{Name: "rule", Label: "Rule", Help: "The rule or vulnerability ID.", Column: "f.rule", Facet: true, Sort: true},
 		{Name: "title", Label: "Title", Help: "The title of the finding.", Column: "f.title", Sort: true},
 		{Name: "name", Label: "Name", Help: "The name of the object.", Column: "f.name"},
-		{Name: "object", Label: "Object", Help: "Kind, namespace, and name together.", Column: "f.object", Sort: true},
-		{Name: "image", Label: "Image", Help: "The container image.", Column: "f.image"},
-		{Name: "package", Label: "Package", Help: "The vulnerable package.", Column: "f.package"},
+		{Name: "object", Label: "Object", Help: "Kind, namespace, and name together.", Column: "f.object", Group: true, Sort: true},
+		{Name: "image", Label: "Image", Help: "The container image.", Column: "f.image", Group: true},
+		{Name: "package", Label: "Package", Help: "The vulnerable package.", Column: "f.package", Group: true},
 		{Name: "risk", Label: "Risk", Help: "The contextual risk score from 0 to 100.", Type: query.Number, Column: "f.risk", Sort: true},
 		{Name: "cvss", Label: "CVSS", Help: "The CVSS base score.", Type: query.Number, Column: "f.cvss", Sort: true},
 		{Name: "epss", Label: "EPSS", Help: "The probability of exploitation in 30 days, from 0 to 1.", Type: query.Number, Column: "f.epss", Sort: true},
@@ -57,7 +57,8 @@ var FindingSchema = &query.Schema{
 		{Name: "first_seen", Label: "First seen", Help: "When KubeHunt first saw the finding.", Type: query.Time, Column: "f.first_seen", Sort: true},
 		{Name: "last_seen", Label: "Last seen", Help: "When a scan last saw the finding.", Type: query.Time, Column: "f.last_seen", Sort: true},
 		{Name: "resolved_at", Label: "Resolved", Help: "When a scan proved that the problem is gone.", Type: query.Time, Column: "f.resolved_at", SortColumn: "COALESCE(f.resolved_at, 0)", Sort: true, Nullable: true},
-		{Name: "opened", Label: "Opened during", Help: "Findings that were opened or reopened in a period.", Type: query.Time, Column: "p.opened_at", Within: inPeriod},
+		{Name: "opened", Label: "Opened during", Help: "New or returning findings in a period. What the first scan of a cluster found does not count as new.", Type: query.Time, Column: "p.opened_at", Within: `EXISTS (SELECT 1 FROM finding_periods p WHERE p.finding_id = f.id AND p.baseline = 0 AND %s)`},
+		{Name: "came_back", Label: "Came back during", Help: "Findings that returned in a period after they had been resolved.", Type: query.Time, Column: "p.opened_at", Within: `EXISTS (SELECT 1 FROM finding_periods p WHERE p.finding_id = f.id AND p.opened_at > f.first_seen AND %s)`},
 		{Name: "closed", Label: "Closed during", Help: "Findings that were resolved in a period, even if they came back later.", Type: query.Time, Column: "p.closed_at", Within: inPeriod},
 		{Name: "open_at", Label: "Open at", Help: "Findings that were open at one point in time.", Type: query.Moment, Column: "p.opened_at", EndColumn: "p.closed_at", Within: inPeriod},
 		{Name: "id", Label: "ID", Help: "The lasting ID of the finding.", Column: "f.id"},
@@ -216,6 +217,8 @@ type Fact struct {
 	// Resolved is the time of the last resolution, or 0.
 	Resolved int64
 	Opened   int64
+	// Baseline is set for what the first scan of a cluster found.
+	Baseline bool
 	// Closed is 0 while the period goes on.
 	Closed int64
 }
@@ -227,7 +230,7 @@ func (store *Store) FindingFacts(ctx context.Context, selection FindingQuery, fi
 	columns := make([]string, len(fields))
 	for index, name := range fields {
 		field := FindingSchema.Field(name)
-		if field == nil || !field.Facet {
+		if !field.Groupable() {
 			return nil, fmt.Errorf("the field %q cannot group findings", name)
 		}
 		columns[index] = ", " + facetColumn(field)
@@ -239,7 +242,7 @@ func (store *Store) FindingFacts(ctx context.Context, selection FindingQuery, fi
 	names := map[string]string{}
 	err := store.query(ctx, func(rows *sql.Rows) error {
 		fact := Fact{Groups: make([]string, len(fields))}
-		targets := []any{&fact.ID, &fact.Object, &fact.Risk, &fact.FirstSeen, &fact.Resolved, &fact.Opened, &fact.Closed}
+		targets := []any{&fact.ID, &fact.Object, &fact.Risk, &fact.FirstSeen, &fact.Resolved, &fact.Opened, &fact.Baseline, &fact.Closed}
 		for index := range fact.Groups {
 			targets = append(targets, &fact.Groups[index])
 		}
@@ -255,6 +258,6 @@ func (store *Store) FindingFacts(ctx context.Context, selection FindingQuery, fi
 		}
 		facts = append(facts, fact)
 		return nil
-	}, `SELECT f.id, f.cluster_id || ' ' || f.object, f.risk, f.first_seen, COALESCE(f.resolved_at, 0), d.opened_at, COALESCE(d.closed_at, 0)`+strings.Join(columns, "")+findingTables+` JOIN finding_periods d ON d.finding_id = f.id`+where, arguments...)
+	}, `SELECT f.id, f.cluster_id || ' ' || f.object, f.risk, f.first_seen, COALESCE(f.resolved_at, 0), d.opened_at, d.baseline, COALESCE(d.closed_at, 0)`+strings.Join(columns, "")+findingTables+` JOIN finding_periods d ON d.finding_id = f.id`+where, arguments...)
 	return facts, err
 }

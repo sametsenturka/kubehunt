@@ -39,7 +39,7 @@ func fill(t testing.TB, database *Store, count int) {
 			if err := tx.SaveFinding(item); err != nil {
 				return err
 			}
-			if err := tx.exec(`INSERT INTO finding_periods VALUES (?, ?, ?)`, item.ID, millis(item.FirstSeen), nullMillis(item.ResolvedAt)); err != nil {
+			if err := tx.exec(`INSERT INTO finding_periods (finding_id, opened_at, closed_at) VALUES (?, ?, ?)`, item.ID, millis(item.FirstSeen), nullMillis(item.ResolvedAt)); err != nil {
 				return err
 			}
 		}

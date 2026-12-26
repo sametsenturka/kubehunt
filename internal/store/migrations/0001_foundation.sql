@@ -5,7 +5,10 @@ CREATE TABLE clusters (
   context    TEXT NOT NULL,
   server     TEXT NOT NULL,
   first_seen INTEGER NOT NULL,
-  last_seen  INTEGER NOT NULL
+  last_seen  INTEGER NOT NULL,
+  -- For each kind of object, the namespaces that a scan has read. An object is
+  -- only new if an earlier scan could have seen it.
+  observed   TEXT NOT NULL DEFAULT '{}'
 );
 
 -- A failed scan can end before the cluster is known, so cluster_id is optional
@@ -15,6 +18,7 @@ CREATE TABLE scans (
   cluster_id   TEXT REFERENCES clusters(id) ON UPDATE CASCADE,
   target       TEXT NOT NULL,
   scope        TEXT NOT NULL DEFAULT '[]',
+  modules      TEXT NOT NULL DEFAULT '[]',
   status       TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed', 'interrupted')),
   trigger      TEXT NOT NULL,
   actor        TEXT NOT NULL,
@@ -93,12 +97,96 @@ CREATE INDEX finding_events_finding ON finding_events(finding_id, id);
 CREATE INDEX finding_events_time ON finding_events(at, type);
 
 -- The periods in which a finding was open. Every trend comes from these rows, so
--- a point in a chart and the list behind it always have the same count.
+-- a point in a chart and the list behind it always have the same count. The
+-- first scan of a cluster finds what was already there, so its rows are marked
+-- as the baseline and do not count as new.
 CREATE TABLE finding_periods (
   finding_id TEXT NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
   opened_at  INTEGER NOT NULL,
   closed_at  INTEGER,
+  baseline   INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (finding_id, opened_at)
+) WITHOUT ROWID;
+
+-- The security-relevant settings of cluster objects. Values of environment
+-- variables, ConfigMaps, and Secrets are never read.
+CREATE TABLE resources (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  cluster_id  TEXT NOT NULL REFERENCES clusters(id) ON UPDATE CASCADE,
+  object      TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  namespace   TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  team        TEXT NOT NULL DEFAULT '',
+  team_source TEXT NOT NULL DEFAULT '',
+  settings    TEXT NOT NULL,
+  first_seen  INTEGER NOT NULL,
+  last_seen   INTEGER NOT NULL,
+  gone_at     INTEGER,
+  UNIQUE (cluster_id, object)
+);
+
+CREATE TABLE resource_changes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  scan_id    INTEGER NOT NULL,
+  cluster_id TEXT NOT NULL REFERENCES clusters(id) ON UPDATE CASCADE,
+  at         INTEGER NOT NULL,
+  type       TEXT NOT NULL CHECK (type IN ('added', 'removed', 'changed')),
+  area       TEXT NOT NULL,
+  object     TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  namespace  TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  team       TEXT NOT NULL DEFAULT '',
+  fields     TEXT NOT NULL
+);
+CREATE INDEX resource_changes_time ON resource_changes(at);
+CREATE INDEX resource_changes_object ON resource_changes(cluster_id, object);
+CREATE INDEX resource_changes_scan ON resource_changes(scan_id);
+
+-- Dashboards. Every save adds a version. owner_id is 0 for the local
+-- administrator of an installation without accounts.
+CREATE TABLE dashboards (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  title      TEXT NOT NULL,
+  owner_id   INTEGER NOT NULL,
+  shared     INTEGER NOT NULL DEFAULT 0,
+  version    INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE dashboard_versions (
+  dashboard_id INTEGER NOT NULL REFERENCES dashboards(id) ON DELETE CASCADE,
+  version      INTEGER NOT NULL,
+  definition   TEXT NOT NULL,
+  actor        TEXT NOT NULL,
+  at           INTEGER NOT NULL,
+  PRIMARY KEY (dashboard_id, version)
+) WITHOUT ROWID;
+CREATE TABLE favorites (
+  user_id   INTEGER NOT NULL,
+  dashboard TEXT NOT NULL,
+  PRIMARY KEY (user_id, dashboard)
+) WITHOUT ROWID;
+
+-- A saved view is the address of a list with its filters.
+CREATE TABLE saved_views (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  page       TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  parameters TEXT NOT NULL,
+  owner_id   INTEGER NOT NULL,
+  shared     INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+-- Unusual days that a person marked as expected.
+CREATE TABLE expected_days (
+  series TEXT NOT NULL,
+  day    TEXT NOT NULL,
+  actor  TEXT NOT NULL,
+  at     INTEGER NOT NULL,
+  PRIMARY KEY (series, day)
 ) WITHOUT ROWID;
 
 -- Schedules.

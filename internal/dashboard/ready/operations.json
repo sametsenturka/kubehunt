@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "title": "Security operations",
+  "description": "What is new, and how fast do we resolve it?",
+  "range": "30d",
+  "compare": true,
+  "variables": [
+    "cluster",
+    "namespace",
+    "team",
+    "severity",
+    "source"
+  ],
+  "widgets": [
+    {
+      "id": "new",
+      "type": "value",
+      "title": "New findings",
+      "x": 0,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "opened"
+      ]
+    },
+    {
+      "id": "resolved",
+      "type": "value",
+      "title": "Resolved findings",
+      "x": 3,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "resolved"
+      ]
+    },
+    {
+      "id": "median",
+      "type": "value",
+      "title": "Median time to resolve",
+      "x": 6,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "time_to_resolve"
+      ]
+    },
+    {
+      "id": "back",
+      "type": "value",
+      "title": "Findings that came back",
+      "x": 9,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "came_back"
+      ]
+    },
+    {
+      "id": "opened",
+      "type": "timeseries",
+      "title": "New findings by source",
+      "x": 0,
+      "y": 2,
+      "width": 6,
+      "height": 5,
+      "metrics": [
+        "opened"
+      ],
+      "groups": [
+        "source"
+      ],
+      "display": "bars"
+    },
+    {
+      "id": "closed",
+      "type": "timeseries",
+      "title": "Resolved findings by source",
+      "x": 6,
+      "y": 2,
+      "width": 6,
+      "height": 5,
+      "metrics": [
+        "resolved"
+      ],
+      "groups": [
+        "source"
+      ],
+      "display": "bars"
+    },
+    {
+      "id": "age",
+      "type": "distribution",
+      "title": "Age of open findings",
+      "x": 0,
+      "y": 7,
+      "width": 4,
+      "height": 5,
+      "groups": [
+        "age"
+      ]
+    },
+    {
+      "id": "teams",
+      "type": "table",
+      "title": "Teams",
+      "x": 4,
+      "y": 7,
+      "width": 8,
+      "height": 5,
+      "metrics": [
+        "open",
+        "opened",
+        "resolved",
+        "time_to_resolve",
+        "age_p90"
+      ],
+      "groups": [
+        "team"
+      ],
+      "limit": 10
+    },
+    {
+      "id": "flow",
+      "type": "sankey",
+      "title": "From source to severity to team",
+      "x": 0,
+      "y": 12,
+      "width": 8,
+      "height": 6,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "source",
+        "severity",
+        "team"
+      ]
+    },
+    {
+      "id": "unusual",
+      "type": "unusual",
+      "title": "Unusual increases",
+      "x": 8,
+      "y": 12,
+      "width": 4,
+      "height": 6
+    },
+    {
+      "id": "latest",
+      "type": "findings",
+      "title": "Newest critical and high findings",
+      "x": 0,
+      "y": 18,
+      "width": 12,
+      "height": 5,
+      "query": "severity:(critical OR high) first_seen:>=-7d",
+      "limit": 8
+    }
+  ]
+}

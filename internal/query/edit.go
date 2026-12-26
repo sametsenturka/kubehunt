@@ -3,6 +3,7 @@ package query
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 // Condition is one removable part of a query, for display as a chip.
@@ -91,6 +92,35 @@ func (query Query) Exclude(field, input string) Query {
 	}
 	return Query{query.schema, append(slices.Clone(query.root), not{term{known, []value{plain(input)}}})}
 }
+
+// Where adds a condition that a record must meet as well.
+func (query Query) Where(field, input string) Query {
+	known := query.schema.Field(field)
+	if known == nil {
+		return query
+	}
+	return Query{query.schema, append(slices.Clone(query.root), term{known, []value{plain(input)}})}
+}
+
+// During keeps the records with a time from start up to, but not including, end.
+func (query Query) During(field string, start, end time.Time) Query {
+	known := query.schema.Field(field)
+	if known == nil {
+		return query
+	}
+	return Query{query.schema, append(slices.Clone(query.root), term{known, []value{{operator: between, text: stamp(start), upper: stamp(end)}}})}
+}
+
+// At keeps the records whose period covers a point in time.
+func (query Query) At(field string, at time.Time) Query {
+	known := query.schema.Field(field)
+	if known == nil {
+		return query
+	}
+	return Query{query.schema, append(slices.Clone(query.root), term{known, []value{{text: stamp(at)}}})}
+}
+
+func stamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.999Z") }
 
 // Without removes the facet selection of a field. A facet uses it, so that its
 // counts show what each other choice would give.

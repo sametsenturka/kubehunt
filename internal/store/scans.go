@@ -36,11 +36,13 @@ type Cluster struct {
 
 // Scan is the record of one attempt, successful or not.
 type Scan struct {
-	ID        int64     `json:"id"`
-	ClusterID string    `json:"cluster_id,omitempty"`
-	Cluster   string    `json:"cluster,omitempty"`
-	Target    string    `json:"target"`
-	Scope     []string  `json:"namespaces"`
+	ID        int64    `json:"id"`
+	ClusterID string   `json:"cluster_id,omitempty"`
+	Cluster   string   `json:"cluster,omitempty"`
+	Target    string   `json:"target"`
+	Scope     []string `json:"namespaces"`
+	// Modules are the optional parts of the scan, such as images.
+	Modules   []string  `json:"modules"`
 	Status    string    `json:"status"`
 	Trigger   string    `json:"trigger"`
 	Actor     string    `json:"actor"`
@@ -84,8 +86,8 @@ func (tx *Tx) EndScan(id int64, status, message string) error {
 
 // CompleteScan records the totals of a successful scan.
 func (tx *Tx) CompleteScan(scan Scan) error {
-	return tx.exec(`UPDATE scans SET cluster_id = ?, scope = ?, status = ?, ended_at = ?, gaps = ?, rules = ?, score = ?, open = ?, critical = ?, high = ?, exploited = ?, opened = ?, reopened = ?, resolved = ?, not_observed = ? WHERE id = ?`,
-		scan.ClusterID, list(scan.Scope), ScanSucceeded, millis(tx.Now), scan.Gaps, scan.Rules, scan.Score, scan.Open, scan.Critical, scan.High, scan.Exploited, scan.Opened, scan.Reopened, scan.Resolved, scan.NotObserved, scan.ID)
+	return tx.exec(`UPDATE scans SET cluster_id = ?, scope = ?, modules = ?, status = ?, ended_at = ?, gaps = ?, rules = ?, score = ?, open = ?, critical = ?, high = ?, exploited = ?, opened = ?, reopened = ?, resolved = ?, not_observed = ? WHERE id = ?`,
+		scan.ClusterID, list(scan.Scope), list(scan.Modules), ScanSucceeded, millis(tx.Now), scan.Gaps, scan.Rules, scan.Score, scan.Open, scan.Critical, scan.High, scan.Exploited, scan.Opened, scan.Reopened, scan.Resolved, scan.NotObserved, scan.ID)
 }
 
 // InterruptScans closes the scans that a stopped process left behind.
@@ -93,6 +95,13 @@ func (store *Store) InterruptScans(ctx context.Context) error {
 	return store.Write(ctx, func(tx *Tx) error {
 		return tx.exec(`UPDATE scans SET status = ?, error = 'KubeHunt stopped before the scan ended.', ended_at = ? WHERE status = ?`, ScanInterrupted, millis(tx.Now), ScanRunning)
 	})
+}
+
+// Scanned reports whether a scan of the cluster succeeded before.
+func (tx *Tx) Scanned(cluster string) (bool, error) {
+	count := 0
+	err := tx.one(`SELECT COUNT(*) FROM scans WHERE cluster_id = ? AND status = ?`, []any{cluster, ScanSucceeded}, &count)
+	return count > 0, err
 }
 
 // SaveCluster inserts or updates a cluster and returns its lasting ID. The ID is
@@ -189,11 +198,12 @@ type ScanFilter struct {
 	Clusters []string
 	Targets  []string
 	Statuses []string
+	Since    time.Time
 	Before   int64
 	Limit    int
 }
 
-const scanColumns = `s.id, COALESCE(s.cluster_id, ''), COALESCE(c.name, ''), s.target, s.scope, s.status, s.trigger, s.actor, s.version, s.started_at, s.ended_at, s.error, s.gaps, s.rules, s.score, s.open, s.critical, s.high, s.exploited, s.opened, s.reopened, s.resolved, s.not_observed`
+const scanColumns = `s.id, COALESCE(s.cluster_id, ''), COALESCE(c.name, ''), s.target, s.scope, s.modules, s.status, s.trigger, s.actor, s.version, s.started_at, s.ended_at, s.error, s.gaps, s.rules, s.score, s.open, s.critical, s.high, s.exploited, s.opened, s.reopened, s.resolved, s.not_observed`
 
 // Scans returns the newest scans first.
 func (store *Store) Scans(ctx context.Context, filter ScanFilter) ([]Scan, error) {
@@ -204,6 +214,9 @@ func (store *Store) Scans(ctx context.Context, filter ScanFilter) ([]Scan, error
 	if filter.ID > 0 {
 		conditions.add("s.id = ?", filter.ID)
 	}
+	if !filter.Since.IsZero() {
+		conditions.add("s.started_at >= ?", millis(filter.Since))
+	}
 	if filter.Before > 0 {
 		conditions.add("s.id < ?", filter.Before)
 	}
@@ -211,13 +224,41 @@ func (store *Store) Scans(ctx context.Context, filter ScanFilter) ([]Scan, error
 	var scans []Scan
 	err := store.query(ctx, func(rows *sql.Rows) error {
 		var scan Scan
-		if err := rows.Scan(&scan.ID, &scan.ClusterID, &scan.Cluster, &scan.Target, document{&scan.Scope}, &scan.Status, &scan.Trigger, &scan.Actor, &scan.Version, instant{&scan.StartedAt}, instant{&scan.EndedAt}, &scan.Error, &scan.Gaps, &scan.Rules, &scan.Score, &scan.Open, &scan.Critical, &scan.High, &scan.Exploited, &scan.Opened, &scan.Reopened, &scan.Resolved, &scan.NotObserved); err != nil {
+		if err := rows.Scan(&scan.ID, &scan.ClusterID, &scan.Cluster, &scan.Target, document{&scan.Scope}, document{&scan.Modules}, &scan.Status, &scan.Trigger, &scan.Actor, &scan.Version, instant{&scan.StartedAt}, instant{&scan.EndedAt}, &scan.Error, &scan.Gaps, &scan.Rules, &scan.Score, &scan.Open, &scan.Critical, &scan.High, &scan.Exploited, &scan.Opened, &scan.Reopened, &scan.Resolved, &scan.NotObserved); err != nil {
 			return err
 		}
 		scans = append(scans, scan)
 		return nil
 	}, `SELECT `+scanColumns+` FROM scans s LEFT JOIN clusters c ON c.id = s.cluster_id`+where+` ORDER BY s.id DESC LIMIT ?`, append(arguments, limit(filter.Limit))...)
 	return scans, err
+}
+
+// FirstScan returns the time of the first successful scan of a cluster, or of
+// any cluster. It is zero if there was none.
+func (store *Store) FirstScan(ctx context.Context, cluster string) (time.Time, error) {
+	var first time.Time
+	err := store.one(ctx, `SELECT MIN(ended_at) FROM scans WHERE status = ? AND (? = '' OR cluster_id = ?)`, []any{ScanSucceeded, cluster, cluster}, instant{&first})
+	return first, err
+}
+
+// ExpectedDays returns the marked days of every series.
+func (store *Store) ExpectedDays(ctx context.Context) (map[[2]string]bool, error) {
+	marks := map[[2]string]bool{}
+	err := store.query(ctx, func(rows *sql.Rows) error {
+		var mark [2]string
+		if err := rows.Scan(&mark[0], &mark[1]); err != nil {
+			return err
+		}
+		marks[mark] = true
+		return nil
+	}, `SELECT series, day FROM expected_days`)
+	return marks, err
+}
+
+// MarkExpected says that an unusual day was planned, so that the days after it
+// are compared with the new level.
+func (tx *Tx) MarkExpected(series, day, actor string) error {
+	return tx.exec(`INSERT INTO expected_days (series, day, actor, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`, series, day, actor, millis(tx.Now))
 }
 
 // Scan returns one scan.

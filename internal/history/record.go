@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/inventory"
 	"github.com/sametsenturka/kubehunt/internal/ownership"
 	"github.com/sametsenturka/kubehunt/internal/store"
 )
@@ -38,6 +39,10 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 	if err != nil {
 		return err
 	}
+	scanned, err := tx.Scanned(cluster)
+	if err != nil {
+		return err
+	}
 	known, err := tx.ClusterFindings(cluster)
 	if err != nil {
 		return err
@@ -46,7 +51,7 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 	for _, finding := range known {
 		byKey[finding.Key] = finding
 	}
-	scan := store.Scan{ID: id, ClusterID: cluster, Scope: result.State.Cluster.NamespaceScope, Gaps: len(result.State.Gaps)}
+	scan := store.Scan{ID: id, ClusterID: cluster, Scope: result.State.Cluster.NamespaceScope, Modules: modules(result), Gaps: len(result.State.Gaps)}
 	failing := map[string]bool{}
 	event := func(finding store.Finding, kind, before, after string) error {
 		return tx.AddFindingEvent(store.FindingEvent{FindingID: finding.ID, ScanID: id, Type: kind, Before: before, After: after})
@@ -94,7 +99,7 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 			err = event(finding, store.EventReopened, store.StateResolved, store.StateOpen)
 		}
 		if err == nil && (!seen || reopened) {
-			err = tx.OpenPeriod(finding.ID)
+			err = tx.OpenPeriod(finding.ID, !scanned)
 		}
 		if err == nil && seen && previous.Severity != finding.Severity {
 			err = event(finding, store.EventSeverityChanged, previous.Severity, finding.Severity)
@@ -134,10 +139,24 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 	}
 
 	scan.Rules, scan.Score = posture(result.Coverage, failing)
+	if err := inventory.Record(tx, id, cluster, result.State); err != nil {
+		return err
+	}
 	if err := tx.SaveSnapshot(id, result); err != nil {
 		return err
 	}
 	return tx.CompleteScan(scan)
+}
+
+func modules(result domain.ScanResult) []string {
+	var names []string
+	if result.Images != nil {
+		names = append(names, "images")
+	}
+	if result.Code != nil {
+		names = append(names, "code")
+	}
+	return names
 }
 
 // weights says how much a rule counts in the posture score.

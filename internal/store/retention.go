@@ -10,6 +10,8 @@ const (
 	retentionSetting   = "retention"
 	minimumAuditDays   = 90
 	ephemeralSnapshots = 20
+
+	dashboardVersionDays = 90
 )
 
 // Retention is how long each kind of record is kept, in days.
@@ -67,6 +69,9 @@ func (store *Store) Expire(ctx context.Context) error {
 			{`DELETE FROM scan_snapshots WHERE scan_id IN (SELECT id FROM scans WHERE started_at < ?)` + latest, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM scans WHERE started_at < ? AND id NOT IN (SELECT scan_id FROM scan_snapshots)`, []any{ago(retention.Measurements)}},
 			{`DELETE FROM findings WHERE state = 'resolved' AND resolved_at < ?`, []any{ago(retention.Measurements)}},
+			{`DELETE FROM resource_changes WHERE at < ?`, []any{ago(retention.Measurements)}},
+			{`DELETE FROM resources WHERE gone_at < ?`, []any{ago(retention.Snapshots)}},
+			{`DELETE FROM dashboard_versions WHERE at < ? AND version <> (SELECT version FROM dashboards WHERE id = dashboard_id)`, []any{ago(dashboardVersionDays)}},
 			{`DELETE FROM schedule_runs WHERE started_at < ?`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM system_events WHERE at < ?`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM idempotency_keys WHERE created_at < ?`, []any{millis(tx.Now.Add(-idempotencyLifetime))}},

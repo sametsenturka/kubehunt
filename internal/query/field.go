@@ -41,7 +41,10 @@ type Field struct {
 	// Within puts the condition into a subquery. It contains one %s.
 	Within string
 	Facet  bool
-	Sort   bool
+	// Group allows a breakdown by a field that is no facet, because it has too
+	// many values for a list of filters.
+	Group bool
+	Sort  bool
 	// SortColumn orders the records when the plain column is not enough.
 	SortColumn string
 	// Values lists the known values, in their natural order.
@@ -74,6 +77,9 @@ func (schema *Schema) Field(name string) *Field {
 func (schema *Schema) Facets() []Field {
 	return slices.DeleteFunc(slices.Clone(schema.Fields), func(field Field) bool { return !field.Facet })
 }
+
+// Groupable reports whether a breakdown can use the field.
+func (field *Field) Groupable() bool { return field != nil && (field.Facet || field.Group) }
 
 // nearest returns the most similar field name, for an error message.
 func (schema *Schema) nearest(name string) string {

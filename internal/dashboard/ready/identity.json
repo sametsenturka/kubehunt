@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "title": "Identity and permissions",
+  "description": "Who has too many permissions, and who can become an administrator?",
+  "range": "30d",
+  "compare": true,
+  "variables": [
+    "cluster",
+    "namespace",
+    "team",
+    "severity"
+  ],
+  "widgets": [
+    {
+      "id": "open",
+      "type": "value",
+      "title": "Open permission findings",
+      "x": 0,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "open"
+      ],
+      "query": "category:(K02 OR K09)"
+    },
+    {
+      "id": "critical",
+      "type": "value",
+      "title": "Critical and high",
+      "x": 3,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "open"
+      ],
+      "query": "category:(K02 OR K09) severity:(critical OR high)"
+    },
+    {
+      "id": "paths",
+      "type": "value",
+      "title": "Attack paths",
+      "x": 6,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "open"
+      ],
+      "query": "source:path"
+    },
+    {
+      "id": "objects",
+      "type": "value",
+      "title": "Affected identities and roles",
+      "x": 9,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "objects"
+      ],
+      "query": "category:(K02 OR K09)"
+    },
+    {
+      "id": "trend",
+      "type": "timeseries",
+      "title": "Open permission findings by severity",
+      "x": 0,
+      "y": 2,
+      "width": 8,
+      "height": 5,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "severity"
+      ],
+      "query": "category:(K02 OR K09)",
+      "display": "area",
+      "changes": true
+    },
+    {
+      "id": "kinds",
+      "type": "toplist",
+      "title": "Kinds of objects",
+      "x": 8,
+      "y": 2,
+      "width": 4,
+      "height": 5,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "kind"
+      ],
+      "query": "category:(K02 OR K09)",
+      "limit": 8
+    },
+    {
+      "id": "rules",
+      "type": "table",
+      "title": "Rules",
+      "x": 0,
+      "y": 7,
+      "width": 6,
+      "height": 5,
+      "metrics": [
+        "open",
+        "objects",
+        "age_median"
+      ],
+      "groups": [
+        "rule"
+      ],
+      "query": "category:(K02 OR K09)",
+      "limit": 10
+    },
+    {
+      "id": "namespaces",
+      "type": "treemap",
+      "title": "Risk by namespace",
+      "x": 6,
+      "y": 7,
+      "width": 6,
+      "height": 5,
+      "metrics": [
+        "risk"
+      ],
+      "groups": [
+        "namespace"
+      ],
+      "query": "category:(K02 OR K09)",
+      "limit": 16
+    },
+    {
+      "id": "worst",
+      "type": "findings",
+      "title": "Most serious permissions",
+      "x": 0,
+      "y": 12,
+      "width": 12,
+      "height": 5,
+      "query": "category:(K02 OR K09) OR source:path",
+      "limit": 8
+    }
+  ]
+}

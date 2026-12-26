@@ -34,13 +34,6 @@ func findingID(cluster, key string) string {
 	return hex.EncodeToString(sum[:12])
 }
 
-func objectName(kind, namespace, name string) string {
-	if namespace == "" {
-		return kind + "/" + name
-	}
-	return kind + "/" + namespace + "/" + name
-}
-
 func locations(evidence []domain.Evidence) string {
 	fields := make([]string, 0, len(evidence))
 	for _, item := range evidence {
@@ -52,7 +45,7 @@ func locations(evidence []domain.Evidence) string {
 
 func pathNode(node domain.AttackPathNode) string {
 	if node.Resource != nil {
-		return objectName(node.Resource.Kind, node.Resource.Namespace, node.Resource.Name)
+		return store.ObjectName(node.Resource.Kind, node.Resource.Namespace, node.Resource.Name)
 	}
 	return node.Kind + "/" + node.Attributes["resource"] + node.Attributes["url"]
 }
@@ -108,7 +101,7 @@ func observe(result domain.ScanResult, owners *ownership.Index) []store.Finding 
 		resource := finding.Resource
 		item := store.Finding{
 			Source: store.SourcePosture, Rule: finding.RuleID, Title: finding.Title, Severity: string(finding.Severity), Category: finding.PrimaryOWASP.ID,
-			Kind: resource.Kind, Namespace: resource.Namespace, Name: resource.Name, Object: objectName(resource.Kind, resource.Namespace, resource.Name),
+			Kind: resource.Kind, Namespace: resource.Namespace, Name: resource.Name, Object: store.ObjectName(resource.Kind, resource.Namespace, resource.Name),
 			Team: owners.Of(resource).Team, Exposed: exposed[reach.NodeID(resource)], Scope: result.State.Cluster.NamespaceScope,
 		}
 		if finding.RiskScore != nil {

@@ -33,6 +33,13 @@ const (
 	EventSeverityChanged = "severity_changed"
 )
 
+func ObjectName(kind, namespace, name string) string {
+	if namespace == "" {
+		return kind + "/" + name
+	}
+	return kind + "/" + namespace + "/" + name
+}
+
 // Finding is the lasting record of one problem across scans.
 type Finding struct {
 	ID             string    `json:"id"`
@@ -107,9 +114,10 @@ func (tx *Tx) SetFindingState(id, state string, resolvedAt time.Time) error {
 	return tx.exec(`UPDATE findings SET state = ?, resolved_at = ? WHERE id = ?`, state, nullMillis(resolvedAt), id)
 }
 
-// OpenPeriod marks the start of a period in which the finding is open.
-func (tx *Tx) OpenPeriod(finding string) error {
-	return tx.exec(`INSERT INTO finding_periods (finding_id, opened_at) VALUES (?, ?) ON CONFLICT DO UPDATE SET closed_at = NULL`, finding, millis(tx.Now))
+// OpenPeriod marks the start of a period in which the finding is open. The
+// baseline is what the first scan of a cluster finds.
+func (tx *Tx) OpenPeriod(finding string, baseline bool) error {
+	return tx.exec(`INSERT INTO finding_periods (finding_id, opened_at, baseline) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET closed_at = NULL`, finding, millis(tx.Now), baseline)
 }
 
 // ClosePeriod ends the open period of a finding.
