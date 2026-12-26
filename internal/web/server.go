@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -370,6 +371,7 @@ func (dashboard *dashboard) handleIndex(writer http.ResponseWriter, request *htt
 	state := dashboard.snapshot()
 	data := newPageData(state, dashboard.csrfToken, page)
 	data.Path = request.URL.Path
+	data.Return = pageQuery{path: request.URL.Path, values: request.URL.Query()}.String()
 	if state.Result != nil && page.view != nil {
 		data.View = page.view(state.Result, request.URL.Query())
 	}
@@ -448,11 +450,15 @@ func (dashboard *dashboard) handleScan(writer http.ResponseWriter, request *http
 // returnPath sends the person back to the page that started the scan. Only
 // known local pages are accepted.
 func returnPath(request *http.Request) string {
-	target := request.PostForm.Get("return")
-	if _, found := pages[target]; found {
-		return target
+	path, rawQuery, _ := strings.Cut(request.PostForm.Get("return"), "?")
+	if _, found := pages[path]; !found {
+		return "/"
 	}
-	return "/"
+	values, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return path
+	}
+	return pageQuery{path: path, values: values}.String()
 }
 
 func (dashboard *dashboard) handleAIAnalyze(writer http.ResponseWriter, request *http.Request) {
@@ -502,6 +508,7 @@ func securityHeaders(next http.Handler) http.Handler {
 type pageData struct {
 	Page              string
 	Path              string
+	Return            string
 	Title             string
 	Description       string
 	Navigation        []navigationGroup
@@ -628,9 +635,7 @@ func newPageData(state dashboardState, csrfToken string, page page) pageData {
 	if len(result.State.Cluster.NamespaceScope) > 0 {
 		data.NamespaceScope = strings.Join(result.State.Cluster.NamespaceScope, ", ")
 	}
-	if ended := result.State.Cluster.EndedAt; !ended.IsZero() {
-		data.ScannedAt = ended.UTC().Format("2006-01-02 15:04 UTC")
-	}
+	data.ScannedAt = formatTime(result.State.Cluster.EndedAt)
 	data.AttackPaths = attackPathViews(result.Findings)
 	data.AttackPathCount = len(data.AttackPaths)
 	data.TerminalOutput = state.TerminalOutput
@@ -680,7 +685,7 @@ func formatTime(value time.Time) string {
 	if value.IsZero() {
 		return ""
 	}
-	return value.UTC().Format(time.RFC3339)
+	return value.UTC().Format("2006-01-02 15:04 UTC")
 }
 
 func coverageLabel(status domain.CoverageStatus) string {

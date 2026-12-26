@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -126,6 +128,24 @@ func TestEveryPageRendersWithAndWithoutOptionalModules(t *testing.T) {
 			if !strings.Contains(body, expected) {
 				t.Errorf("%s %s does not contain %q", name, path, expected)
 			}
+		}
+	}
+}
+
+func TestScanReturnsToTheSameFilteredPage(t *testing.T) {
+	for given, want := range map[string]string{
+		"/findings?severity=critical&severity=high": "/findings?severity=critical&severity=high",
+		"/network":                    "/network",
+		"https://example.com/":        "/",
+		"//example.com":               "/",
+		"/findings/../../other?x=1":   "/",
+		"/findings?x=%zz":             "/findings",
+		"/findings?q=a%0d%0aLocation": "/findings?q=a%0D%0ALocation",
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/scan", nil)
+		request.PostForm = url.Values{"return": {given}}
+		if got := returnPath(request); got != want {
+			t.Errorf("returnPath(%q) = %q, want %q", given, got, want)
 		}
 	}
 }

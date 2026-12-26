@@ -141,7 +141,8 @@ section.empty { background: var(--surface); border: 1px solid var(--border); bor
 .row-link { font-weight: 500; }
 .list .data td:not(.number) { white-space: normal; overflow-wrap: break-word; min-width: 72px; }
 .list .data td .secondary.mono, .list .data td.mono .row-link[data-panel] { white-space: nowrap; }
-.list .data td:has(> .secondary.mono) { min-width: 380px; }
+.list .data td:has(> .secondary.mono) { min-width: 340px; }
+.list .data td:has(> .secondary.mono) + td.mono { min-width: 200px; overflow-wrap: anywhere; }
 .points { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Lists with filters */

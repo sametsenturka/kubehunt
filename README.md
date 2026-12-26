@@ -1,22 +1,22 @@
 <div align="center">
   <img width="240" height="182" alt="KubeHunt logo" src="https://github.com/user-attachments/assets/77c72662-c71d-455e-97f9-1e3f940b681d" />
   <h1>KubeHunt</h1>
-  <p>Deterministic, Kubernetes Security Posture Scanning from your terminal.</p>
+  <p>Deterministic Kubernetes security posture scanning, from your terminal or a local dashboard.</p>
   <p>Mapped to the <a href="https://owasp.org/www-project-kubernetes-top-ten/">OWASP Kubernetes Top 10:2025</a>.</p>
 </div>
 
 > [!IMPORTANT]
-> KubeHunt is under active development. The current version provides cluster inventory, bounded K01-K10 deterministic checks, and initial evidence-backed attack-path correlation. It does not yet provide JSON/SARIF output, CI severity gates, formal category coverage output, or prebuilt release binaries.
+> KubeHunt is under active development. A category without findings is not a pass: every report states what was evaluated, what was evaluated in part, and what was not assessed.
 
 ## What KubeHunt does
 
-KubeHunt connects to the Kubernetes cluster selected by your kubeconfig, builds a normalized in-memory view of the cluster, evaluates explicit security rules, constructs a typed relationship graph, and prints an inventory plus findings.
+KubeHunt connects to the Kubernetes cluster selected by your kubeconfig, builds a normalized in-memory view of the cluster, evaluates explicit security rules, constructs a typed relationship graph, and reports an inventory plus findings. It can also scan the container images that the cluster runs and a source code directory.
 
-The scanner is deliberately deterministic: findings come from Kubernetes objects, documented Kubernetes semantics, and explicit graph relationships. An LLM is not used to decide whether a resource is vulnerable.
+The scanner is deliberately deterministic: findings come from Kubernetes objects, documented Kubernetes semantics, and explicit graph relationships. Neither an LLM nor the anomaly model decides whether a resource is vulnerable.
 
 Current capabilities include:
 
-- Cluster inventory across 16 Kubernetes resource types.
+- Cluster inventory across 19 Kubernetes resource types, including ReplicaSets, Jobs, and CronJobs.
 - OWASP K01:2025 workload configuration checks.
 - OWASP K02:2025 effective RBAC analysis across subjects, bindings, roles, and permissions.
 - OWASP K03:2025 Secret environment-reference checks without reading Secret values.
@@ -31,7 +31,13 @@ Current capabilities include:
 - Deduplication of supported controller templates and their child Pods.
 - An in-memory attack graph with stable node identifiers and evidence-bearing semantic edges.
 - High-confidence correlation for Pod creation and RBAC modification opportunities.
-- Human-readable terminal findings with evidence and remediation.
+- A network reachability graph that combines NetworkPolicies, Services, and Ingresses.
+- Known vulnerabilities in container images, with CVSS scores, fixed versions, known-exploited status, and exploitation probability.
+- Static analysis of Go, Python, JavaScript, TypeScript, Dockerfiles, and Kubernetes manifests.
+- A transparent context score that orders findings and lists every point.
+- Local anomaly detection for unusual workloads and identities, kept apart from findings.
+- Coverage per OWASP category: evaluated, partial, or not assessed.
+- Terminal, versioned JSON, and SARIF 2.1.0 reports, and a severity threshold for CI.
 - Namespace and kubeconfig-context selection.
 - Client-side enforcement of read-only Kubernetes API access.
 
@@ -39,12 +45,21 @@ Current capabilities include:
 
 ### Requirements
 
-- [Go 1.25 or newer](https://go.dev/doc/install)
+- [Go 1.26 or newer](https://go.dev/doc/install), unless you use a release archive
 - Access to a Kubernetes cluster
 - A trusted [kubeconfig](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/) containing the target context
 - Kubernetes credentials with the read permissions listed in [Required Kubernetes permissions](#required-kubernetes-permissions)
 
 `kubectl` is useful for checking contexts and permissions, but KubeHunt itself connects with `client-go` and does not shell out to `kubectl`.
+
+### Download a release
+
+Each [release](https://github.com/sametsenturka/kubehunt/releases) has archives for Linux, macOS, and Windows on amd64 and arm64, a `SHA256SUMS` file, and a build provenance attestation. Verify an archive before you use it:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify kubehunt_*_linux_amd64.tar.gz --repo sametsenturka/kubehunt
+```
 
 ### Install with Go
 
@@ -81,8 +96,6 @@ Set-Location kubehunt
 go build -trimpath -o .\kubehunt.exe .\cmd\kubehunt
 .\kubehunt.exe version
 ```
-
-There is not yet a versioned GitHub Release with downloadable binaries. Source installation is currently the supported installation path, and locally built binaries report a development version.
 
 ## Quick start
 
@@ -138,6 +151,113 @@ kubehunt serve --context docker-desktop --namespace production
 kubehunt serve --listen 127.0.0.1:9090
 ```
 
+### Dashboard pages
+
+| Page | Content |
+| --- | --- |
+| Overview | Severity counts, what to fix first, and the workloads with the highest risk |
+| Findings | Filter, sort, group, and export findings. A filtered list has its own address, so you can bookmark or share it. |
+| Attack paths | Correlated paths, verification, and optional AI-assisted hypotheses |
+| Coverage | What each OWASP category evaluated and which resource kinds could not be read |
+| Network map | Permitted connections of one workload, with the same data in a table |
+| Vulnerabilities | Affected packages for each image. Requires `--images`. |
+| Code security | Issues with source context. Requires `--code PATH`. |
+| ML insights | Unusual workloads and identities, with the features that explain them |
+
+Press `/` to search the current list and `Ctrl+K` (`Cmd+K` on macOS) to open any page or finding. The dashboard follows the light or dark setting of your system, and the button in the top bar changes it.
+
+## Container images
+
+```bash
+kubehunt scan image nginx:1.27
+kubehunt scan image --input image.tar        # an archive from docker save
+kubehunt scan cluster --images               # every image that the cluster runs
+```
+
+KubeHunt reads image layers without running or unpacking the image to disk, lists the installed packages, and matches them on your machine. Your package list is never sent to a service. For a running Pod, KubeHunt scans the exact digest that the node resolved.
+
+- **Packages:** Alpine and Debian packages, Go binaries, npm modules, and Python distributions. RPM distributions and Ubuntu are reported as not assessed.
+- **Data:** [OSV](https://osv.dev) advisories, the [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), and [EPSS](https://www.first.org/epss/) scores. The files are cached for 24 hours in the user cache directory.
+- **Private registries:** KubeHunt uses the credentials of `docker login`. It never reads `imagePullSecrets`.
+- **Offline use:** run `kubehunt db update` on a connected machine, copy the directory, and then pass `--db-dir PATH --offline`.
+
+A listed vulnerability means that the package version is affected. It does not mean that the vulnerable code runs.
+
+## Source code
+
+```bash
+kubehunt scan code .
+kubehunt scan code . -o sarif --output-file kubehunt.sarif
+```
+
+| Content | Rules | What they find |
+| --- | --- | --- |
+| Go | `KSCAN-GO-*` | Request data that reaches commands, SQL, files, URLs, HTML, or redirects. Also disabled TLS verification, weak hashes, and servers without timeouts. |
+| Python | `KSCAN-PY-*` | Shell and SQL string building, dynamic code, unsafe deserialization, disabled TLS verification, debug mode, and weak hashes |
+| JavaScript and TypeScript | `KSCAN-JS-*` | Shell and SQL string building, dynamic code, unescaped HTML, disabled TLS verification, and weak hashes |
+| Dockerfiles | `KSCAN-DF-*` | Root user, unpinned base images, unverified downloads, and credentials in build instructions |
+| Any text file | `KSCAN-SEC-*` | Private keys, tokens, and possible hardcoded credentials. The value is never shown. |
+| Kubernetes manifests | `KSCAN-K01-*` | The same workload rules as the cluster scan |
+
+For Go, KubeHunt follows request data inside one function at a time. It does not follow calls between functions. Python and JavaScript rules match patterns, so their confidence is lower. To accept an issue, put `kubehunt:ignore RULE-ID` in a comment on the same line or the line before it. Reports count suppressed issues.
+
+## Network reachability
+
+The network map answers which workloads can connect to each other and which can be reached from outside the cluster. KubeHunt combines both sides of every connection (egress of the source and ingress of the destination), ports, named ports, namespace selectors, and `ipBlock` rules, and then adds the entry points from LoadBalancer, NodePort, `externalIPs`, and Ingress objects.
+
+The map shows what the policies permit. It does not observe traffic, and it does not prove that the CNI enforces the policies. If NetworkPolicies cannot be read, the map is not shown, because every connection would look open.
+
+## Risk score
+
+The score from 0 to 100 orders the work. It never changes a severity or an exit status.
+
+| Factor | Points |
+| --- | --- |
+| Severity: critical, high, medium, low, info | 70, 50, 30, 12, 3 |
+| Can be reached from outside the cluster (through an Ingress controller) | 10 (7) |
+| Its ServiceAccount has unrestricted permissions (can read Secrets) | 10 (7) |
+| Runs a known exploited vulnerability (a vulnerability with EPSS of 10% or more) | 10 (5) |
+| Is a correlated attack path (supports one) | 10 (8) |
+
+Every report lists the factors behind each score. The formula has a version, `kubehunt-context/v1`, that changes with any point value.
+
+## ML insights
+
+An [Isolation Forest](https://doi.org/10.1109/ICDM.2008.17) trained on the current scan marks workloads and RBAC identities whose configuration differs from the rest of the cluster. The model runs on your machine, has a fixed seed, and gives the same result for the same cluster. It needs at least eight samples.
+
+Insights are observations, not findings. They have no severity, they are not in SARIF, and they never change an exit status. Unusual can be correct, for example for a CNI agent.
+
+## Reports and CI
+
+| Format | Use |
+| --- | --- |
+| `-o table` | Read the result in the terminal (default) |
+| `-o json` | Process the complete result. `schemaVersion` changes its major number when a field is removed or changes meaning. |
+| `-o sarif` | Upload to GitHub code scanning or another SARIF 2.1.0 consumer |
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | The scan worked, and nothing reached the `--fail-on` severity |
+| 1 | The scan failed, or a flag is not valid |
+| 2 | The scan worked, and at least one issue reached the `--fail-on` severity |
+
+`--fail-on` counts findings, image vulnerabilities, and code issues. The report is written before the threshold is applied, so a failing job still has its report:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v7
+  - run: kubehunt scan code . -o sarif --output-file kubehunt.sarif --fail-on high
+  - uses: github/codeql-action/upload-sarif@v4
+    if: always()
+    with:
+      sarif_file: kubehunt.sarif
+```
+
+Reports contain names of cluster resources. Treat them as sensitive data.
+
 ### Multi-model AI Workflows
 
 Open **AI Workflows** at `/workflows` to build a visual analysis pipeline. Add
@@ -163,7 +283,7 @@ The dashboard includes the same findings and terminal output as `scan cluster`. 
 
 ### Optional AI-assisted attack paths
 
-Open **Attack paths** in the navigation (or `/attack-paths`) for all deterministic and AI-assisted diagrams, generation and verification. The overview keeps findings, resource inventory and terminal output.
+Open **Attack paths** in the navigation (or `/attack-paths`) for all deterministic and AI-assisted diagrams, generation and verification. Findings, inventory and terminal output have their own pages.
 
 Each AI path has a **Verify** button. It performs a fresh read-only scan using the dashboard context and namespace scope, then checks exact resource relationships and supported native RBAC claims. Results show per-step evidence and a verification timestamp. `CONFIGURATION_SUPPORTED` confirms the step relationships; the AI narrative, assumptions and exploitability remain unverified. Unrecognized claims and incomplete references are `NOT_ASSESSED`; absent confirmed relationships are `NOT_OBSERVED`. Verification requires no AI key or provider request.
 
@@ -183,22 +303,9 @@ Context: docker-desktop
 Server: kubernetes.docker.internal
 Namespace scope: all namespaces
 
-Namespaces           6
 Pods                 20
 Deployments          10
-StatefulSets         0
-DaemonSets           1
-Services             12
-Ingresses            0
-ServiceAccounts      46
-Roles                12
-ClusterRoles         68
-RoleBindings         12
-ClusterRoleBindings  55
-NetworkPolicies      0
-ValidatingAdmissionPolicies        0
-ValidatingAdmissionPolicyBindings  0
-ValidatingWebhookConfigurations    2
+...
 
 Findings: 1
 
@@ -227,7 +334,10 @@ Actual counts and findings depend on the selected cluster and the permissions of
 
 ```text
 kubehunt scan cluster [flags]
+kubehunt scan image [REFERENCE...] [flags]
+kubehunt scan code [PATH] [flags]
 kubehunt serve [flags]
+kubehunt db update [flags]
 kubehunt version
 ```
 
@@ -239,11 +349,22 @@ kubehunt version
 | `--kubeconfig <path>` | | Use an explicit kubeconfig file. |
 | `--namespace <name>` | `-n` | Limit namespaced resources to one or more namespaces. Repeat or comma-separate the flag. |
 | `--allow-exec-credential` | | Permit trusted kubeconfig exec/auth-provider credentials. Disabled by default. |
+| `--allow-partial` | | Continue when some resource kinds cannot be read, and report the affected checks as not assessed. |
+| `--images` | | Also scan the images that workloads run. |
+| `--code <path>` | | Also scan this source code directory. |
+| `--db-dir <path>` | | Use this vulnerability database directory. |
+| `--offline` | | Use the local vulnerability database without downloading updates. |
+| `--ignore-unfixed` | | Hide vulnerabilities that have no fixed version. The report counts them. |
+| `--output <format>` | `-o` | Write `table`, `json`, or `sarif`. |
+| `--output-file <path>` | | Write the report to a file. |
+| `--fail-on <severity>` | | Exit with status 2 when an issue is `low`, `medium`, `high`, or `critical`, or more severe. |
 | `--help` | `-h` | Show command help. |
 
 Namespace filtering applies to namespaced resources. Cluster-scoped resources such as ClusterRoles and ClusterRoleBindings are still collected because effective RBAC analysis depends on them.
 
-`serve` accepts the same cluster-selection flags plus `--listen <address>`, which defaults to `127.0.0.1:8080`. Only loopback addresses are accepted. Use an SSH tunnel or another authenticated local access mechanism instead of exposing the unauthenticated dashboard on a network interface.
+`scan image` accepts the database and report flags, and `--input <archive>`. `scan code` accepts the report flags.
+
+`serve` accepts the same flags as `scan cluster`, except the report flags, plus `--listen <address>`, which defaults to `127.0.0.1:8080`. Only loopback addresses are accepted. Use an SSH tunnel or another authenticated local access mechanism instead of exposing the unauthenticated dashboard on a network interface.
 
 ### Managed-cluster credentials
 
@@ -262,7 +383,7 @@ KubeHunt currently collects and normalizes:
 | Scope | Resources |
 | --- | --- |
 | Cluster-scoped | Namespaces, ClusterRoles, ClusterRoleBindings, ValidatingAdmissionPolicies, ValidatingAdmissionPolicyBindings, ValidatingWebhookConfigurations |
-| Namespaced | Pods, Deployments, StatefulSets, DaemonSets, Services, Ingresses, ServiceAccounts, Roles, RoleBindings, NetworkPolicies |
+| Namespaced | Pods, Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs, CronJobs, Services, Ingresses, ServiceAccounts, Roles, RoleBindings, NetworkPolicies |
 
 Secret objects and Secret values are not collected. The normalized model can contain Secret *references* exposed by container environment configuration, workload volumes, or ServiceAccount metadata, but not Secret payloads or inline environment values.
 
@@ -270,7 +391,7 @@ Secret objects and Secret values are not collected. The normalized model can con
 
 ### OWASP K01:2025 — Insecure Workload Configurations
 
-K01 rules inspect Pods and the Pod templates of Deployments, StatefulSets, and DaemonSets. Both regular containers and init containers are evaluated.
+K01 rules inspect Pods and the Pod templates of Deployments, StatefulSets, DaemonSets, ReplicaSets, Jobs, and CronJobs. Regular, init, and ephemeral containers are evaluated. A Pod or controller that another collected controller manages is reported once, on its owner.
 
 | Rule | Detection | Default severity |
 | --- | --- | --- |
@@ -382,7 +503,7 @@ K07 recognizes kube-apiserver, kubelet, and etcd containers by an exact containe
 | `KSCAN-K07-004` | kubelet explicitly enables a positive `read-only-port` | High |
 | `KSCAN-K07-005` | etcd explicitly sets `client-cert-auth=false` | High |
 
-Only unambiguous, explicit insecure values trigger. Duplicate allowlisted flags are discarded instead of assuming replacement or accumulation semantics. Missing flags do not produce findings because configuration files, distribution defaults, or managed control-plane settings may not be visible in Pod specifications. K07 remains partial: KubeHunt does not collect Nodes or host configuration, identify every component deployment method, maintain CVE intelligence, or claim that an image tag is vulnerable.
+Only unambiguous, explicit insecure values trigger. Duplicate allowlisted flags are discarded instead of assuming replacement or accumulation semantics. Missing flags do not produce findings because configuration files, distribution defaults, or managed control-plane settings may not be visible in Pod specifications. K07 remains partial: KubeHunt does not collect Nodes or host configuration, identify every component deployment method, or match component versions with advisories. Use `--images` to find known vulnerabilities in the images themselves.
 
 ### OWASP K08:2025 — Cluster to Cloud Lateral Movement
 
@@ -460,6 +581,12 @@ rules:
       - deployments
       - statefulsets
       - daemonsets
+      - replicasets
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources:
+      - jobs
+      - cronjobs
     verbs: ["get", "list"]
   - apiGroups: ["networking.k8s.io"]
     resources:
@@ -510,7 +637,7 @@ kubectl auth can-i list validatingadmissionpolicies.admissionregistration.k8s.io
 kubectl auth can-i list validatingwebhookconfigurations.admissionregistration.k8s.io
 ```
 
-The current scanner returns an incomplete-inventory error if a required collection is forbidden or unavailable; it does not silently interpret a denied list as an empty, secure result.
+A role from an earlier version without ReplicaSets, Jobs, and CronJobs keeps working, and the report names the kinds that it could not read. If any other kind cannot be read, the scan stops with an incomplete-inventory error. With `--allow-partial` it continues, and the checks that need the missing data are reported as not assessed. A denied list is never read as an empty, secure result.
 
 ## Security model
 
@@ -520,7 +647,8 @@ The current scanner returns an incomplete-inventory error if a required collecti
 - **No credential persistence:** KubeHunt uses client-go's kubeconfig loading and does not write credentials.
 - **No Secret collection:** Secret objects and values do not enter the current inventory.
 - **No active exploitation:** KubeHunt reads configuration; it does not execute commands in workloads, probe services, mint tokens, or mutate resources.
-- **No probabilistic adjudication:** rules and correlations are deterministic. A future optional AI layer may explain an existing finding, but it must not decide findings, severity, or exit status.
+- **No probabilistic adjudication:** rules and correlations are deterministic. ML insights and optional AI analysis stay separate, and they never decide findings, severity, or exit status.
+- **Outgoing connections:** the cluster scan connects only to the Kubernetes API. `--images` also connects to registries and downloads public advisory data. AI analysis connects to the provider that you enter, after you agree.
 - **Safe kubeconfig default:** local credential plugins require an explicit trust opt-in.
 - **Local web boundary:** the embedded dashboard listens only on loopback, keeps reports in memory, disables browser caching, escapes cluster-controlled text, and uses a per-process token for rescan requests.
 
@@ -533,10 +661,12 @@ CLI
   -> kubeconfig + guarded client-go client
   -> Kubernetes collectors
   -> normalized ClusterState
-  -> deterministic K01-K10 rule engine
-  -> in-memory relationship graph
-  -> deterministic attack-path correlator
-  -> terminal reporter or loopback-only web dashboard
+  -> deterministic K01-K10 rule engine and coverage
+  -> relationship graph and attack-path correlator
+  -> network reachability graph
+  -> optional image and source code scanners
+  -> risk score and ML insights
+  -> terminal, JSON, or SARIF report, or loopback-only web dashboard
 ```
 
 The main boundaries are kept separate:
@@ -554,38 +684,34 @@ KubeHunt is mapped to OWASP Kubernetes Top 10:2025; it is not “OWASP compliant
 
 | Category | Current status |
 | --- | --- |
-| K01 Insecure Workload Configurations | Implemented for Pods, Deployments, StatefulSets, and DaemonSets; regular and init containers only. |
+| K01 Insecure Workload Configurations | Implemented for Pods and all built-in workload controllers, including regular, init, and ephemeral containers. |
 | K02 Overly Permissive Authorization Configurations | Implemented for visible native Kubernetes RBAC; external authorizers and identity membership remain out of scope. |
-| K03 Secrets Management Failures | Partially implemented for Secret-to-environment references and related native RBAC exposure; Secret values, storage, rotation, repositories, images, and logs are not assessed. |
+| K03 Secrets Management Failures | Partially implemented for Secret-to-environment references and related native RBAC exposure; Secret values, storage, rotation, and logs are not assessed. `scan code` finds credentials in source files. |
 | K04 Lack of Cluster Level Policy Enforcement | Partially implemented for explicit PSA privileged enforcement, non-denying VAP bindings, and fail-open VAP/webhook settings; cluster defaults and policy-engine CRDs are not assessed. |
 | K05 Missing Network Segmentation Controls | Partially implemented for native per-Pod NetworkPolicy intent; CNI enforcement, runtime flows, vendor policy CRDs, and non-Kubernetes network controls are not assessed. |
 | K06 Overly Exposed Kubernetes Components | Partially implemented with potential exposure indicators for Services, Ingresses, and literal API endpoint IPs; Internet reachability, source restrictions, kubelet, and etcd exposure are not assessed. |
-| K07 Misconfigured and Vulnerable Cluster Components | Partially implemented for explicit insecure flags visible on recognized kube-apiserver, kubelet, and etcd Pod/container specifications; host configuration, managed components, versions, patch state, and CVE intelligence are not assessed. |
+| K07 Misconfigured and Vulnerable Cluster Components | Partially implemented for explicit insecure flags visible on recognized kube-apiserver, kubelet, and etcd Pod/container specifications; host configuration, managed components, component versions, and patch state are not assessed. |
 | K08 Cluster to Cloud Lateral Movement | Partially implemented for recognized ServiceAccount cloud-identity annotations, explicit metadata-endpoint egress intent, host-network identity combinations, and cloud credential-shaped Secret environment references; effective IAM and reachability are not assessed. |
 | K09 Broken Authentication Mechanisms | Partially implemented for anonymous native RBAC, default ServiceAccount credential automount, and explicit kubelet/API-server anonymous-auth evidence; external identity, MFA, certificate and token lifecycle remain unassessed. |
 | K10 Inadequate Logging and Monitoring | Partially implemented for explicit visible kube-apiserver audit policy and local log settings; policy contents, alternate delivery, retention, node/workload logs, alerting, and response remain unassessed. |
 
-The CLI does not yet emit a formal category coverage report. Until that capability exists, the absence of findings in an unimplemented category must not be interpreted as a pass.
+Each scan reports this coverage for the data that it could read. The absence of findings in a partial or not assessed category is not a pass.
 
 ### Current limitations
 
-- Terminal and local web presentation are implemented; versioned JSON and SARIF report formats are planned.
-- `--fail-on` and CI-specific exit policy are not implemented. A successful scan exits successfully even when findings exist; collection or analysis errors return a non-zero exit code.
-- Contextual risk scoring is not implemented.
+- Image scanning does not support RPM distributions, Ubuntu, Java archives, Rust, or Windows images. These images are reported as not assessed.
+- Source code analysis does not follow data between functions, so a result without issues is not proof of safety.
 - Secret metadata collection is not implemented, and Secret values are intentionally excluded.
 - K03 does not scan literal environment values because retaining or reporting possible credentials would violate the default data-minimization boundary.
 - K04 cannot prove complete cluster-wide policy coverage from Namespace labels and native admission objects alone.
-- K05 models native NetworkPolicy intent but cannot verify CNI enforcement or observed network reachability.
+- K05 and the network map model native NetworkPolicy intent. They cannot verify CNI enforcement or observed traffic.
 - K06 reports potential exposure from explicit configuration and does not claim Internet accessibility.
 - K07 observes only explicit allowlisted flags on recognized component containers; hidden configuration, host processes, component versions, patch state, and vulnerability status remain unknown.
 - K08 reports Kubernetes-side cloud trust and credential-path indicators; it cannot determine effective cloud permissions, metadata reachability, credential validity, or lateral movement.
 - K09 cannot establish the cluster's complete authentication posture from kubeconfig and native API resources; external identity and credential lifecycle remain unknown.
 - K10 observes only explicit allowlisted audit flags on recognized kube-apiserver containers and cannot validate an end-to-end logging or monitoring pipeline.
-- Jobs, CronJobs, and ReplicaSets are not implemented as first-class desired-state targets; K01-specific ephemeral-container checks are also not implemented.
 - API-server admission defaults, runtime behavior, cloud networking, CNI enforcement, control-plane configuration beyond the selected endpoint, node configuration, audit pipelines, and verified Internet reachability are not visible.
-- Collection failures currently stop the scan with an incomplete-inventory error rather than producing a machine-readable partial-coverage report.
 - A tested Kubernetes version compatibility matrix has not yet been published.
-- Prebuilt, checksummed release artifacts and version stamping are not yet available.
 
 ## Testing with a local cluster
 
@@ -623,7 +749,7 @@ Configure the kubeconfig with the cluster's trusted certificate authority. KubeH
 
 ### `cluster inventory is incomplete: ... forbidden`
 
-The kubeconfig identity is missing `get` or `list` access for at least one collected resource. Compare its access with [Required Kubernetes permissions](#required-kubernetes-permissions). KubeHunt will not request or create additional privileges automatically.
+The kubeconfig identity is missing `get` or `list` access for at least one collected resource. Compare its access with [Required Kubernetes permissions](#required-kubernetes-permissions), or use `--allow-partial` to scan what the identity can read. KubeHunt will not request or create additional privileges automatically.
 
 ### `kubehunt: command not found`
 
@@ -640,6 +766,8 @@ go test ./...
 go vet ./...
 go build ./cmd/kubehunt
 ```
+
+Continuous integration runs these checks on Linux, macOS, and Windows, and it scans the repository with KubeHunt. To publish a release, push a tag such as `v0.1.0`. The release workflow tests, builds, attests, and publishes the archives. `scripts/build-release.sh v0.1.0` builds the same archives locally.
 
 Format changed Go files with `gofmt` before committing. Unit tests use Kubernetes API objects and fake clients; they do not require a live cluster.
 
@@ -659,15 +787,10 @@ Open bugs and feature proposals in [GitHub Issues](https://github.com/sametsentu
 
 Near-term work includes:
 
-- Formal capability and OWASP coverage reporting, including explicit `PARTIAL` and `NOT_ASSESSED` states.
-- JSON and SARIF 2.1.0 reporters.
-- CI severity thresholds with `--fail-on`.
-- Transparent contextual risk scoring.
 - Broader control-plane, kubelet, etcd, CNI, cloud-provider, authentication, and observability visibility for deeper K05-K10 coverage.
 - Safe Secret metadata collection without Secret payloads.
-- Versioned, checksummed cross-platform GitHub Releases.
+- RPM, Ubuntu, and Java support for image scanning.
 - A Kubernetes compatibility matrix and integration-test environments.
-- An optional, non-authoritative AI explanation boundary after deterministic analysis.
 
 ## License
 

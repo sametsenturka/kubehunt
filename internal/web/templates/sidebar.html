@@ -26,7 +26,7 @@
   <button id="theme-toggle" class="icon-button" type="button" aria-label="Change theme" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 16 16"><use href="/static/icons.svg#theme"></use></svg></button>
   <form method="post" action="/scan">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <input type="hidden" name="return" value="{{.Path}}">
+    <input type="hidden" name="return" value="{{or .Return .Path}}">
     <button type="submit" {{if or .Scanning .AIAnalyzing .Verifying}}disabled{{end}}>{{if .Scanning}}Scanning{{else}}Run scan{{end}}</button>
   </form>
 </header>
