@@ -23,7 +23,7 @@ func (rule workloadRule) Metadata() rules.Metadata { return rule.metadata }
 
 func (rule workloadRule) Evaluate(ctx context.Context, state domain.ClusterState) ([]domain.Finding, error) {
 	var findings []domain.Finding
-	for _, target := range workloadtarget.Targets(state) {
+	for _, target := range append(workloadtarget.Targets(state), workloadtarget.EphemeralTargets(state)...) {
 		if err := ctx.Err(); err != nil {
 			return findings, err
 		}
@@ -64,7 +64,7 @@ func newRule(id, title, description string, severity domain.Severity, remediatio
 			Title:                 title,
 			Description:           description,
 			DefaultSeverity:       severity,
-			AffectedResourceTypes: []string{"Pod", "Deployment", "StatefulSet", "DaemonSet"},
+			AffectedResourceTypes: []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"},
 			RequiredCapabilities:  []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList},
 			Remediation:           remediation,
 			OWASPMappings: []rules.OWASPMapping{

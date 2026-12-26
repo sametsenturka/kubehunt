@@ -8,6 +8,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/graph/model"
 	"github.com/sametsenturka/kubehunt/internal/rbac"
+	workloadtarget "github.com/sametsenturka/kubehunt/internal/rules/workload"
 )
 
 type Builder struct{}
@@ -75,6 +76,12 @@ func addInventoryNodes(graph *model.Graph, clusterKey string, state domain.Clust
 			return err
 		}
 	}
+	for _, item := range standaloneControllers(state) {
+		metadata := domain.Metadata{Name: item.Ref.Name, Namespace: item.Ref.Namespace, UID: item.Ref.UID}
+		if err := addResourceNode(graph, clusterKey, item.Ref.APIVersion, item.Ref.Kind, metadata, nil); err != nil {
+			return err
+		}
+	}
 	for _, item := range state.Services {
 		if err := addResourceNode(graph, clusterKey, "v1", "Service", item.Metadata, map[string]string{"service_type": item.Type}); err != nil {
 			return err
@@ -137,6 +144,13 @@ func addOwnershipEdges(graph *model.Graph, clusterKey string, state domain.Clust
 	for _, pod := range state.Pods {
 		podRef := resourceReference("v1", "Pod", pod.Metadata)
 		podID := model.ResourceNodeID(clusterKey, podRef)
+		if owner, found := workloadtarget.Owner(pod, state); found && standaloneKind(owner.Kind) {
+			evidence := domain.Evidence{Field: "metadata.ownerReferences", Value: owner.Kind + "/" + owner.Name, Message: fmt.Sprintf("Pod %q is controlled by %s/%s", pod.Metadata.Name, owner.Kind, owner.Name)}
+			if err := addEdge(graph, model.ResourceNodeID(clusterKey, owner), podID, model.EdgeCreates, model.ConfidenceConfirmed, owner.Kind+"\x00"+owner.Name, nil, evidence); err != nil {
+				return err
+			}
+			continue
+		}
 		for _, owner := range pod.Metadata.Owners {
 			if !owner.Controller {
 				continue
@@ -154,7 +168,7 @@ func addOwnershipEdges(graph *model.Graph, clusterKey string, state domain.Clust
 				}
 			case "ReplicaSet":
 				for _, deployment := range state.Deployments {
-					if deployment.Metadata.Namespace != pod.Metadata.Namespace || !selectorMatches(deployment.Selector, pod.Metadata.Labels) {
+					if deployment.Metadata.Namespace != pod.Metadata.Namespace || !deployment.Selector.Matches(pod.Metadata.Labels) {
 						continue
 					}
 					ref := resourceReference("apps/v1", "Deployment", deployment.Metadata)
@@ -192,7 +206,28 @@ func addServiceAccountEdges(graph *model.Graph, clusterKey string, state domain.
 			return err
 		}
 	}
+	for _, workload := range standaloneControllers(state) {
+		if err := addUsesServiceAccount(graph, clusterKey, workload.Ref, workload.Spec, "template"); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// standaloneControllers returns ReplicaSets, Jobs, and CronJobs that are not
+// managed by another collected controller.
+func standaloneControllers(state domain.ClusterState) []workloadtarget.Target {
+	var result []workloadtarget.Target
+	for _, item := range workloadtarget.Controllers(state) {
+		if standaloneKind(item.Ref.Kind) {
+			result = append(result, item)
+		}
+	}
+	return result
+}
+
+func standaloneKind(kind string) bool {
+	return kind == "ReplicaSet" || kind == "Job" || kind == "CronJob"
 }
 
 func addUsesServiceAccount(graph *model.Graph, clusterKey string, source domain.ResourceReference, spec domain.PodSpec, sourceType string) error {
@@ -412,7 +447,7 @@ func addNetworkPolicyEdges(graph *model.Graph, clusterKey string, state domain.C
 	for _, policy := range state.NetworkPolicies {
 		from := model.ResourceNodeID(clusterKey, resourceReference("networking.k8s.io/v1", "NetworkPolicy", policy.Metadata))
 		for _, pod := range state.Pods {
-			if pod.Metadata.Namespace != policy.Metadata.Namespace || !selectorMatches(policy.PodSelector, pod.Metadata.Labels) {
+			if pod.Metadata.Namespace != policy.Metadata.Namespace || !policy.PodSelector.Matches(pod.Metadata.Labels) {
 				continue
 			}
 			to := model.ResourceNodeID(clusterKey, resourceReference("v1", "Pod", pod.Metadata))
@@ -497,37 +532,10 @@ func workloadTargets(state domain.ClusterState) []workloadTarget {
 	for _, workload := range state.DaemonSets {
 		result = append(result, workloadTarget{ref: resourceReference("apps/v1", "DaemonSet", workload.Metadata), labels: workload.Template.Labels})
 	}
+	for _, workload := range standaloneControllers(state) {
+		result = append(result, workloadTarget{ref: workload.Ref, labels: workload.Labels})
+	}
 	return result
-}
-
-func selectorMatches(selector domain.LabelSelector, labels map[string]string) bool {
-	if !labelsMatch(selector.MatchLabels, labels) {
-		return false
-	}
-	for _, expression := range selector.MatchExpressions {
-		value, exists := labels[expression.Key]
-		switch expression.Operator {
-		case "In":
-			if !exists || !contains(expression.Values, value) {
-				return false
-			}
-		case "NotIn":
-			if !exists || contains(expression.Values, value) {
-				return false
-			}
-		case "Exists":
-			if !exists {
-				return false
-			}
-		case "DoesNotExist":
-			if exists {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func labelsMatch(selector, labels map[string]string) bool {

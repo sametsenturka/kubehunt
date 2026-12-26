@@ -11,6 +11,9 @@ type ClusterState struct {
 	Deployments                       []Workload
 	StatefulSets                      []Workload
 	DaemonSets                        []Workload
+	ReplicaSets                       []Workload
+	Jobs                              []Workload
+	CronJobs                          []Workload
 	Services                          []Service
 	Ingresses                         []Ingress
 	ServiceAccounts                   []ServiceAccount
@@ -23,6 +26,9 @@ type ClusterState struct {
 	ValidatingAdmissionPolicyBindings []ValidatingAdmissionPolicyBinding
 	ValidatingWebhookConfigurations   []ValidatingWebhookConfiguration
 	Collections                       map[ResourceKind]CollectionMetadata
+	// Gaps lists resource kinds that could not be collected. An empty resource
+	// list is only evidence of absence when its kind has no gap.
+	Gaps []CollectionGap
 }
 
 type ClusterMetadata struct {
@@ -42,6 +48,9 @@ const (
 	KindDeployments                       ResourceKind = "Deployments"
 	KindStatefulSets                      ResourceKind = "StatefulSets"
 	KindDaemonSets                        ResourceKind = "DaemonSets"
+	KindReplicaSets                       ResourceKind = "ReplicaSets"
+	KindJobs                              ResourceKind = "Jobs"
+	KindCronJobs                          ResourceKind = "CronJobs"
 	KindServices                          ResourceKind = "Services"
 	KindIngresses                         ResourceKind = "Ingresses"
 	KindServiceAccounts                   ResourceKind = "ServiceAccounts"
@@ -61,6 +70,9 @@ var InventoryKinds = []ResourceKind{
 	KindDeployments,
 	KindStatefulSets,
 	KindDaemonSets,
+	KindReplicaSets,
+	KindJobs,
+	KindCronJobs,
 	KindServices,
 	KindIngresses,
 	KindServiceAccounts,
@@ -72,6 +84,12 @@ var InventoryKinds = []ResourceKind{
 	KindValidatingAdmissionPolicies,
 	KindValidatingAdmissionPolicyBindings,
 	KindValidatingWebhookConfigurations,
+}
+
+// CollectionGap records a resource kind that was requested but not collected.
+type CollectionGap struct {
+	Kind   ResourceKind
+	Reason string
 }
 
 type CollectionMetadata struct {
@@ -146,8 +164,12 @@ type PodSecurityContext struct {
 }
 
 type Container struct {
-	Name                       string
-	Image                      string
+	Name  string
+	Image string
+	// ImageDigest is the content digest reported by the node for a running
+	// container. It is empty for templates and containers that never started.
+	ImageDigest                string
+	Ports                      []ContainerPort
 	ClusterComponent           *ClusterComponentConfiguration
 	SecurityContext            ContainerSecurityContext
 	VolumeMounts               []VolumeMount
@@ -155,6 +177,12 @@ type Container struct {
 	Requests                   map[string]string
 	SecretEnvironmentVariables []SecretEnvironmentVariable
 	SecretEnvironmentSources   []SecretEnvironmentSource
+}
+
+type ContainerPort struct {
+	Name     string
+	Protocol string
+	Port     int32
 }
 
 // ClusterComponentConfiguration is a data-minimized projection of explicit,
@@ -306,6 +334,45 @@ type LabelSelector struct {
 	MatchExpressions []LabelSelectorRequirement
 }
 
+// Matches applies Kubernetes label selector semantics. An empty selector
+// matches everything, and NotIn also matches when the key is absent.
+func (selector LabelSelector) Matches(labels map[string]string) bool {
+	for key, expected := range selector.MatchLabels {
+		actual, exists := labels[key]
+		if !exists || actual != expected {
+			return false
+		}
+	}
+	for _, expression := range selector.MatchExpressions {
+		value, exists := labels[expression.Key]
+		listed := false
+		for _, candidate := range expression.Values {
+			listed = listed || candidate == value
+		}
+		switch expression.Operator {
+		case "In":
+			if !exists || !listed {
+				return false
+			}
+		case "NotIn":
+			if exists && listed {
+				return false
+			}
+		case "Exists":
+			if !exists {
+				return false
+			}
+		case "DoesNotExist":
+			if exists {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 type LabelSelectorRequirement struct {
 	Key      string
 	Operator string
@@ -372,6 +439,12 @@ func (s ClusterState) Count(kind ResourceKind) int {
 		return len(s.StatefulSets)
 	case KindDaemonSets:
 		return len(s.DaemonSets)
+	case KindReplicaSets:
+		return len(s.ReplicaSets)
+	case KindJobs:
+		return len(s.Jobs)
+	case KindCronJobs:
+		return len(s.CronJobs)
 	case KindServices:
 		return len(s.Services)
 	case KindIngresses:

@@ -8,6 +8,7 @@ import (
 
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -45,10 +46,29 @@ func normalizeNamespace(namespace corev1.Namespace) domain.Namespace {
 }
 
 func normalizePod(pod corev1.Pod) domain.Pod {
+	spec := normalizePodSpec(pod.Spec)
+	applyImageDigests(spec.Containers, pod.Status.ContainerStatuses)
+	applyImageDigests(spec.InitContainers, pod.Status.InitContainerStatuses)
+	applyImageDigests(spec.EphemeralContainers, pod.Status.EphemeralContainerStatuses)
 	return domain.Pod{
 		Metadata: normalizeMetadata(&pod),
-		Spec:     normalizePodSpec(pod.Spec),
+		Spec:     spec,
 		Phase:    string(pod.Status.Phase),
+	}
+}
+
+// applyImageDigests records the registry digest a node resolved. Image IDs
+// without a repository digest are local to one node and are ignored.
+func applyImageDigests(containers []domain.Container, statuses []corev1.ContainerStatus) {
+	for index := range containers {
+		for _, status := range statuses {
+			if status.Name != containers[index].Name {
+				continue
+			}
+			if at := strings.LastIndex(status.ImageID, "@sha256:"); at > 0 {
+				containers[index].ImageDigest = status.ImageID[at+1:]
+			}
+		}
 	}
 }
 
@@ -75,6 +95,30 @@ func normalizeDaemonSet(daemonSet appsv1.DaemonSet) domain.Workload {
 		Metadata: normalizeMetadata(&daemonSet),
 		Selector: normalizeLabelSelector(daemonSet.Spec.Selector),
 		Template: normalizePodTemplate(daemonSet.Spec.Template),
+	}
+}
+
+func normalizeReplicaSet(replicaSet appsv1.ReplicaSet) domain.Workload {
+	return domain.Workload{
+		Metadata: normalizeMetadata(&replicaSet),
+		Replicas: copyInt32(replicaSet.Spec.Replicas),
+		Selector: normalizeLabelSelector(replicaSet.Spec.Selector),
+		Template: normalizePodTemplate(replicaSet.Spec.Template),
+	}
+}
+
+func normalizeJob(job batchv1.Job) domain.Workload {
+	return domain.Workload{
+		Metadata: normalizeMetadata(&job),
+		Selector: normalizeLabelSelector(job.Spec.Selector),
+		Template: normalizePodTemplate(job.Spec.Template),
+	}
+}
+
+func normalizeCronJob(cronJob batchv1.CronJob) domain.Workload {
+	return domain.Workload{
+		Metadata: normalizeMetadata(&cronJob),
+		Template: normalizePodTemplate(cronJob.Spec.JobTemplate.Spec.Template),
 	}
 }
 
@@ -137,6 +181,7 @@ func normalizeContainer(container corev1.Container) domain.Container {
 	return domain.Container{
 		Name:                       container.Name,
 		Image:                      container.Image,
+		Ports:                      normalizeContainerPorts(container.Ports),
 		ClusterComponent:           normalizeClusterComponent(container.Name, container.Image, container.Command, container.Args),
 		SecurityContext:            normalizeContainerSecurityContext(container.SecurityContext),
 		VolumeMounts:               normalizeVolumeMounts(container.VolumeMounts),
@@ -151,6 +196,7 @@ func normalizeEphemeralContainer(container corev1.EphemeralContainer) domain.Con
 	return domain.Container{
 		Name:                       container.Name,
 		Image:                      container.Image,
+		Ports:                      normalizeContainerPorts(container.Ports),
 		ClusterComponent:           normalizeClusterComponent(container.Name, container.Image, container.Command, container.Args),
 		SecurityContext:            normalizeContainerSecurityContext(container.SecurityContext),
 		VolumeMounts:               normalizeVolumeMounts(container.VolumeMounts),
@@ -158,6 +204,22 @@ func normalizeEphemeralContainer(container corev1.EphemeralContainer) domain.Con
 		SecretEnvironmentSources:   normalizeSecretEnvironmentSources(container.EnvFrom),
 	}
 }
+
+func normalizeContainerPorts(ports []corev1.ContainerPort) []domain.ContainerPort {
+	var result []domain.ContainerPort
+	for _, port := range ports {
+		protocol := string(port.Protocol)
+		if protocol == "" {
+			protocol = "TCP"
+		}
+		result = append(result, domain.ContainerPort{Name: port.Name, Protocol: protocol, Port: port.ContainerPort})
+	}
+	return result
+}
+
+// PodSpec exposes the collector's normalization to offline manifest analysis
+// so a manifest and a live object are always judged on identical fields.
+func PodSpec(spec corev1.PodSpec) domain.PodSpec { return normalizePodSpec(spec) }
 
 var clusterComponentFlags = map[string]map[string]struct{}{
 	"kube-apiserver": {

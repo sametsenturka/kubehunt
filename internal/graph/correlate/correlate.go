@@ -167,7 +167,7 @@ func exposedFromService(graph *model.Graph, service model.Node, prefix []model.E
 
 func correlatePodCreation(ctx context.Context, graph *model.Graph) ([]domain.Finding, error) {
 	var result []domain.Finding
-	for _, kind := range []string{"Pod", "Deployment", "StatefulSet", "DaemonSet"} {
+	for _, kind := range []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"} {
 		for _, workload := range graph.NodesByKind(kind) {
 			if err := ctx.Err(); err != nil {
 				return result, fmt.Errorf("correlate Pod creation path: %w", err)
@@ -551,7 +551,7 @@ func observed(node model.Node) bool { return node.Attributes["observed"] == "tru
 
 func isWorkload(node model.Node) bool {
 	switch node.Kind {
-	case "Pod", "Deployment", "StatefulSet", "DaemonSet":
+	case "Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob":
 		return true
 	default:
 		return false

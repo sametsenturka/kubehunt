@@ -45,6 +45,9 @@ func (engine *Engine) Evaluate(ctx context.Context, state domain.ClusterState) (
 			return findings, fmt.Errorf("evaluate rules: %w", err)
 		}
 		metadata := rule.Metadata()
+		if status, _ := assess(metadata, state); status == domain.CoverageNotAssessed {
+			continue
+		}
 		evaluated, err := evaluateSafely(ctx, rule, state)
 		if err != nil {
 			evaluationErrors = append(evaluationErrors, fmt.Errorf("rule %s: %w", metadata.ID, err))
@@ -68,6 +71,121 @@ func (engine *Engine) Evaluate(ctx context.Context, state domain.ClusterState) (
 		return findings, fmt.Errorf("evaluate rules: %w", errors.Join(evaluationErrors...))
 	}
 	return findings, nil
+}
+
+// Coverage reports, per OWASP category, which rules ran on complete data. It
+// is derived from collection gaps, so "no findings" can be read correctly.
+func (engine *Engine) Coverage(state domain.ClusterState) []domain.CategoryCoverage {
+	if engine == nil {
+		return nil
+	}
+	byID := make(map[string]*domain.CategoryCoverage)
+	var order []string
+	for _, rule := range engine.rules {
+		metadata := rule.Metadata()
+		status, reason := assess(metadata, state)
+		for _, mapping := range metadata.OWASPMappings {
+			if mapping.Type != rules.MappingPrimary {
+				continue
+			}
+			category, found := byID[mapping.Category.ID]
+			if !found {
+				category = &domain.CategoryCoverage{Category: mapping.Category, Limitations: categoryLimitations[mapping.Category.ID]}
+				byID[mapping.Category.ID] = category
+				order = append(order, mapping.Category.ID)
+			}
+			category.Rules = append(category.Rules, domain.RuleCoverage{RuleID: metadata.ID, Title: metadata.Title, Status: status, Reason: reason})
+		}
+	}
+	sort.Strings(order)
+	result := make([]domain.CategoryCoverage, 0, len(order))
+	for _, id := range order {
+		category := byID[id]
+		complete, skipped := 0, 0
+		for _, rule := range category.Rules {
+			switch rule.Status {
+			case domain.CoverageEvaluated:
+				complete++
+			case domain.CoverageNotAssessed:
+				skipped++
+			}
+		}
+		switch {
+		case skipped == len(category.Rules):
+			category.Status = domain.CoverageNotAssessed
+		case complete < len(category.Rules) || len(category.Limitations) > 0:
+			category.Status = domain.CoveragePartial
+		default:
+			category.Status = domain.CoverageEvaluated
+		}
+		result = append(result, *category)
+	}
+	return result
+}
+
+// categoryLimitations lists controls in each category that configuration
+// scanning cannot observe. A category with a limitation is never "evaluated".
+var categoryLimitations = map[string][]string{
+	"K03": {"Secret contents, rotation, etcd encryption, and external secret stores are not assessed."},
+	"K04": {"API server admission defaults and policy-engine custom resources are not assessed."},
+	"K05": {"CNI enforcement, observed traffic, and vendor policy resources are not assessed."},
+	"K06": {"Real Internet reachability, cloud firewalls, kubelet, and etcd exposure are not assessed."},
+	"K07": {"Component versions, host configuration, and managed control planes are not assessed."},
+	"K08": {"Effective cloud IAM permissions and metadata reachability are not assessed."},
+	"K09": {"External identity providers, MFA, and certificate or token lifetime are not assessed."},
+	"K10": {"Audit policy contents, retention, alerting, and response are not assessed."},
+}
+
+var capabilityKinds = map[domain.CapabilityID][]domain.ResourceKind{
+	domain.CapabilityPodsList:                             {domain.KindPods},
+	domain.CapabilityWorkloadTemplatesList:                {domain.KindDeployments, domain.KindStatefulSets, domain.KindDaemonSets, domain.KindReplicaSets, domain.KindJobs, domain.KindCronJobs},
+	domain.CapabilityRolesList:                            {domain.KindRoles},
+	domain.CapabilityClusterRolesList:                     {domain.KindClusterRoles},
+	domain.CapabilityRoleBindingsList:                     {domain.KindRoleBindings},
+	domain.CapabilityClusterRoleBindingsList:              {domain.KindClusterRoleBindings},
+	domain.CapabilityNamespacesList:                       {domain.KindNamespaces},
+	domain.CapabilityServicesList:                         {domain.KindServices},
+	domain.CapabilityServiceAccountsList:                  {domain.KindServiceAccounts},
+	domain.CapabilityIngressesList:                        {domain.KindIngresses},
+	domain.CapabilityNetworkPoliciesList:                  {domain.KindNetworkPolicies},
+	domain.CapabilityClusterComponentConfigurationObserve: {domain.KindPods},
+	domain.CapabilityValidatingAdmissionPoliciesList:      {domain.KindValidatingAdmissionPolicies},
+	domain.CapabilityValidatingAdmissionBindingsList:      {domain.KindValidatingAdmissionPolicyBindings},
+	domain.CapabilityValidatingWebhookConfigurationsList:  {domain.KindValidatingWebhookConfigurations},
+}
+
+// assess decides whether a rule can run on the collected state. A missing
+// required kind disables the rule, because an empty list would look like a pass
+// or produce false positives. Workload templates are the exception: the
+// remaining workloads are still valid evidence, so the rule runs as partial.
+func assess(metadata rules.Metadata, state domain.ClusterState) (domain.CoverageStatus, string) {
+	if len(state.Gaps) == 0 {
+		return domain.CoverageEvaluated, ""
+	}
+	gaps := make(map[domain.ResourceKind]struct{}, len(state.Gaps))
+	for _, gap := range state.Gaps {
+		gaps[gap.Kind] = struct{}{}
+	}
+	var blocking, degraded []string
+	for _, capability := range metadata.RequiredCapabilities {
+		for _, kind := range capabilityKinds[capability] {
+			if _, missing := gaps[kind]; !missing {
+				continue
+			}
+			if capability == domain.CapabilityWorkloadTemplatesList {
+				degraded = append(degraded, string(kind))
+			} else {
+				blocking = append(blocking, string(kind))
+			}
+		}
+	}
+	if len(blocking) > 0 {
+		return domain.CoverageNotAssessed, "not collected: " + strings.Join(blocking, ", ")
+	}
+	if len(degraded) > 0 {
+		return domain.CoveragePartial, "not collected: " + strings.Join(degraded, ", ")
+	}
+	return domain.CoverageEvaluated, ""
 }
 
 func evaluateSafely(ctx context.Context, rule rules.Rule, state domain.ClusterState) (findings []domain.Finding, err error) {

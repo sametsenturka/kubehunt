@@ -8,6 +8,8 @@ const (
 	SeverityMedium   Severity = "medium"
 	SeverityHigh     Severity = "high"
 	SeverityCritical Severity = "critical"
+	// SeverityUnknown is used for advisories that publish no severity.
+	SeverityUnknown Severity = "unknown"
 )
 
 func (severity Severity) Rank() int {
@@ -121,9 +123,4 @@ type Finding struct {
 	AttackPath         []AttackPathStep
 	AffectedResources  []ResourceReference
 	SupportingFindings []SupportingFinding
-}
-
-type ScanResult struct {
-	State    ClusterState
-	Findings []Finding
 }

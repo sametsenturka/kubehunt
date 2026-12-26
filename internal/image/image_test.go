@@ -1,0 +1,139 @@
+package image
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"strings"
+	"testing"
+
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
+	"github.com/google/go-containerregistry/pkg/v1/tarball"
+)
+
+type entry struct {
+	name, content string
+	mode          int64
+}
+
+func buildImage(t *testing.T, layers ...[]entry) v1.Image {
+	t.Helper()
+	result := empty.Image
+	for _, entries := range layers {
+		var buffer bytes.Buffer
+		writer := tar.NewWriter(&buffer)
+		for _, item := range entries {
+			mode := item.mode
+			if mode == 0 {
+				mode = 0o644
+			}
+			if err := writer.WriteHeader(&tar.Header{Name: item.name, Typeflag: tar.TypeReg, Mode: mode, Size: int64(len(item.content))}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.WriteString(writer, item.content); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writer.Close()
+		layer, err := tarball.LayerFromOpener(func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(buffer.Bytes())), nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result, err = mutate.AppendLayers(result, layer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return result
+}
+
+func inspect(t *testing.T, layers ...[]entry) (Inventory, map[string]string) {
+	t.Helper()
+	inventory, err := Inspect(context.Background(), buildImage(t, layers...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	versions := map[string]string{}
+	for _, item := range inventory.Packages {
+		versions[item.Ecosystem+":"+item.Release+"/"+item.Name+"/"+item.Installed] = item.Version
+	}
+	return inventory, versions
+}
+
+func TestInspectReadsEverySupportedSource(t *testing.T) {
+	_, versions := inspect(t, []entry{
+		{name: "etc/os-release", content: "ID=debian\nVERSION_ID=\"12\"\n"},
+		{name: "var/lib/dpkg/status", content: "Package: libc6\nStatus: install ok installed\nSource: glibc (2.36-9)\nVersion: 2.36-9+deb12u1\nDescription: x\n Package: fake\n\nPackage: gone\nStatus: deinstall ok config-files\nVersion: 1\n"},
+		{name: "var/lib/dpkg/status.d/tzdata", content: "Package: tzdata\nVersion: 2024a-0+deb12u1\n"},
+		{name: "app/node_modules/lodash/package.json", content: `{"name":"lodash","version":"4.17.15"}`},
+		{name: "app/node_modules/@babel/core/package.json", content: `{"name":"@babel/core","version":"7.0.0"}`},
+		{name: "app/package.json", content: `{"name":"my-app","version":"1.0.0"}`},
+		{name: "usr/lib/python3/dist-packages/Jinja2-2.10.dist-info/METADATA", content: "Metadata-Version: 2.1\nName: Jinja2\nVersion: 2.10\n\nVersion: 9\n"},
+	})
+	want := map[string]string{
+		"Debian:12/glibc/libc6": "2.36-9", "Debian:12/tzdata/tzdata": "2024a-0+deb12u1",
+		"npm:/lodash/lodash": "4.17.15", "npm:/@babel/core/@babel/core": "7.0.0", "PyPI:/jinja2/Jinja2": "2.10",
+	}
+	if len(versions) != len(want) {
+		t.Errorf("packages = %v", versions)
+	}
+	for key, version := range want {
+		if versions[key] != version {
+			t.Errorf("%s = %q, want %q", key, versions[key], version)
+		}
+	}
+}
+
+func TestLaterLayersReplaceAndRemoveFiles(t *testing.T) {
+	apk := "P:libssl3\nV:%s\no:openssl\n\n"
+	_, versions := inspect(t,
+		[]entry{
+			{name: "etc/os-release", content: "ID=alpine\nVERSION_ID=3.19.1\n"},
+			{name: "lib/apk/db/installed", content: strings.Replace(apk, "%s", "3.1.0-r0", 1)},
+			{name: "a/node_modules/removed/package.json", content: `{"name":"removed","version":"1.0.0"}`},
+			{name: "b/node_modules/opaque/package.json", content: `{"name":"opaque","version":"1.0.0"}`},
+		},
+		[]entry{
+			{name: "lib/apk/db/installed", content: strings.Replace(apk, "%s", "3.1.4-r5", 1)},
+			{name: "a/node_modules/.wh.removed"},
+			{name: "b/.wh..wh..opq"},
+			{name: "b/node_modules/kept/package.json", content: `{"name":"kept","version":"2.0.0"}`},
+		},
+	)
+	if len(versions) != 2 || versions["Alpine:v3.19/openssl/libssl3"] != "3.1.4-r5" || versions["npm:/kept/kept"] != "2.0.0" {
+		t.Fatalf("packages = %v", versions)
+	}
+}
+
+func TestUnsupportedContentIsNotAssessed(t *testing.T) {
+	inventory, _ := inspect(t, []entry{{name: "etc/os-release", content: "ID=ubuntu\nVERSION_ID=24.04\n"}, {name: "var/lib/dpkg/status", content: "Package: bash\nStatus: install ok installed\nVersion: 5\n"}, {name: "var/lib/rpm/rpmdb.sqlite", content: "x"}})
+	if len(inventory.Packages) != 0 || len(inventory.NotAssessed) != 2 {
+		t.Fatalf("inventory = %+v", inventory)
+	}
+	if inventory, _ = inspect(t, []entry{{name: "hello", content: "x"}}); len(inventory.NotAssessed) != 1 {
+		t.Fatalf("an image without metadata must not look clean: %+v", inventory)
+	}
+}
+
+func TestGoBinaryModulesAreRead(t *testing.T) {
+	// The test binary is itself a Go executable.
+	content, err := os.ReadFile(os.Args[0])
+	if err != nil || !bytes.HasPrefix(content, []byte("\x7fELF")) {
+		t.Skip("test binary is not a readable ELF file")
+	}
+	_, versions := inspect(t, []entry{{name: "usr/bin/tool", content: string(content), mode: 0o755}})
+	if versions["Go:/stdlib/stdlib"] == "" || versions["Go:/github.com/google/go-containerregistry/github.com/google/go-containerregistry"] == "" {
+		t.Fatalf("packages = %v", versions)
+	}
+}
+
+func TestToolchainVersion(t *testing.T) {
+	for input, want := range map[string]string{"1.22": "1.22.0", "1.22.3": "1.22.3", "1.22rc1": "1.22.0-rc.1"} {
+		if got := goToolchainVersion(input); got != want {
+			t.Errorf("%s = %s, want %s", input, got, want)
+		}
+	}
+}

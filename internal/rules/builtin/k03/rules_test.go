@@ -21,7 +21,7 @@ func TestRuleMetadata(t *testing.T) {
 		if metadata.ID == "" || metadata.Version == "" || metadata.Title == "" || metadata.Description == "" || metadata.Remediation == "" || metadata.DefaultSeverity == "" {
 			t.Errorf("incomplete metadata for %q: %#v", metadata.ID, metadata)
 		}
-		if len(metadata.AffectedResourceTypes) != 4 || len(metadata.RequiredCapabilities) == 0 {
+		if len(metadata.AffectedResourceTypes) != 7 || len(metadata.RequiredCapabilities) == 0 {
 			t.Errorf("incomplete applicability metadata for %q: %#v", metadata.ID, metadata)
 		}
 		if !hasMapping(metadata.OWASPMappings, "K03", rules.MappingPrimary) || !hasMapping(metadata.OWASPMappings, "K01", rules.MappingRelated) {

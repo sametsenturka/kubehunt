@@ -23,7 +23,7 @@ func TestEveryK01RuleHasCompleteMetadata(t *testing.T) {
 		if metadata.ID == "" || metadata.Title == "" || metadata.Description == "" || metadata.Remediation == "" || metadata.DefaultSeverity == "" {
 			t.Errorf("rule has incomplete metadata: %#v", metadata)
 		}
-		if len(metadata.AffectedResourceTypes) != 4 || len(metadata.RequiredCapabilities) == 0 {
+		if len(metadata.AffectedResourceTypes) != 7 || len(metadata.RequiredCapabilities) == 0 {
 			t.Errorf("rule %s has incomplete applicability metadata", metadata.ID)
 		}
 		if len(metadata.OWASPMappings) == 0 || metadata.OWASPMappings[0].Type != rules.MappingPrimary || metadata.OWASPMappings[0].Category.ID != "K01" {

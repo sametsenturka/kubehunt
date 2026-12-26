@@ -76,7 +76,7 @@ func newRule(id, title, description string, severity domain.Severity, component,
 			Title:                 title,
 			Description:           description,
 			DefaultSeverity:       severity,
-			AffectedResourceTypes: []string{"Pod", "Deployment", "StatefulSet", "DaemonSet"},
+			AffectedResourceTypes: []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"},
 			RequiredCapabilities:  []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList, domain.CapabilityClusterComponentConfigurationObserve},
 			Remediation:           remediation,
 			OWASPMappings: []rules.OWASPMapping{{

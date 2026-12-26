@@ -185,7 +185,7 @@ func eligibleForNativePolicyAssessment(pod domain.Pod) bool {
 
 func isolatedInDirection(pod domain.Pod, policies []domain.NetworkPolicy, direction string) bool {
 	for _, policy := range policies {
-		if policy.Metadata.Namespace == pod.Metadata.Namespace && hasEffectivePolicyType(policy, direction) && selectorMatches(policy.PodSelector, pod.Metadata.Labels) {
+		if policy.Metadata.Namespace == pod.Metadata.Namespace && hasEffectivePolicyType(policy, direction) && policy.PodSelector.Matches(pod.Metadata.Labels) {
 			return true
 		}
 	}
@@ -205,39 +205,6 @@ func hasEffectivePolicyType(policy domain.NetworkPolicy, wanted string) bool {
 		}
 	}
 	return false
-}
-
-func selectorMatches(selector domain.LabelSelector, labels map[string]string) bool {
-	for key, expected := range selector.MatchLabels {
-		actual, exists := labels[key]
-		if !exists || actual != expected {
-			return false
-		}
-	}
-	for _, expression := range selector.MatchExpressions {
-		value, exists := labels[expression.Key]
-		switch expression.Operator {
-		case "In":
-			if !exists || !contains(expression.Values, value) {
-				return false
-			}
-		case "NotIn":
-			if exists && contains(expression.Values, value) {
-				return false
-			}
-		case "Exists":
-			if !exists {
-				return false
-			}
-		case "DoesNotExist":
-			if exists {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func summarizePorts(ports []domain.NetworkPolicyPort) string {
