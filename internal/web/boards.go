@@ -292,7 +292,7 @@ func (visit *visit) sizedWidget(renderer *dashboard.Renderer, widget dashboard.W
 	for _, name := range []string{"tv", "rotate", "every"} {
 		address.values.Del(name)
 	}
-	address.path += "/widgets/" + url.PathEscape(widget.ID)
+	address.path = strings.TrimSuffix(address.path, "/") + "/widgets/" + url.PathEscape(widget.ID)
 	result.Address = address.String()
 	address.path += ".csv"
 	result.CSV = address.String()
@@ -400,18 +400,23 @@ func (visit *visit) handleWidget() error {
 	if err != nil {
 		return err
 	}
+	return visit.sendWidget(item.Definition, "/dashboards/"+item.Key)
+}
+
+// sendWidget draws the widget that the address names, or returns it as a file.
+func (visit *visit) sendWidget(definition dashboard.Definition, path string) error {
 	name, format := visit.r.PathValue("widget"), ""
 	for _, ending := range []string{".csv", ".svg"} {
 		if short, found := strings.CutSuffix(name, ending); found {
 			name, format = short, ending
 		}
 	}
-	index := slices.IndexFunc(item.Definition.Widgets, func(widget dashboard.Widget) bool { return widget.ID == name })
+	index := slices.IndexFunc(definition.Widgets, func(widget dashboard.Widget) bool { return widget.ID == name })
 	if index < 0 {
 		return store.ErrNotFound
 	}
-	widget := item.Definition.Widgets[index]
-	frame := visit.boardFrame(item.Definition, "/dashboards/"+item.Key)
+	widget := definition.Widgets[index]
+	frame := visit.boardFrame(definition, path)
 	if frame.problem != nil {
 		return refuse(http.StatusBadRequest, "%s", capitalize(frame.problem.Error()))
 	}
@@ -419,7 +424,7 @@ func (visit *visit) handleWidget() error {
 	if err != nil {
 		return err
 	}
-	file := "kubehunt-" + slug(item.Definition.Title) + "-" + slug(name)
+	file := "kubehunt-" + slug(definition.Title) + "-" + slug(name)
 	switch format {
 	case ".csv":
 		view := renderer.Render(visit.ctx(), widget, defaultWidth, 400)

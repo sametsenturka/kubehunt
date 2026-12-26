@@ -294,7 +294,13 @@ func TestSnapshotRestoresTheWholeResult(t *testing.T) {
 	}
 }
 
+// raceDetector is set in race_test.go.
+var raceDetector bool
+
 func TestLargeScanIsRecordedQuickly(t *testing.T) {
+	if testing.Short() || raceDetector {
+		t.Skip("a measurement")
+	}
 	database, _ := open(t, t.TempDir())
 	large := make([]domain.Finding, 10000)
 	for index := range large {

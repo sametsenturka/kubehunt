@@ -1,14 +1,14 @@
 /* Charts. A downloaded image contains this file, so it holds the light colors
    itself. The dark colors are in app.css. */
 :root {
-  --c-critical: #a8123e; --c-high: #d9560f; --c-medium: #e0a614; --c-low: #2f6fbf; --c-info: #8a92a3; --c-other: #9aa1b0;
+  --c-critical: #a8123e; --c-high: #d9560f; --c-medium: #e0a614; --c-low: #2f6fbf; --c-info: #8a92a3; --c-unknown: #3c4354; --c-other: #9aa1b0;
   --c1: #257de0; --c2: #f47230; --c3: #00b894; --c4: #f2a600; --c5: #ee7fac; --c6: #008a17; --c7: #6a4ce2; --c8: #ec4647;
   --c-surface: #fff; --c-text: #1b2130; --c-muted: #545c6e; --c-grid: #e4e6ec; --c-usual: #c9ced9;
   --c-good: #1a7f4b; --c-warning: #a87400; --c-bad: #a8123e; --c-unusual: #d9560f;
   --h1: #cce3fd; --h2: #b6d5f8; --h3: #9dc8f7; --h4: #84b9f3; --h5: #6aabf1; --h6: #519ced; --h7: #338ced; --h8: #2370cd; --h9: #1757ac;
   --hl: #1b2130; --hd: #fff;
 }
-.color-critical { --c: var(--c-critical); } .color-high { --c: var(--c-high); } .color-medium { --c: var(--c-medium); } .color-low { --c: var(--c-low); } .color-info { --c: var(--c-info); } .color-other { --c: var(--c-other); }
+.color-critical { --c: var(--c-critical); } .color-high { --c: var(--c-high); } .color-medium { --c: var(--c-medium); } .color-low { --c: var(--c-low); } .color-info { --c: var(--c-info); } .color-unknown { --c: var(--c-unknown); } .color-other { --c: var(--c-other); }
 .color-1 { --c: var(--c1); } .color-2 { --c: var(--c2); } .color-3 { --c: var(--c3); } .color-4 { --c: var(--c4); } .color-5 { --c: var(--c5); } .color-6 { --c: var(--c6); } .color-7 { --c: var(--c7); } .color-8 { --c: var(--c8); }
 .heat-1, .heat-2, .heat-3, .heat-4, .heat-5, .heat-6, .heat-7 { --t: var(--hl); }
 .heat-8, .heat-9 { --t: var(--hd); }

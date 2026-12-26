@@ -22,6 +22,7 @@ func (console *console) routeTable() []route {
 		{post, "/account/password", auth.SignedIn, "user.password", (*visit).handleChangePassword},
 
 		{get, "/{$}", auth.View, "", (*visit).handleOverview},
+		{get, "/widgets/{widget}", auth.View, "", (*visit).handleOverviewWidget},
 		{get, "/status.json", auth.View, "", (*visit).handleStatus},
 		{get, "/search.json", auth.View, "", (*visit).handleSearch},
 		{post, "/expected", auth.Triage, "measurement.expect", (*visit).handleMarkExpected},

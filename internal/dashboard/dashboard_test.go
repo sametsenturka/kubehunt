@@ -212,7 +212,13 @@ func TestEveryWidgetTypeWorks(t *testing.T) {
 	}
 }
 
+// raceDetector is set in race_test.go.
+var raceDetector bool
+
 func TestLargeDashboardIsFast(t *testing.T) {
+	if testing.Short() || raceDetector {
+		t.Skip("a measurement")
+	}
 	database := history(t, 90, 110)
 	page := renderer(database, store.Everything, "90d")
 	started := time.Now()

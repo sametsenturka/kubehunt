@@ -192,7 +192,13 @@ func TestAccessLimitsEveryRead(t *testing.T) {
 	}
 }
 
+// raceDetector is set in race_test.go.
+var raceDetector bool
+
 func TestExplorerIsFastWithTenThousandFindings(t *testing.T) {
+	if testing.Short() || raceDetector {
+		t.Skip("a measurement")
+	}
 	database := open(t, t.TempDir())
 	fill(t, database, 10000)
 	base := selection(t, "-state:resolved severity:>=medium")

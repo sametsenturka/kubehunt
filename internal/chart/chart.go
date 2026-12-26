@@ -120,7 +120,7 @@ func ticks(maximum float64, count int, whole bool) []float64 {
 // color everywhere. Other names get the next color in a fixed order.
 func Color(name string, position int) string {
 	switch name {
-	case "critical", "high", "medium", "low", "info":
+	case "critical", "high", "medium", "low", "info", "unknown":
 		return "color-" + name
 	case "Other":
 		return "color-other"

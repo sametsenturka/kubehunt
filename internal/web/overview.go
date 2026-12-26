@@ -153,19 +153,27 @@ func (visit *visit) headlines(view *overviewScreen) error {
 	return nil
 }
 
+// overviewCharts are the charts of the overview.
+var overviewCharts = dashboard.Definition{Title: "Overview", Range: "30d", Widgets: []dashboard.Widget{
+	{ID: "trend", Type: dashboard.TypeTime, Title: "Open findings by severity", Width: 8, Height: 5, Metrics: []string{"open"}, Groups: []string{"severity"}, Display: "area", Changes: true},
+	{ID: "goal", Type: dashboard.TypeForecast, Title: "When could critical findings reach zero?", Width: 6, Height: 5, Query: "severity:critical"},
+}}
+
+func (visit *visit) handleOverviewWidget() error { return visit.sendWidget(overviewCharts, "/") }
+
 func (visit *visit) handleOverview() error {
 	view := &overviewScreen{}
 	if err := visit.headlines(view); err != nil {
 		return err
 	}
-	renderer, err := visit.renderer(analytics.NewSpan("30d", visit.now), false, query.Query{})
+	renderer, err := visit.renderer(analytics.NewSpan(overviewCharts.Range, visit.now), false, query.Query{})
 	if err != nil {
 		return err
 	}
 	frame := boardFrame{address: pageQuery{path: "/"}, span: renderer.Span}
 	content := visit.contentWidth()
-	view.Trend = visit.boardWidget(renderer, dashboard.Widget{ID: "trend", Type: dashboard.TypeTime, Title: "Open findings by severity", Width: 8, Height: 5, Metrics: []string{"open"}, Groups: []string{"severity"}, Display: "area", Changes: true}, frame, content)
-	view.Goal = visit.boardWidget(renderer, dashboard.Widget{ID: "goal", Type: dashboard.TypeForecast, Title: "When could critical findings reach zero?", Width: 6, Height: 5, Query: "severity:critical"}, frame, content)
+	view.Trend = visit.boardWidget(renderer, overviewCharts.Widgets[0], frame, content)
+	view.Goal = visit.boardWidget(renderer, overviewCharts.Widgets[1], frame, content)
 	watched, err := renderer.Engine.Watch(visit.ctx())
 	if err != nil {
 		return err
