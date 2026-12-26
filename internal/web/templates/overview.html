@@ -1,0 +1,54 @@
+{{define "overview"}}
+<ul class="tiles headline-tiles" aria-label="Summary">
+  {{range .Headlines}}<li><a class="tile {{if .Class}}tile-{{.Class}}{{end}}" href="{{.URL}}" title="{{.Help}}"><span class="tile-label">{{.Label}}</span><strong>{{.Value}}</strong><span class="tile-note">{{if .Delta}}{{template "delta" .}} {{$.Since}}{{else}}{{or .Note "No data to compare"}}{{end}}</span></a></li>{{end}}
+  {{with .Cluster}}{{range .Tiles}}<li><a class="tile" href="{{.URL}}"><span class="tile-label">{{.Label}}</span><strong>{{.Value}}</strong><span class="tile-note">{{.Note}}</span></a></li>{{end}}{{end}}
+</ul>
+<div class="overview-grid">
+  {{template "widget" .Trend}}
+  <section class="widget attention"><header><h2>Needs attention</h2></header>
+    {{if .Attention}}<ul class="feed">{{range .Attention}}<li class="level-{{.Level}}"><a href="{{.URL}}"><strong>{{text .Title}}</strong></a> <span>{{text .Text}}</span> <span class="change-when">{{moment .At}}</span>
+      {{if and .Series ($.Frame.Can "triage")}}<form method="post" action="/expected">{{template "token" $.Frame}}<input type="hidden" name="series" value="{{.Series}}"><input type="hidden" name="day" value="{{.Day}}"><input type="hidden" name="return" value="/"><button type="submit" class="link-button">Mark as expected</button></form>{{end}}</li>{{end}}</ul>
+    {{else}}<div class="state">{{template "icon" "coverage"}}<strong>Nothing stands out</strong><p>{{if .Missing}}KubeHunt can judge unusual numbers after {{plural .Missing "more day"}} with a scan.{{else}}No scan problem and no unusual number in the past 7 days.{{end}}</p></div>{{end}}
+  </section>
+</div>
+{{if .Clusters}}
+<section class="panel list"><h2 class="list-title">Clusters</h2>
+  <div class="table-wrap free"><table class="data">
+    <thead><tr><th scope="col">Cluster</th><th scope="col" class="number">Score</th><th scope="col" class="number">Critical</th><th scope="col" class="number">High</th><th scope="col" class="number">Known exploited</th><th scope="col" class="number">Open</th><th scope="col">30 days</th><th scope="col">Last scan</th></tr></thead>
+    <tbody>{{range .Clusters}}<tr><td><a class="row-link" href="{{.URL}}">{{text .Name}}</a></td>{{if .Scan}}<td class="number">{{with .Scan.Score}}{{.}}%{{else}}–{{end}}</td><td class="number"><a href="{{.CriticalURL}}">{{exact .Critical}}</a></td><td class="number"><a href="{{.HighURL}}">{{exact .High}}</a></td><td class="number"><a href="{{.ExploitedURL}}">{{exact .Exploited}}</a></td><td class="number"><a href="{{.AllURL}}">{{exact .Open}}</a></td><td class="color-1 spark-cell">{{.Spark}}</td><td>{{moment .Scan.EndedAt}}{{if .Health.Stale}} <span class="badge badge-warning">Old</span>{{end}}{{if .Scanning}} <span class="badge">Scanning</span>{{end}}{{if .Error}} <span class="badge badge-error" title="{{text .Error}}">Last scan failed</span>{{end}}</td>{{else}}<td colspan="7">{{if .Scanning}}The first scan is running{{else if .Error}}The scan failed: {{text .Error}}{{else}}Not scanned yet{{end}}</td>{{end}}</tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+{{with .Cluster}}
+<section class="panel list">
+  <div class="panel-heading list-title"><h2>Fix first</h2><a href="/findings">All findings</a></div>
+  {{if .Fixes}}
+  <div class="table-wrap free"><table class="data">
+    <thead><tr><th scope="col" class="number">Risk</th><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">How to fix</th><th scope="col" class="number">Resources</th></tr></thead>
+    <tbody>{{range .Fixes}}<tr><td class="number">{{.Risk}}</td><td>{{template "severity" .Severity}}</td><td><a class="row-link" href="{{.URL}}">{{text .Title}}</a></td><td class="wrap">{{text .Remediation}}</td><td class="number">{{.Resources}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><h3>No findings in this scan</h3><p>This covers only the checks that ran. <a href="/coverage">See the coverage</a></p></div>{{end}}
+</section>
+<div class="grid-2">
+  {{if .Workloads}}
+  <section class="panel list">
+    <h2 class="list-title">Highest risk workloads</h2>
+    <div class="table-wrap free"><table class="data">
+      <thead><tr><th scope="col" class="number">Risk</th><th scope="col">Workload</th><th scope="col" class="number">Findings</th><th scope="col">Network</th></tr></thead>
+      <tbody>{{range .Workloads}}<tr><td class="number">{{.Score}}</td><td class="mono"><a class="row-link" href="{{.FindingsURL}}" title="{{range $index, $factor := .Factors}}{{if $index}}, {{end}}{{text $factor.Label}} +{{$factor.Points}}{{end}}">{{text (resource .Resource)}}</a></td><td class="number">{{.Findings}}</td><td><a href="{{.NetworkURL}}">{{if .InternetExposed}}External entry point{{else}}No external entry point{{end}}</a></td></tr>{{end}}</tbody>
+    </table></div>
+  </section>
+  {{end}}
+  {{template "widget" $.Goal}}
+</div>
+<div class="grid-2">
+  <section class="panel"><h2>Findings by category</h2>{{if .Categories}}{{template "bars" .Categories}}{{else}}<p class="hint">No findings in the categories that were assessed.</p>{{end}}</section>
+  <section class="panel"><h2>Findings by namespace</h2>{{if .Namespaces}}{{template "bars" .Namespaces}}{{else}}<p class="hint">No findings in the namespaces that were scanned.</p>{{end}}</section>
+</div>
+{{if .Modules}}
+<section class="panel"><h2>Not included in this scan</h2>
+  <ul class="modules">{{range .Modules}}<li><strong>{{.Name}}</strong> {{.Text}} Start the console with <code>{{.Command}}</code> to include it.</li>{{end}}</ul>
+</section>
+{{end}}
+{{else}}{{if not .Clusters}}{{if .Frame.Scanning}}<div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>{{else}}<section class="empty"><h2>No completed scan</h2><p>{{if .Frame.Error}}Fix the error above, and then run the scan again.{{else}}Run a scan to see results.{{end}}</p></section>{{end}}{{end}}{{end}}
+{{end}}

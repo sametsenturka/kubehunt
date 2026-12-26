@@ -115,7 +115,7 @@ func TestDashboardRendersInventoryFindingsAndTerminalOutput(t *testing.T) {
 	var body string
 	var recorder *httptest.ResponseRecorder
 	for path, wanted := range map[string][]string{
-		"/":             {"KubeHunt | Security posture", "&lt;script&gt;alert(1)&lt;/script&gt;"},
+		"/":             {"Security posture | KubeHunt", "&lt;script&gt;alert(1)&lt;/script&gt;"},
 		"/findings":     {"KSCAN-K01-001", "Deployment/production/payment-api", "Privileged container", "High"},
 		"/attack-paths": {"ServiceAccount/production/payment-api", "confirmed"},
 		"/inventory":    {"Pods", ">3<"},
@@ -249,7 +249,7 @@ func TestDashboardRendersSeparateAIPathsWithoutPersistingAPIKey(t *testing.T) {
 	if strings.Contains(body, "sensitive-key") {
 		t.Fatalf("API key was rendered into dashboard state: %s", body)
 	}
-	if !strings.Contains(body, `data-ai-analyzing="false"`) {
+	if !strings.Contains(body, `data-busy="false"`) {
 		t.Fatalf("AI analysis state was not rendered: %s", body)
 	}
 }
@@ -303,22 +303,13 @@ func TestValidateListenAddressAllowsOnlyLiteralLoopback(t *testing.T) {
 	t.Parallel()
 
 	for _, address := range []string{"127.0.0.1:8080", "[::1]:0"} {
-		if err := validateListenAddress(address); err != nil {
+		if err := validateListen(Options{Listen: address}); err != nil {
 			t.Errorf("validateListenAddress(%q) error = %v", address, err)
 		}
 	}
 	for _, address := range []string{"0.0.0.0:8080", "192.0.2.10:8080", "localhost:8080", "127.0.0.1", "127.0.0.1:70000"} {
-		if err := validateListenAddress(address); err == nil {
+		if err := validateListen(Options{Listen: address}); err == nil {
 			t.Errorf("validateListenAddress(%q) error = nil", address)
 		}
 	}
-}
-
-func runScanSynchronously(dashboard *dashboard) {
-	dashboard.mu.Lock()
-	dashboard.state.Scanning = true
-	dashboard.state.Attempted = true
-	dashboard.state.StartedAt = time.Now().UTC()
-	dashboard.mu.Unlock()
-	dashboard.performScan()
 }

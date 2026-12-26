@@ -1,74 +1,3 @@
-{{define "overview"}}
-{{template "tiles" .Tiles}}
-<div class="grid-3">
-  <section class="panel"><h2>Findings by severity</h2>{{template "bars" .Severities}}</section>
-  <section class="panel"><h2>Findings by category</h2>{{if .Categories}}{{template "bars" .Categories}}{{else}}<p class="hint">No findings in the categories that were assessed.</p>{{end}}</section>
-  <section class="panel"><h2>Findings by namespace</h2>{{if .Namespaces}}{{template "bars" .Namespaces}}{{else}}<p class="hint">No findings in the namespaces that were scanned.</p>{{end}}</section>
-</div>
-<section class="panel">
-  <div class="panel-heading"><h2>Fix first</h2><a href="/findings">All findings</a></div>
-  {{if .Fixes}}
-  <div class="table-wrap"><table class="data">
-    <thead><tr><th scope="col" class="number">Risk</th><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">How to fix</th><th scope="col" class="number">Resources</th></tr></thead>
-    <tbody>{{range .Fixes}}<tr><td class="number">{{.Risk}}</td><td>{{template "severity" .Severity}}</td><td><a class="row-link" href="{{.URL}}">{{text .Title}}</a></td><td class="wrap">{{text .Remediation}}</td><td class="number">{{.Resources}}</td></tr>{{end}}</tbody>
-  </table></div>
-  {{else}}<div class="empty"><h3>No findings in this scan</h3><p>This covers only the checks that ran. <a href="/coverage">See the coverage</a></p></div>{{end}}
-</section>
-{{if .Workloads}}
-<section class="panel">
-  <div class="panel-heading"><h2>Highest risk workloads</h2></div>
-  <div class="table-wrap"><table class="data">
-    <thead><tr><th scope="col" class="number">Risk</th><th scope="col">Workload</th><th scope="col">Why</th><th scope="col" class="number">Findings</th><th scope="col">Network</th></tr></thead>
-    <tbody>{{range .Workloads}}<tr><td class="number">{{.Score}}</td><td class="mono"><a class="row-link" href="{{.FindingsURL}}">{{text (resource .Resource)}}</a></td><td class="wrap">{{range $index, $factor := .Factors}}{{if $index}}, {{end}}{{text $factor.Label}} <span class="points">+{{$factor.Points}}</span>{{end}}</td><td class="number">{{.Findings}}</td><td><a href="{{.NetworkURL}}">{{if .InternetExposed}}External entry point{{else}}No external entry point{{end}}</a></td></tr>{{end}}</tbody>
-  </table></div>
-</section>
-{{end}}
-{{if .Modules}}
-<section class="panel"><h2>Not included in this scan</h2>
-  <ul class="modules">{{range .Modules}}<li><strong>{{.Name}}</strong> {{.Text}} Start the console with <code>{{.Command}}</code> to include it.</li>{{end}}</ul>
-</section>
-{{end}}
-{{end}}
-
-{{define "findings"}}
-<div class="toolbar">{{template "filters" .}}<a class="secondary-button" id="export-findings" href="{{.Export}}" download="kubehunt-findings.json">Download JSON</a></div>
-<div class="list-layout">
-  {{template "facets" .}}
-  <section class="panel list" aria-label="Findings">
-    <nav class="tabs" aria-label="Group findings">{{range .GroupTabs}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
-    {{if not .Matched}}{{if .Total}}{{template "no-match" .}}{{else}}<div class="empty"><h2>No findings in this scan</h2><p>This covers only the checks that ran. <a href="/coverage">See the coverage</a></p></div>{{end}}
-    {{else if .GroupBy}}
-    <div class="table-wrap"><table class="data">
-      <thead><tr><th scope="col" class="number">Highest risk</th><th scope="col">Highest severity</th><th scope="col">Group</th><th scope="col" class="number">Findings</th></tr></thead>
-      <tbody>{{range .Groups}}<tr><td class="number">{{if ge .Risk 0}}{{.Risk}}{{end}}</td><td>{{template "severity" .Severity}}</td><td><a class="row-link" href="{{.URL}}">{{text .Label}}</a> <span class="secondary">{{text .Detail}}</span></td><td class="number">{{.Count}}</td></tr>{{end}}</tbody>
-    </table></div>
-    {{else}}
-    <div class="table-wrap"><table class="data">
-      {{template "columns" .}}
-      <tbody>{{range .Rows}}<tr {{if .Open}}class="selected"{{end}}><td class="number">{{if .Scored}}{{.Risk}}{{end}}</td><td>{{template "severity" .Severity}}</td><td><a class="row-link" data-panel href="{{.URL}}">{{text .Title}}</a> <span class="secondary mono">{{text .RuleID}}</span></td><td class="mono">{{text (resource .Resource)}}</td><td>{{text .PrimaryOWASP.ID}}</td></tr>{{end}}</tbody>
-    </table></div>
-    {{template "pages" .}}
-    {{end}}
-  </section>
-</div>
-<div id="detail">{{with .Open}}
-<aside class="detail-panel" role="dialog" aria-labelledby="detail-title" tabindex="-1">
-  <header><div>{{template "severity" .Severity}}<h2 id="detail-title">{{text .Title}}</h2><p class="mono">{{text .RuleID}}</p></div><a id="close-detail" class="icon-button" href="{{$.Close}}" aria-label="Close details">×</a></header>
-  <dl class="facts">
-    <div><dt>Resource</dt><dd class="mono"><a href="{{findingsFor .Resource}}">{{text (resource .Resource)}}</a></dd></div>
-    <div><dt>Category</dt><dd>{{text .PrimaryOWASP.ID}}:{{text .PrimaryOWASP.Version}} {{text .PrimaryOWASP.Title}}{{range .RelatedOWASP}}, {{text .ID}}{{end}}</dd></div>
-  </dl>
-  <section><h3>Evidence</h3><ul class="evidence">{{range .Evidence}}<li class="mono">{{text .Message}}</li>{{end}}</ul></section>
-  <section><h3>What this means</h3><p>{{text .Description}}</p></section>
-  <section class="remediation"><h3>How to fix</h3><p>{{text .Remediation}}</p></section>
-  {{with .RiskScore}}<section><h3>Risk score: {{.Score}} of 100</h3><table class="factors"><tbody>{{range .Factors}}<tr><td>{{text .Label}}</td><td class="number">+{{.Points}}</td></tr>{{end}}</tbody></table><p class="hint">The score orders work. The severity comes from the rule and does not change.</p></section>{{end}}
-  {{if .AttackPath}}<section><h3>Attack path</h3><ol class="steps">{{range .AttackPath}}<li><span class="mono">{{text (pathNode .From)}}</span> {{text .Relationship}} <span class="mono">{{text (pathNode .To)}}</span></li>{{end}}</ol><p><a href="/attack-paths">View and verify attack paths</a></p></section>{{end}}
-  {{if .AffectedResources}}<section><h3>Affected resources</h3><ul>{{range .AffectedResources}}<li class="mono">{{text (resource .)}}</li>{{end}}</ul></section>{{end}}
-  {{if .SupportingFindings}}<section><h3>Supporting findings</h3><ul>{{range .SupportingFindings}}<li>{{text .Title}} <span class="secondary mono">{{text .RuleID}} {{text (resource .Resource)}}</span></li>{{end}}</ul></section>{{end}}
-</aside>
-{{end}}</div>
-{{end}}
-
 {{define "coverage"}}
 {{if .Gaps}}
 <section class="panel"><h2>Resource kinds that were not collected</h2><p>Give the scanner list access to these kinds, and then run the scan again.</p>
@@ -79,7 +8,7 @@
   {{range .Categories}}
   <details class="category"><summary><span class="status status-{{.Status}}">{{coverage .Status}}</span><strong>{{.Category.ID}} {{text .Category.Title}}</strong><span class="number">{{.Findings}} {{if eq .Findings 1}}finding{{else}}findings{{end}}</span></summary>
     {{range .Limitations}}<p>{{.}}</p>{{end}}
-    <p><a href="/findings?category={{.Category.ID}}">Findings in this category</a></p>
+    <p><a href="{{categoryURL .Category.ID}}">Findings in this category</a></p>
     <table class="data"><thead><tr><th scope="col">Rule</th><th scope="col">Check</th><th scope="col">Status</th></tr></thead><tbody>{{range .Rules}}<tr><td class="mono">{{.RuleID}}</td><td class="wrap">{{text .Title}}</td><td>{{coverage .Status}}{{if .Reason}}: {{text .Reason}}{{end}}</td></tr>{{end}}</tbody></table>
   </details>
   {{end}}

@@ -2,42 +2,49 @@
 // this file. It adds the side panel, live status, shortcuts, and downloads.
 (() => {
   "use strict";
-  const root = document.documentElement;
   const byID = (id) => document.getElementById(id);
   const announce = (text) => { const status = byID("interaction-status"); status.hidden = false; status.textContent = text; };
-  const load = async (url) => {
-    const response = await fetch(url, {cache: "no-store", signal: AbortSignal.timeout(10000)});
-    if (!response.ok) throw new Error("Unavailable");
-    const page = new DOMParser().parseFromString(await response.text(), "text/html");
-    if (!page.querySelector("#main")) throw new Error("Invalid response");
-    return page;
-  };
 
-  const activities = ["scanning", "aiAnalyzing", "verifying"];
-  const busy = (element) => activities.some((key) => element.dataset[key] === "true");
-  if (busy(root)) {
-    let failed = false;
-    const poll = async () => {
-      try {
-        const page = await load(location.pathname);
-        if (!busy(page.documentElement)) { location.reload(); return; }
-        if (failed) { failed = false; byID("interaction-status").hidden = true; }
-      } catch { failed = true; announce("The connection was interrupted. This page keeps trying."); }
-      setTimeout(poll, 2500);
-    };
-    setTimeout(poll, 1600);
-  }
+  // Live state: a running job reloads the page when it ends. New results of a
+  // scheduled scan are only offered, so the page never changes under a reader.
+  const busy = document.body.dataset.busy === "true";
+  let failed = false, offered = false, wait = busy ? 1600 : 20000;
+  const poll = async () => {
+    if (document.hidden && !busy) { setTimeout(poll, wait); return; }
+    try {
+      const response = await fetch("/status.json", {cache: "no-store", headers: {"X-Kubehunt-Background": "1"}, signal: AbortSignal.timeout(10000)});
+      if (response.status === 401) { location.reload(); return; }
+      if (!response.ok) throw new Error("Unavailable");
+      const clusters = await response.json();
+      const working = clusters.some((cluster) => cluster.scanning || cluster.busy);
+      if (busy && !working) { location.reload(); return; }
+      const now = clusters.reduce((sum, cluster) => sum + cluster.revision, 0);
+      if (poll.last === undefined) poll.last = now;
+      if (!busy && now !== poll.last && !offered) {
+        offered = true;
+        announce("A new scan is complete. ");
+        const link = document.createElement("a");
+        link.href = location.href; link.textContent = "Show the new results";
+        byID("interaction-status").append(link);
+      } else if (failed) byID("interaction-status").hidden = true;
+      failed = false;
+    } catch { failed = true; announce("The connection was interrupted. This page keeps trying."); }
+    setTimeout(poll, busy ? 2500 : wait);
+  };
+  if (document.body.dataset.busy !== undefined && !byID("tv")) setTimeout(poll, wait);
 
   // Side panel: the server renders it, and this swaps it in without a reload.
   let returnTo = null;
   const showPanel = async (url, push) => {
     try {
-      const page = await load(url);
-      byID("detail").replaceChildren(...page.querySelector("#detail").childNodes);
-      const table = document.querySelector(".list tbody"), fresh = page.querySelector(".list tbody");
-      if (table && fresh) table.replaceChildren(...fresh.childNodes);
+      const response = await fetch(url, {cache: "no-store", headers: {"X-Kubehunt-Part": "detail"}, signal: AbortSignal.timeout(10000)});
+      if (!response.ok) throw new Error("Unavailable");
+      const part = new DOMParser().parseFromString(await response.text(), "text/html");
+      byID("detail").replaceChildren(...part.body.childNodes);
       if (push) history.pushState({}, "", url);
     } catch { location.assign(url); return; }
+    const open = new URL(url, location.href).searchParams.get("open");
+    for (const link of document.querySelectorAll("[data-panel]")) link.closest("tr").classList.toggle("selected", new URL(link.href).searchParams.get("open") === open);
     const panel = byID("detail").querySelector(".detail-panel");
     if (panel) panel.focus();
     else if (returnTo) [...document.querySelectorAll("[data-panel]")].find((link) => new URL(link.href).searchParams.get("open") === returnTo)?.focus();
@@ -54,7 +61,7 @@
       if (link.id !== "close-detail") returnTo = new URL(link.href).searchParams.get("open");
       showPanel(link.href, true);
     });
-    addEventListener("popstate", () => location.reload());
+    addEventListener("popstate", () => showPanel(location.href, false));
   }
 
   document.addEventListener("keydown", (event) => {
@@ -106,4 +113,25 @@
     link.href = url; link.download = "kubehunt-terminal.txt"; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
+
+  // Copy buttons work by delegation, because the panel arrives later.
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-copy], [data-copy-text], [data-copy-link]");
+    if (!button) return;
+    const text = button.dataset.copyText ? byID(button.dataset.copyText).textContent : new URL(button.dataset.copy || location.href, location.href).href;
+    try { await navigator.clipboard.writeText(text); announce("Copied."); }
+    catch { announce("The browser did not allow copying."); }
+  });
+  document.querySelectorAll("form[data-autosubmit]").forEach((form) => {
+    form.querySelector('button[type="submit"]').hidden = true;
+    form.addEventListener("change", () => form.requestSubmit());
+  });
+
+  // TV mode refreshes the page and moves to the next dashboard.
+  const tv = byID("tv");
+  if (tv) {
+    document.documentElement.classList.add("tv");
+    setTimeout(() => location.assign(tv.dataset.next || location.href), Number(tv.dataset.every) * 1000);
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") location.assign(tv.dataset.exit); });
+  }
 })();

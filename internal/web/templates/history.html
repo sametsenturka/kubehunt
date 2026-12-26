@@ -1,0 +1,76 @@
+{{define "changes"}}
+<div class="toolbar">{{template "range" .Ranges}}
+  {{if .Filters}}<ul class="chips" aria-label="Active filters">{{range .Filters}}<li><a class="chip" href="{{.URL}}" aria-label="Remove filter {{text .Label}}">{{text .Label}} <span aria-hidden="true">×</span></a></li>{{end}}<li><a href="{{.Clear}}">Clear all</a></li></ul>{{end}}
+</div>
+<div class="list-layout">
+  {{template "facets" .}}
+  <div class="list-main">
+    {{if .Chart}}<section class="panel" data-widget="changes"><ul class="legend">{{range $index, $item := .Legend}}<li><button type="button" class="key {{.Color}}" data-key="{{$index}}" aria-pressed="true">{{.Label}}</button></li>{{end}}</ul><div class="chart-wrap">{{.Chart}}</div></section>{{end}}
+    <section class="panel" aria-label="Changes">
+      {{range .Days}}<h2 class="day">{{.Day.Format "Monday, 2 January 2006"}}</h2>{{template "change-list" .Rows}}{{else}}
+      <div class="empty">{{if .Filters}}<h2>No changes match these filters</h2><p><a href="{{.Clear}}">Clear all filters</a></p>{{else}}<h2>No changes in this period</h2><p>KubeHunt compares each scan with the scan before. It records settings that matter for security, and never the values of secrets.</p>{{end}}</div>{{end}}
+      {{if .Total}}<nav class="pages" aria-label="Pages"><span role="status">{{exact .From}} to {{exact .To}} of {{exact .Total}}</span>{{if .Previous}}<a class="secondary-button" href="{{.Previous}}" rel="prev">Previous</a>{{end}}{{if .Next}}<a class="secondary-button" href="{{.Next}}" rel="next">Next</a>{{end}}</nav>{{end}}
+    </section>
+  </div>
+</div>
+{{end}}
+
+{{define "scan-status"}}<span class="scan-status scan-{{.}}">{{title .}}</span>{{end}}
+
+{{define "scans"}}
+<ul class="tiles" aria-label="Durations of the past 30 days">
+  <li class="tile"><span class="tile-label">Median duration</span><strong>{{duration .Typical}}</strong><span class="tile-note">of {{plural .Sample "successful scan"}} in 30 days</span></li>
+  <li class="tile"><span class="tile-label">90% end within</span><strong>{{duration .Slowest}}</strong><span class="tile-note">of {{plural .Sample "successful scan"}} in 30 days</span></li>
+</ul>
+<section class="panel list" aria-label="Scans">
+  <nav class="tabs" aria-label="Status">{{range .Statuses}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+  {{if .Rows}}
+  <form method="get" action="/scans/compare" id="compare-form">
+  <div class="table-wrap"><table class="data">
+    <thead><tr>{{if .Compare}}<th scope="col">From</th><th scope="col">To</th>{{end}}<th scope="col">Scan</th><th scope="col">Status</th><th scope="col">Cluster</th><th scope="col">Namespaces</th><th scope="col" class="number">Duration</th><th scope="col" class="number">Score</th><th scope="col" class="number">New</th><th scope="col" class="number">Resolved</th><th scope="col" class="number">Open</th><th scope="col">Started by</th></tr></thead>
+    <tbody>{{range $index, $row := .Rows}}<tr>{{if $.Compare}}<td>{{if eq .Status "succeeded"}}<input type="radio" name="from" value="{{.ID}}" aria-label="Compare from scan {{.ID}}" required>{{end}}</td><td>{{if eq .Status "succeeded"}}<input type="radio" name="to" value="{{.ID}}" aria-label="Compare to scan {{.ID}}" required>{{end}}</td>{{end}}<td><a class="row-link" href="{{.URL}}">{{moment .StartedAt}}</a></td><td>{{template "scan-status" .Status}}</td><td>{{text (or .Cluster .Target)}}</td><td>{{if .Scope}}{{text (join .Scope ", ")}}{{else}}All{{end}}</td><td class="number">{{duration .Duration}}</td>{{if eq .Status "succeeded"}}<td class="number">{{with .Score}}{{.}}%{{else}}–{{end}}</td><td class="number"><a href="{{.OpenedURL}}">{{add .Opened .Reopened}}</a></td><td class="number"><a href="{{.ClosedURL}}">{{.Resolved}}</a></td><td class="number">{{exact .Open}}</td>{{else}}<td colspan="4" class="wrap hint">{{text .Error}}</td>{{end}}<td>{{text .Actor}}</td></tr>{{end}}</tbody>
+  </table></div>
+  <nav class="pages" aria-label="Pages">{{if .Compare}}<button type="submit" class="secondary-button">Compare selected scans</button>{{end}}<span></span>{{if .Newest}}<a class="secondary-button" href="{{.Newest}}">Newest</a>{{end}}{{if .Next}}<a class="secondary-button" href="{{.Next}}" rel="next">Older</a>{{end}}</nav>
+  </form>
+  {{else}}<div class="empty"><h2>No scans here</h2><p>Choose another status or cluster, or run a scan.</p></div>{{end}}
+</section>
+{{end}}
+
+{{define "finding-group"}}
+{{if .Rows}}<div class="table-wrap short"><table class="data"><thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Object</th></tr></thead><tbody>{{range .Rows}}<tr><td>{{template "mark" .Severity}}</td><td><a class="row-link" href="{{.URL}}">{{text .Title}}</a></td><td class="mono">{{text .Object}}</td></tr>{{end}}</tbody></table></div>{{if .Hidden}}<p class="hint">{{exact .Hidden}} more are not listed.</p>{{end}}{{else}}<p class="hint">None.</p>{{end}}
+{{end}}
+
+{{define "scan"}}
+<p><a href="/scans">All scans</a></p>
+<section class="panel"><dl class="facts wide-facts">
+  <div><dt>Status</dt><dd>{{template "scan-status" .Scan.Status}}</dd></div>
+  <div><dt>Started</dt><dd>{{moment .Scan.StartedAt}} by {{text .Scan.Actor}} ({{.Scan.Trigger}})</dd></div>
+  <div><dt>Duration</dt><dd>{{duration .Scan.Duration}}</dd></div>
+  <div><dt>Namespaces</dt><dd>{{if .Scan.Scope}}{{text (join .Scan.Scope ", ")}}{{else}}All{{end}}</dd></div>
+  <div><dt>Optional parts</dt><dd>{{if .Scan.Modules}}{{join .Scan.Modules ", "}}{{else}}None{{end}}</dd></div>
+  <div><dt>KubeHunt</dt><dd>{{.Scan.Version}}</dd></div>
+  {{if .Scan.Error}}<div><dt>Error</dt><dd>{{text .Scan.Error}}</dd></div>{{end}}
+</dl>{{if .Compare}}<p><a class="secondary-button" href="{{.Compare}}">Compare with the scan before</a></p>{{end}}</section>
+{{if eq .Scan.Status "succeeded"}}
+<ul class="tiles" aria-label="Result"><li class="tile"><span class="tile-label">Posture score</span><strong>{{with .Scan.Score}}{{.}}%{{else}}–{{end}}</strong></li><li class="tile"><span class="tile-label">Open findings</span><strong>{{exact .Scan.Open}}</strong></li><li class="tile"><span class="tile-label">New</span><strong>{{add .Scan.Opened .Scan.Reopened}}</strong></li><li class="tile"><span class="tile-label">Resolved</span><strong>{{.Scan.Resolved}}</strong></li><li class="tile"><span class="tile-label">Could not check again</span><strong>{{.Scan.NotObserved}}</strong></li></ul>
+{{if .Previous}}<div class="grid-2"><section class="panel" id="new"><h2>New in this scan</h2>{{template "finding-group" .Opened}}</section><section class="panel" id="resolved"><h2>Resolved in this scan</h2>{{template "finding-group" .Resolved}}</section></div>{{end}}
+{{if .Changes}}<section class="panel"><h2>Changed objects</h2>{{template "change-list" .Changes}}</section>{{end}}
+<section class="panel"><h2>What this scan found</h2>{{if .Kept}}<p class="secondary">{{range .Counts}}{{template "mark" .Severity}} {{.Count}} &nbsp; {{end}}</p>{{template "finding-group" .Found}}{{else}}<p>The complete result of this scan is no longer kept. The numbers above and all trends stay.</p>{{end}}</section>
+{{end}}
+{{end}}
+
+{{define "scan-compare"}}
+<form method="get" action="/scans/compare" class="toolbar" data-autosubmit>
+  {{if .Older}}<label>From <select name="from">{{range .Older}}<option value="{{.ID}}" {{if eq .ID $.From.ID}}selected{{end}}>Scan {{.ID}}, {{.EndedAt.Format "2 Jan 2006 15:04"}} UTC</option>{{end}}</select></label><input type="hidden" name="to" value="{{.To.ID}}"><span>to <a href="{{.To.URL}}">scan {{.To.ID}}</a>, {{moment .To.EndedAt}}</span><button type="submit" class="secondary-button">Compare</button>{{end}}
+</form>
+{{if .Problem}}<section class="empty"><h2>These scans cannot be compared</h2><p>{{.Problem}} <a href="/scans">Choose other scans</a></p></section>{{end}}
+{{if .Narrower}}<p class="notice notice-warning">{{.Narrower}}</p>{{end}}
+{{if .Compared}}
+<ul class="tiles" aria-label="Difference"><li class="tile"><span class="tile-label">New</span><strong>{{exact .Opened.Total}}</strong></li><li class="tile"><span class="tile-label">Resolved</span><strong>{{exact .Resolved.Total}}</strong></li><li class="tile"><span class="tile-label">Still open</span><strong>{{exact .Continuing.Total}}</strong></li><li class="tile"><span class="tile-label">Not checked again</span><strong>{{exact .Unchecked.Total}}</strong></li></ul>
+<section class="panel"><h2>New findings</h2>{{template "finding-group" .Opened}}</section>
+<section class="panel"><h2>Resolved findings</h2>{{template "finding-group" .Resolved}}</section>
+{{if .Unchecked.Total}}<section class="panel"><h2>Not checked again</h2><p class="hint">These findings are missing in the newer scan, but that scan could not prove that they are gone.</p>{{template "finding-group" .Unchecked}}</section>{{end}}
+{{if .Changes}}<section class="panel"><h2>Changed objects</h2>{{template "change-list" .Changes}}</section>{{end}}
+<details class="panel"><summary>Findings in both scans</summary>{{template "finding-group" .Continuing}}</details>
+{{end}}
+{{end}}

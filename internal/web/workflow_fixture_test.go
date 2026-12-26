@@ -14,7 +14,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/domain"
 )
 
-func workflowFixture(t *testing.T) (*dashboard, *httptest.Server) {
+func workflowFixture(t *testing.T) (*clusterTarget, *httptest.Server) {
 	t.Helper()
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		content := `{"analysis":"Fixture review only, not a real model response.","paths":[{"title":"Fixture service account relationship","summary":"Configuration relationship only; not exploitability.","confidence":"low","steps":[{"from":"Pod/prod/app","relationship":"uses","to":"ServiceAccount/prod/app"}],"evidence":["fixture observation"],"assumptions":["Credential use is not tested."]}]}`
@@ -26,8 +26,7 @@ func workflowFixture(t *testing.T) (*dashboard, *httptest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.state.Result = &scan
-	d.state.ScanRevision = 1
+	give(t, d, &scan)
 	return d, provider
 }
 

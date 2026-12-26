@@ -1,0 +1,125 @@
+{{define "findings"}}
+<script type="application/json" id="query-fields">{{.Fields}}</script>
+<div class="toolbar findings-toolbar">
+  <form class="searchbar query-form" method="get" action="/findings" role="search">
+    <label for="page-search" class="visually-hidden">Search findings</label>
+    <div class="query-box"><input id="page-search" name="q" type="text" value="{{.Query}}" placeholder="severity:critical namespace:prod" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="query-suggestions" aria-autocomplete="list" {{if .Problem}}aria-invalid="true" aria-describedby="query-problem"{{end}}><ul id="query-suggestions" class="suggestions" role="listbox" aria-label="Suggestions" hidden></ul></div>
+    <button type="submit" class="secondary-button">Search</button>
+  </form>
+  <button type="button" class="secondary-button" popovertarget="query-help">{{template "icon" "info"}}Fields</button>
+  <div id="query-help" class="menu wide" popover>
+    <p>Combine conditions with a space, OR, and parentheses. A minus sign excludes. Examples: <code>severity:(critical OR high)</code>, <code>-namespace:kube-*</code>, <code>risk:>=70</code>, <code>first_seen:>=-7d</code>.</p>
+    <table class="data compact"><thead><tr><th scope="col">Field</th><th scope="col">Meaning</th></tr></thead><tbody>{{range .Fields}}<tr><td class="mono">{{.Name}}</td><td class="wrap">{{.Help}}</td></tr>{{end}}</tbody></table>
+  </div>
+  <button type="button" class="secondary-button" popovertarget="saved-views">{{template "icon" "star"}}Views</button>
+  <div id="saved-views" class="menu wide" popover>
+    {{if .Saved}}<ul>{{range .Saved}}<li class="split"><a href="{{.URL}}">{{text .Name}}{{if .Shared}} <span class="badge">Shared</span>{{end}}</a>{{if .Mine}}<form method="post" action="/views/{{.ID}}/delete">{{template "token" $.Frame}}<button type="submit" class="info" aria-label="Delete view {{text .Name}}">×</button></form>{{end}}</li>{{end}}</ul>{{else}}<p class="hint">You have no saved views yet.</p>{{end}}
+    <form method="post" action="/views" class="stack">{{template "token" .Frame}}<input type="hidden" name="address" value="{{.Frame.Return}}"><label>Save this list as<input name="name" maxlength="80" required></label>{{if .Frame.Can "triage"}}<label class="check"><input type="checkbox" name="shared" value="yes">Share with everyone</label>{{end}}<button type="submit" class="secondary-button">Save view</button></form>
+  </div>
+  {{if .Export}}<button type="button" class="secondary-button" popovertarget="export-menu">Export</button>
+  <div id="export-menu" class="menu" popover><ul><li><a href="{{.CSV}}" download="kubehunt-findings.csv">CSV</a></li><li><a id="export-findings" href="{{.Export}}" download="kubehunt-findings.json">JSON</a></li></ul></div>{{end}}
+</div>
+{{if .Problem}}
+<section class="notice notice-error" role="alert" id="query-problem">
+  <strong>{{.Problem.Message}}</strong>
+  <p class="mono query-error">{{.Before}}<mark>{{or .Wrong "␣"}}</mark>{{.Rest}}</p>
+  {{if .Suggested}}<p>Did you mean <a href="{{.Suggested}}">{{.Problem.Suggestion}}</a>?</p>{{end}}
+</section>
+{{else}}
+<ul class="chips" aria-label="Active filters">
+  {{range .Chips}}<li><a class="chip mono" href="{{.URL}}" aria-label="Remove {{.Text}}">{{.Text}} <span aria-hidden="true">×</span></a></li>{{end}}
+  {{if .OnlyOpen}}<li><a href="{{.Everything}}">Include resolved</a></li>{{else}}<li><a href="{{.Clear}}">Clear filters</a></li>{{end}}
+</ul>
+<div class="list-layout">
+  <details class="facets" open>
+    <summary>Filters</summary>
+    {{range $facet := .Facets}}
+    <section><h2 title="{{.Help}}">{{.Label}}</h2>
+      <ul>{{range .Values}}<li class="facet-row"><a href="{{.URL}}" class="facet" {{if .Active}}aria-current="true"{{end}}><span class="facet-box" aria-hidden="true"></span><span class="facet-label" title="{{text .Label}}">{{text .Label}}</span><span class="facet-count">{{exact .Count}}</span></a><span class="facet-actions"><a href="{{.Only}}" aria-label="Only {{text .Label}}">Only</a><a href="{{.Exclude}}" aria-label="Exclude {{text .Label}}">Exclude</a></span></li>{{end}}</ul>
+      {{if .Hidden}}<p class="hint">{{.Hidden}} more. Search with <code>{{$facet.Field}}:</code></p>{{end}}
+    </section>
+    {{end}}
+  </details>
+  <div class="list-main">
+    <section class="panel list" aria-label="Findings">
+      <div class="list-tools"><nav class="tabs" aria-label="Display">{{range .Displays}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav><span class="count" role="status">{{plural .Total "finding"}}</span></div>
+      {{if eq .Display "list"}}
+      {{with .Trend}}{{if .Chart}}<div class="list-chart"><p class="hint">New findings by severity</p>{{template "plain-chart" .}}</div>{{end}}{{end}}
+      {{if .Rows}}
+      <div class="table-wrap"><table class="data findings-table">
+        <thead><tr>{{range .Columns}}<th scope="col" class="{{.Class}}" {{if .Active}}aria-sort="{{if .Rising}}ascending{{else}}descending{{end}}"{{end}}>{{if .URL}}<a href="{{.URL}}">{{.Label}}{{if .Active}} <span aria-hidden="true">{{if .Rising}}↑{{else}}↓{{end}}</span>{{end}}</a>{{else}}{{.Label}}{{end}}</th>{{end}}<th class="column-picker"><button type="button" class="info" popovertarget="column-menu" aria-label="Choose columns">{{template "icon" "columns"}}</button></th></tr></thead>
+        <tbody>{{range $row := .Rows}}<tr {{if .Open}}class="selected"{{end}}>{{range .Cells}}<td class="{{if .Number}}number{{end}} cell-{{.Name}}" {{if .Field}}data-field="{{.Field}}" data-value="{{.Value}}"{{end}}>{{if eq .Name "severity"}}{{template "mark" .Text}}{{else if eq .Name "title"}}<a class="row-link" data-panel href="{{$row.URL}}">{{text .Text}}</a> <span class="secondary mono">{{text $row.Rule}}</span>{{else if not .At.IsZero}}{{moment .At}}{{else}}{{text .Text}}{{end}}</td>{{end}}<td></td></tr>{{end}}</tbody>
+      </table></div>
+      <div id="column-menu" class="menu" popover><ul>{{range .Choices}}<li><a class="facet" href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}><span class="facet-box" aria-hidden="true"></span>{{.Label}}</a></li>{{end}}</ul></div>
+      <nav class="pages" aria-label="Pages"><span role="status">{{exact .From}} to {{exact .To}} of {{exact .Total}}</span>{{if .Previous}}<a class="secondary-button" href="{{.Previous}}" rel="prev">Previous</a>{{end}}{{if .Next}}<a class="secondary-button" href="{{.Next}}" rel="next">Next</a>{{end}}</nav>
+      {{else}}{{template "no-findings" .}}{{end}}
+      {{else}}
+      <form class="chart-tools" method="get" action="/findings" data-autosubmit>
+        {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+        {{if ne .Display "table"}}<label>Show<select name="measure">{{range .Measures}}<option value="{{.Value}}" {{if .Active}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
+        <label>By<select name="by">{{range .Groups}}<option value="{{.Value}}" {{if .Active}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+        <label>Time<select name="range">{{range .Ranges}}<option value="{{.Value}}" {{if .Active}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+        <button type="submit" class="secondary-button">Apply</button>
+        <button type="button" class="secondary-button push" popovertarget="add-to-board">{{template "icon" "add"}}Add to dashboard</button>
+      </form>
+      <div id="add-to-board" class="menu wide" popover><form method="post" action="/dashboards/widgets" class="stack">{{template "token" .Frame}}<input type="hidden" name="widget" value="{{.Widget}}"><label>Dashboard<select name="dashboard">{{range .Boards}}<option value="{{.ID}}">{{text .Title}}</option>{{end}}<option value="">New dashboard</option></select></label><label>Title<input name="title" maxlength="100"></label><button type="submit">Add</button></form></div>
+      <div class="explore" data-widget="explore">{{if and (eq .Display "table") (not .Total)}}{{template "no-findings" .}}{{else}}{{with .Chart}}{{template "plain-chart" .}}{{end}}{{end}}</div>
+      {{end}}
+    </section>
+  </div>
+</div>
+<div id="detail">{{with .Open}}{{template "finding-detail" .}}{{end}}</div>
+{{end}}
+{{end}}
+
+{{define "plain-chart"}}{{template "widget-body" (chartOnly .)}}{{end}}
+
+{{define "no-findings"}}
+<div class="empty">{{if .OnlyOpen}}<h2>No open findings</h2><p>This covers only the checks that ran. <a href="/coverage">See the coverage</a></p>{{else}}<h2>No findings match these filters</h2><p>Filters: <code>{{.Query}}</code></p><p class="actions centered"><a class="secondary-button" href="{{.Clear}}">Clear filters</a></p>{{end}}</div>
+{{end}}
+
+{{define "finding-detail"}}
+<aside class="detail-panel" role="dialog" aria-labelledby="detail-title" tabindex="-1">
+  <header><div>{{template "mark" .Severity}} <span class="badge state-{{.State}}">{{label "state" .State}}</span><h2 id="detail-title">{{text .Title}}</h2><p class="mono">{{text .Rule}}</p></div><div class="actions"><button type="button" class="icon-button" data-copy="{{.Link}}" aria-label="Copy link">{{template "icon" "link"}}</button><a id="close-detail" class="icon-button" href="{{.Close}}" aria-label="Close details">×</a></div></header>
+  <dl class="facts">
+    {{if .Finding.Object}}<div><dt>Object</dt><dd class="mono"><a href="{{$.Object}}">{{text .Finding.Object}}</a></dd></div>{{end}}
+    <div><dt>Cluster</dt><dd>{{text .Cluster}}</dd></div>
+    {{if .Team}}<div><dt>Team</dt><dd>{{text .Team}}</dd></div>{{end}}
+    {{if .Category}}<div><dt>Category</dt><dd>{{.CategoryTitle}}</dd></div>{{end}}
+    <div><dt>First seen</dt><dd>{{moment .FirstSeen}}</dd></div>
+    <div><dt>Last seen</dt><dd>{{moment .LastSeen}}{{if .Reopened}}, came back {{plural .Reopened "time"}}{{end}}</dd></div>
+    <div><dt>Same rule</dt><dd><a href="{{.SameRule}}">All open findings of this rule</a></dd></div>
+  </dl>
+  {{if eq .State "not_observed"}}<p class="notice notice-warning">The last scan could not check this object again, so KubeHunt does not know if the problem is still there.</p>{{end}}
+  {{with .Posture}}
+  <section><h3>Evidence</h3><ul class="evidence">{{range .Evidence}}<li class="mono">{{text .Message}}</li>{{end}}</ul></section>
+  <section><h3>What this means</h3><p>{{text .Description}}</p></section>
+  <section class="remediation"><h3>How to fix</h3><p>{{text .Remediation}}</p></section>
+  {{with .RiskScore}}<section><h3>Risk score: {{.Score}} of 100</h3><table class="factors"><tbody>{{range .Factors}}<tr><td>{{text .Label}}</td><td class="number">+{{.Points}}</td></tr>{{end}}</tbody></table><p class="hint">The score orders work. The severity comes from the rule and does not change.</p></section>{{end}}
+  {{if .AttackPath}}<section><h3>Attack path</h3><ol class="steps">{{range .AttackPath}}<li><span class="mono">{{text (pathNode .From)}}</span> {{text .Relationship}} <span class="mono">{{text (pathNode .To)}}</span></li>{{end}}</ol><p><a href="/attack-paths">View and verify attack paths</a></p></section>{{end}}
+  {{if .AffectedResources}}<section><h3>Affected resources</h3><ul>{{range .AffectedResources}}<li class="mono">{{text (resource .)}}</li>{{end}}</ul></section>{{end}}
+  {{if .SupportingFindings}}<section><h3>Supporting findings</h3><ul>{{range .SupportingFindings}}<li>{{text .Title}} <span class="secondary mono">{{text .RuleID}} {{text (resource .Resource)}}</span></li>{{end}}</ul></section>{{end}}
+  {{end}}
+  {{with .Vulnerability}}
+  {{if .Summary}}<section><h3>What this means</h3><p>{{text .Summary}}</p></section>{{end}}
+  <section class="remediation"><h3>How to fix</h3><p>{{if .FixedVersion}}Update <span class="mono">{{text .Package}}</span> from {{text .Version}} to {{text .FixedVersion}} or later, and then rebuild the image.{{else}}No fixed version is published. Remove the package if the workload does not need it.{{end}}</p></section>
+  <dl class="facts">
+    <div><dt>Image</dt><dd class="mono">{{text .Image}}</dd></div>
+    {{if .Path}}<div><dt>Found in</dt><dd class="mono">{{text .Path}}</dd></div>{{end}}
+    <div><dt>CVSS</dt><dd>{{if .CVSSVector}}{{printf "%.1f" .CVSS}} <span class="mono">{{text .CVSSVector}}</span>{{else}}No score is published{{end}}</dd></div>
+    <div><dt>Exploitation</dt><dd>{{if .KnownExploited}}Listed in the CISA catalog of known exploited vulnerabilities{{else if .EPSS}}EPSS gives a {{percent .EPSS}} probability within 30 days{{else}}No exploitation data{{end}}</dd></div>
+    {{if .URL}}<div><dt>Advisory</dt><dd><a href="{{.URL}}" rel="noreferrer">{{text .URL}}</a></dd></div>{{end}}
+  </dl>
+  {{if .Workloads}}<section><h3>Workloads that run this image</h3><ul>{{range .Workloads}}<li class="mono"><a href="{{findingsFor .}}">{{text (resource .)}}</a></li>{{end}}</ul></section>{{end}}
+  {{end}}
+  {{with .Code}}
+  <dl class="facts"><div><dt>Location</dt><dd class="mono">{{text .Path}}:{{.Line}}</dd></div><div><dt>Weakness</dt><dd>{{.CWE}}</dd></div><div><dt>Confidence</dt><dd>{{title .Confidence}}</dd></div></dl>
+  {{if .Snippet}}<section><h3>Code</h3><pre class="snippet">{{text .Snippet}}</pre></section>{{end}}
+  <section><h3>What this means</h3><p>{{text .Message}}</p></section>
+  {{if .Trace}}<section><h3>How the data gets there</h3><ol class="steps">{{range .Trace}}<li>Line {{.Line}}: {{text .Message}}</li>{{end}}</ol></section>{{end}}
+  <section class="remediation"><h3>How to fix</h3><p>{{text .Remediation}}</p></section>
+  {{end}}
+  <section><h3>Timeline</h3><ol class="timeline">{{range .Events}}<li><span>{{if eq .Type "opened"}}Found{{else if eq .Type "resolved"}}Resolved{{else if eq .Type "reopened"}}Came back{{else if eq .Type "severity_changed"}}Severity changed from {{.Before}} to {{.After}}{{else}}{{title .Type}}{{end}}{{if .ScanID}} in {{if $.Whole}}<a href="/scans/{{.ScanID}}">scan {{.ScanID}}</a>{{else}}scan {{.ScanID}}{{end}}{{end}}</span> {{moment .At}}</li>{{end}}</ol></section>
+  {{if .Changes}}<section><h3>Latest changes on this object</h3><p class="hint">These changes are related by object. KubeHunt does not claim that they caused the finding.</p>{{template "change-list" .Changes}}</section>{{end}}
+</aside>
+{{end}}

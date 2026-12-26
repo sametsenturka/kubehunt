@@ -1,5 +1,9 @@
 {{define "severity"}}<span class="severity severity-{{.}}">{{upper .}}</span>{{end}}
 
+{{define "mark"}}<span class="severity severity-{{.}}">{{title .}}</span>{{end}}
+
+{{define "token"}}<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">{{end}}
+
 {{define "tiles"}}
 <ul class="tiles" aria-label="Summary">
   {{range .}}<li><a class="tile {{if .Class}}tile-{{.Class}}{{end}}" href="{{.URL}}"><span class="tile-label">{{.Label}}</span><strong>{{.Value}}</strong><span class="tile-note">{{.Note}}</span></a></li>{{end}}
@@ -21,6 +25,10 @@
   {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
   <button type="submit" class="secondary-button">Search</button>
 </form>
+{{template "active-filters" .}}
+{{end}}
+
+{{define "active-filters"}}
 {{if .Filters}}
 <ul class="chips" aria-label="Active filters">
   {{range .Filters}}<li><a class="chip" href="{{.URL}}" aria-label="Remove filter {{text .Label}}">{{text .Label}} <span aria-hidden="true">×</span></a></li>{{end}}
@@ -29,19 +37,21 @@
 {{end}}
 {{end}}
 
-{{define "facets"}}
+{{define "facet-groups"}}
 <details class="facets" open>
   <summary>Filters</summary>
-  {{range .Facets}}
+  {{range .}}
   <section><h2>{{.Name}}</h2>
-    <ul>{{range .Values}}<li><a href="{{.URL}}" class="facet" {{if .Active}}aria-current="true"{{end}}><span class="facet-box" aria-hidden="true"></span><span class="facet-label" title="{{text .Label}}">{{text .Label}}</span><span class="facet-count">{{.Count}}</span></a></li>{{end}}</ul>
+    <ul>{{range .Values}}<li><a href="{{.URL}}" class="facet" {{if .Active}}aria-current="true"{{end}}><span class="facet-box" aria-hidden="true"></span><span class="facet-label" title="{{text .Label}}">{{text .Label}}</span><span class="facet-count">{{exact .Count}}</span></a></li>{{end}}</ul>
     {{if .Hidden}}<p class="hint">{{.Hidden}} more. Use search to find them.</p>{{end}}
   </section>
   {{end}}
 </details>
 {{end}}
 
-{{define "columns"}}<thead><tr>{{range .Columns}}<th scope="col" class="{{.Class}}" {{if .Active}}aria-sort="other"{{end}}>{{if .URL}}<a href="{{.URL}}">{{.Label}}{{if .Active}} <span aria-hidden="true">↓</span>{{end}}</a>{{else}}{{.Label}}{{end}}</th>{{end}}</tr></thead>{{end}}
+{{define "facets"}}{{template "facet-groups" .Facets}}{{end}}
+
+{{define "columns"}}<thead><tr>{{range .Columns}}<th scope="col" class="{{.Class}}" {{if .Active}}aria-sort="{{if .Rising}}ascending{{else}}descending{{end}}"{{end}}>{{if .URL}}<a href="{{.URL}}">{{.Label}}{{if .Active}} <span aria-hidden="true">{{if .Rising}}↑{{else}}↓{{end}}</span>{{end}}</a>{{else}}{{.Label}}{{end}}</th>{{end}}</tr></thead>{{end}}
 
 {{define "pages"}}
 <nav class="pages" aria-label="Pages">
@@ -52,3 +62,25 @@
 {{end}}
 
 {{define "no-match"}}<div class="empty"><h2>No results match these filters</h2><p>{{.Total}} results are available without filters. <a href="{{.Reset}}">Clear all filters</a></p></div>{{end}}
+
+{{define "range"}}<nav class="segments" aria-label="Time range">{{range .}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
+
+{{define "change-list"}}
+<ul class="changes">
+  {{range .}}
+  <li class="change change-{{.Type}}">
+    <div class="change-head">
+      <span class="change-type">{{change .Type}}</span>
+      <a class="mono" href="{{.FindingsURL}}">{{text .Object}}</a>
+      <span class="badge">{{title .Area}}</span>
+      {{if .Opened}}<a class="related opened" href="{{.FindingsURL}}">{{plural .Opened "finding"}} opened</a>{{end}}
+      {{if .Resolved}}<a class="related resolved" href="{{.FindingsURL}}">{{plural .Resolved "finding"}} resolved</a>{{end}}
+      <span class="change-when">{{moment .At}}</span>
+    </div>
+    {{if .Fields}}<dl class="diff">{{range .Fields}}<div><dt>{{text .Field}}</dt><dd>{{if .Before}}<del>{{text .Before}}</del>{{else}}<span class="hint">not set</span>{{end}} <span aria-hidden="true">→</span><span class="visually-hidden">changed to</span> {{if .After}}<ins>{{text .After}}</ins>{{else}}<span class="hint">not set</span>{{end}}</dd></div>{{end}}</dl>{{end}}
+  </li>
+  {{end}}
+</ul>
+{{end}}
+
+{{define "delta"}}<span class="delta delta-{{.Trend}}">{{if eq .Direction "up"}}<span aria-hidden="true">▲</span>{{else if eq .Direction "down"}}<span aria-hidden="true">▼</span>{{end}} {{.Delta}}{{if eq .Trend "good"}}<span class="visually-hidden"> (better)</span>{{else if eq .Trend "bad"}}<span class="visually-hidden"> (worse)</span>{{end}}</span>{{end}}

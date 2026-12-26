@@ -1,47 +1,33 @@
 <!doctype html>
-<html lang="en" data-scanning="{{.Scanning}}" data-ai-analyzing="{{.AIAnalyzing}}" data-verifying="{{.Verifying}}">
+<html lang="en">
 <head>
 {{template "head" .}}
-  <script src="/static/app.js" defer></script>
 </head>
-<body>
+<body data-busy="{{or .Scanning .AIAnalyzing .Verifying}}" data-revision="{{.ScanRevision}}">
   <a class="skip-link" href="#main">Skip to content</a>
   {{template "sidebar" .}}
   {{template "topbar" .}}
-  <main id="main" class="page" tabindex="-1">
+  <main id="main" class="page page-{{.Page}}" tabindex="-1">
     <p id="interaction-status" class="notice" role="status" hidden></p>
-    <header class="page-heading">
-      <h1>{{.Title}}</h1>
-      <p>{{.Description}}</p>
-    </header>
+    {{if .Done}}<p class="notice notice-done" role="status">{{.Done}}</p>{{end}}
+    {{if ne .Page "dashboard"}}<header class="page-heading">
+      <h1>{{text .Title}}</h1>
+      {{if .Description}}<p>{{text .Description}}</p>{{end}}
+    </header>{{end}}
 
     {{if .Scanning}}
-    <section class="notice notice-running" aria-live="polite"><strong>Scan in progress</strong><p>Started {{.StartedAt}}. {{if .HasResult}}This page shows the previous scan until the new one is ready.{{else}}Results appear here when the scan completes.{{end}}</p></section>
+    <section class="notice notice-running" aria-live="polite"><strong>Scan in progress</strong><p>{{if .Result}}This page shows the previous scan until the new one is ready.{{else}}Results appear here when the scan completes.{{end}}</p></section>
     {{end}}
     {{if .Error}}
-    <section class="notice notice-error" role="alert"><strong>The latest scan failed</strong><p>{{text .Error}}</p>{{if .HasResult}}<p>This page shows the previous successful scan.</p>{{end}}</section>
+    <section class="notice notice-error" role="alert"><strong>The latest scan failed</strong><p>{{text .Error}}</p>{{if .Result}}<p>This page shows the previous successful scan.</p>{{end}}</section>
     {{end}}
-    {{if and .HasResult .Gaps (ne .Page "coverage")}}
+    {{if and .Stale (not .Scanning)}}
+    <section class="notice notice-warning"><strong>The data is old</strong><p>The last successful scan ended {{moment .LastScan}}, which is more than two intervals of the schedule ago. <a href="/scans">See the scans</a></p></section>
+    {{end}}
+    {{if and .Result .Gaps (ne .Page "coverage")}}
     <section class="notice notice-warning"><strong>Partial scan</strong><p>{{len .Gaps}} resource kinds were not collected, so some checks did not run. <a href="/coverage">See what is missing</a></p></section>
     {{end}}
-
-    {{if not .HasResult}}
-      {{if .Scanning}}
-      <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
-      {{else}}
-      <section class="empty"><h2>No completed scan</h2><p>{{if .Error}}Fix the error above, and then run the scan again.{{else}}Run a scan to see results.{{end}}</p></section>
-      {{end}}
-    {{else if eq .Page "overview"}}{{template "overview" .View}}
-    {{else if eq .Page "findings"}}{{template "findings" .View}}
-    {{else if eq .Page "paths"}}{{template "paths" .}}
-    {{else if eq .Page "coverage"}}{{template "coverage" .View}}
-    {{else if eq .Page "network"}}{{template "network" .View}}
-    {{else if eq .Page "vulnerabilities"}}{{template "vulnerabilities" .View}}
-    {{else if eq .Page "code"}}{{template "code" .View}}
-    {{else if eq .Page "insights"}}{{template "insights" .View}}
-    {{else if eq .Page "inventory"}}{{template "inventory" .View}}
-    {{else if eq .Page "terminal"}}{{template "terminal" .}}
-    {{end}}
+    {{content .}}
   </main>
   {{template "commands" .}}
 </body>

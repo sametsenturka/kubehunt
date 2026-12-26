@@ -4,12 +4,14 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/history"
+	"github.com/sametsenturka/kubehunt/internal/store"
 )
 
 func TestTriageControlsAndEscapedFilterMetadata(t *testing.T) {
@@ -17,10 +19,10 @@ func TestTriageControlsAndEscapedFilterMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.state.Result = &domain.ScanResult{Findings: []domain.Finding{
+	give(t, d, &domain.ScanResult{Findings: []domain.Finding{
 		{Severity: domain.SeverityHigh, RuleID: "KSCAN-K01-001", Resource: domain.ResourceReference{Kind: "Pod", Namespace: `"><script>bad</script>`, Name: "test"}, PrimaryOWASP: domain.OWASPCategory{ID: "K01"}},
 		{Severity: domain.SeverityLow, RuleID: "KSCAN-K01-002", Resource: domain.ResourceReference{Kind: "Deployment", Namespace: "other", Name: "test"}, PrimaryOWASP: domain.OWASPCategory{ID: "K01"}},
-	}}
+	}})
 	for _, route := range []string{"/findings", "/attack-paths", "/terminal"} {
 		w := httptest.NewRecorder()
 		d.Handler().ServeHTTP(w, httptest.NewRequest("GET", route, nil))
@@ -31,7 +33,7 @@ func TestTriageControlsAndEscapedFilterMetadata(t *testing.T) {
 		ids := []string{"skip-link", "interaction-status"}
 		switch route {
 		case "/findings":
-			ids = append(ids, "page-search", "Severity", "Namespace", "Resource kind", "By rule", "export-findings")
+			ids = append(ids, "page-search", "Severity", "Namespace", "Cluster", "query-suggestions", "export-findings")
 		case "/attack-paths":
 			ids = append(ids, "path-search", "path-source", "path-verification", "provider-setup", "up to 12 KiB")
 		case "/terminal":
@@ -53,7 +55,7 @@ func TestBusyDashboardDisablesConflictingActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.state.Result = &domain.ScanResult{}
+	give(t, d, &domain.ScanResult{})
 	d.state.Verifying = true
 	w := httptest.NewRecorder()
 	d.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/attack-paths", nil))
@@ -95,10 +97,20 @@ func TestEveryPageRendersWithAndWithoutOptionalModules(t *testing.T) {
 		return w.Body.String()
 	}
 	for name, result := range map[string]*domain.ScanResult{"empty": {}, "full": full} {
-		d.state.Result = result
-		for path := range pages {
+		give(t, d, result)
+		for _, route := range d.console.routes {
+			path := strings.TrimSuffix(route.pattern, "{$}")
+			if route.method != http.MethodGet || strings.ContainsAny(path, "{.") || strings.HasPrefix(path, "/login") || strings.HasPrefix(path, apiPrefix) || slices.Contains([]string{"/healthz", "/metrics", "/findings/suggest", "/scans/compare", "/dashboards/rotate", "/workflows/snapshot", "/workflows/status"}, path) {
+				continue
+			}
 			if body := get(path); !strings.Contains(body, "</html>") {
 				t.Errorf("%s %s is cut off", name, path)
+			}
+		}
+		id := "none"
+		for _, item := range history.Findings(d.snapshot().ClusterID, *result) {
+			if item.Source == store.SourcePosture {
+				id = item.ID
 			}
 		}
 		for path, want := range map[string][2]string{
@@ -106,13 +118,13 @@ func TestEveryPageRendersWithAndWithoutOptionalModules(t *testing.T) {
 			"/code":                            {"kubehunt serve --code", "a.go:3"},
 			"/network":                         {"No network data", "TCP/5432"},
 			"/network?focus=nothing":           {"No network data", "Deployment/shop/db"},
-			"/findings?open=abc":               {"This covers only the checks that ran", "How to fix"},
-			"/findings?severity=low":           {"This covers only the checks that ran", "No results match these filters"},
-			"/findings?group=rule":             {"This covers only the checks that ran", "Privileged container"},
-			"/findings.json?severity=high":     {`"findings": []`, "KSCAN-K01-001"},
+			"/findings?open=" + id:             {"This covers only the checks that ran", "How to fix"},
+			"/findings?q=severity:low":         {"No findings match these filters", "No findings match these filters"},
+			"/findings?as=table&by=rule":       {"This covers only the checks that ran", "Privileged container"},
+			"/findings.json?q=severity:high":   {`"findings": []`, "KSCAN-K01-001"},
 			"/vulnerabilities?exploited=yes":   {"kubehunt serve --images", "Known exploited"},
 			"/code?open=f1":                    {"kubehunt serve --code", "How the data gets there"},
-			"/findings?page=99&unknown=%22%3E": {"This covers only the checks that ran", "1 to 1 of 1"},
+			"/findings?page=99&unknown=%22%3E": {"This covers only the checks that ran", "Privileged container"},
 		} {
 			expected := want[0]
 			if name == "full" {
@@ -142,10 +154,22 @@ func TestScanReturnsToTheSameFilteredPage(t *testing.T) {
 		"/findings?x=%zz":             "/findings",
 		"/findings?q=a%0d%0aLocation": "/findings?q=a%0D%0ALocation",
 	} {
-		request := httptest.NewRequest(http.MethodPost, "/scan", nil)
-		request.PostForm = url.Values{"return": {given}}
-		if got := returnPath(request); got != want {
-			t.Errorf("returnPath(%q) = %q, want %q", given, got, want)
+		if got := safePath(given); got != want {
+			t.Errorf("safePath(%q) = %q, want %q", given, got, want)
 		}
+	}
+}
+
+func TestOverviewNeverShowsZeroWithoutAScan(t *testing.T) {
+	d, err := newDashboard(context.Background(), &sequenceScanner{}, app.ScanOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := get(t, d.Handler(), "/").Body.String(); strings.Contains(body, "<strong>0</strong>") || !strings.Contains(body, "No scan yet") {
+		t.Error("an empty console looks like a secure cluster")
+	}
+	give(t, d, &domain.ScanResult{})
+	if body := get(t, d.Handler(), "/").Body.String(); !strings.Contains(body, "Images were not scanned") || strings.Contains(body, "No scan yet") {
+		t.Error("the page does not say that images were not scanned")
 	}
 }

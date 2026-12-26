@@ -1,0 +1,68 @@
+package web
+
+import (
+	"database/sql"
+	"fmt"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/sametsenturka/kubehunt/internal/app"
+	"github.com/sametsenturka/kubehunt/internal/domain"
+)
+
+// raceDetector is set in race_test.go.
+var raceDetector bool
+
+// TestPagesAreFastWithALargeHistory opens pages with 10,000 findings and 1,000
+// scans. The goal is 500 ms for a page and one second for a dashboard.
+func TestPagesAreFastWithALargeHistory(t *testing.T) {
+	if testing.Short() || raceDetector {
+		t.Skip("a measurement")
+	}
+	console, people := newAccountsIn(t, t.TempDir(), everyone)
+	target, err := console.addTarget("production", &sequenceScanner{}, app.ScanOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := time.Now().UTC().Truncate(time.Second)
+	now := end.AddDate(0, 0, -84)
+	console.database.Now = func() time.Time { return now }
+	severities := []domain.Severity{domain.SeverityCritical, domain.SeverityHigh, domain.SeverityMedium, domain.SeverityLow}
+	result := domain.ScanResult{}
+	for index := range 10000 {
+		result.Findings = append(result.Findings, domain.Finding{RuleID: fmt.Sprintf("KSCAN-%03d", index%60), Title: "Finding", Severity: severities[index%4], PrimaryOWASP: domain.OWASPCategory{ID: fmt.Sprintf("K%02d", index%10+1)}, Resource: domain.ResourceReference{Kind: "Deployment", Namespace: fmt.Sprintf("ns-%d", index%40), Name: fmt.Sprintf("app-%d", index)}})
+	}
+	give(t, target, &result)
+	// The scans before have the same numbers, two hours apart.
+	direct, err := sql.Open("sqlite", console.database.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer direct.Close()
+	if _, err := direct.Exec(`WITH RECURSIVE step(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM step WHERE n < 999)
+		INSERT INTO scans (cluster_id, target, scope, modules, status, trigger, actor, version, started_at, ended_at, rules, score, open, critical, high)
+		SELECT cluster_id, target, scope, modules, status, trigger, actor, version, started_at + n * 7200000, ended_at + n * 7200000, rules, score, open, critical, high FROM scans, step`); err != nil {
+		t.Fatal(err)
+	}
+	now = end
+	admin := people["admin"]
+	admin.enter(t)
+	for _, path := range []string{"/", "/findings", "/findings?q=severity:critical", "/findings?as=table&by=namespace", "/dashboards/executive", "/scans", "/changes", apiPrefix + "findings?limit=1000"} {
+		var times []time.Duration
+		for range 3 {
+			start := time.Now()
+			if answer := admin.get(path); answer.Code != http.StatusOK {
+				t.Fatalf("%s = %d", path, answer.Code)
+			}
+			times = append(times, time.Since(start))
+		}
+		slices.Sort(times)
+		t.Logf("%-40s median %v, slowest %v", path, times[len(times)/2].Round(time.Millisecond), times[len(times)-1].Round(time.Millisecond))
+		if slow := times[len(times)-1]; slow > 3*time.Second {
+			// Shared runners are slower than the goal.
+			t.Errorf("%s takes %v", path, slow)
+		}
+	}
+}

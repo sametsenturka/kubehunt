@@ -118,6 +118,8 @@ type sortLink struct {
 	URL    string
 	Active bool
 	Class  string
+	// Rising marks an ascending order. The default is descending.
+	Rising bool
 }
 
 // listing is a filtered, sorted, and paged view of rows.

@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -12,24 +13,71 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/reach"
 )
 
-// page describes one route of the console.
-type page struct {
-	name, title, description string
-	// needsResult pages show an empty state until a scan completes.
-	view func(*domain.ScanResult, url.Values) any
+// resultPage is a screen that shows the latest complete scan of one cluster.
+type resultPage struct {
+	page
+	// whole pages cannot be limited to a namespace.
+	whole bool
+	view  func(*domain.ScanResult, url.Values) any
 }
 
-var pages = map[string]page{
-	"/":                {"overview", "Security posture", "What to fix first in this cluster, based on the latest completed scan.", overviewPage},
-	"/findings":        {"findings", "Findings", "Rule results from cluster configuration, mapped to the OWASP Kubernetes Top 10:2025.", findingsPage},
-	"/attack-paths":    {"paths", "Attack paths", "Chains of configuration that lead from an entry point to a sensitive permission.", nil},
-	"/coverage":        {"coverage", "Coverage", "What this scan assessed, and what it could not see.", coveragePage},
-	"/network":         {"network", "Network map", "Connections that NetworkPolicy permits. This is policy intent, not observed traffic.", networkPage},
-	"/vulnerabilities": {"vulnerabilities", "Vulnerabilities", "Known vulnerabilities in the images that workloads run.", vulnerabilitiesPage},
-	"/code":            {"code", "Code security", "Issues in source code, Dockerfiles, and Kubernetes manifests.", codePage},
-	"/insights":        {"insights", "ML insights", "Configuration that is unusual within this cluster. Insights never change findings.", insightsPage},
-	"/inventory":       {"inventory", "Inventory", "Objects collected during this scan.", inventoryPage},
-	"/terminal":        {"terminal", "Terminal output", "The same result that kubehunt scan cluster prints.", nil},
+var resultPages = map[string]resultPage{
+	"/attack-paths":    {page: page{name: "paths", title: "Attack paths", description: "Chains of configuration that lead from an entry point to a sensitive permission."}},
+	"/coverage":        {page: page{name: "coverage", title: "Coverage", description: "What this scan assessed, and what it could not see."}, view: coveragePage},
+	"/network":         {page: page{name: "network", title: "Network map", description: "Connections that NetworkPolicy permits. This is policy intent, not observed traffic."}, view: networkPage},
+	"/vulnerabilities": {page: page{name: "vulnerabilities", title: "Images and packages", description: "Known vulnerabilities in the images that workloads run."}, view: vulnerabilitiesPage},
+	"/code":            {page: page{name: "code", title: "Code security", description: "Issues in source code, Dockerfiles, and Kubernetes manifests."}, whole: true, view: codePage},
+	"/insights":        {page: page{name: "insights", title: "Unusual settings", description: "Configuration that is unusual within this cluster. Insights never change findings."}, view: insightsPage},
+	"/inventory":       {page: page{name: "inventory", title: "Inventory", description: "Objects collected during this scan."}, whole: true, view: inventoryPage},
+	"/terminal":        {page: page{name: "terminal", title: "Terminal output", description: "The same result that kubehunt scan cluster prints."}, whole: true},
+}
+
+// handleResult shows a screen from the latest complete scan.
+func (visit *visit) handleResult() error {
+	screen := resultPages[visit.r.URL.Path]
+	if screen.whole {
+		if err := visit.needsEverything(); err != nil {
+			return err
+		}
+	}
+	if visit.cluster.All {
+		return visit.show(page{name: "choose", menu: screen.name, title: screen.title, description: screen.description}, visit.clusterChoices())
+	}
+	result, err := visit.result()
+	if err != nil {
+		return err
+	}
+	if result == nil {
+		return visit.show(page{name: "no-scan", menu: screen.name, title: screen.title, description: screen.description}, nil)
+	}
+	data := visit.shell(screen.page)
+	if screen.view != nil {
+		data.Content = screen.view(result, visit.r.URL.Query())
+	} else {
+		data.AttackPaths = attackPathViews(result.Findings)
+		data.AttackPathCount = len(data.AttackPaths)
+		if visit.cluster.target == nil && screen.name == "terminal" {
+			if data.TerminalOutput, err = terminalText(*result); err != nil {
+				return err
+			}
+		}
+		if !visit.access().All {
+			// The numbers of these results count all paths, not the visible ones.
+			data.PathVerifications = nil
+		}
+		data.Content = data
+	}
+	visit.write(http.StatusOK, "index.html", data)
+	return nil
+}
+
+// clusterChoices links the same page for each cluster.
+func (visit *visit) clusterChoices() []clusterLink {
+	links := make([]clusterLink, len(visit.cluster.options))
+	for index, item := range visit.cluster.options {
+		links[index] = clusterLink{Name: item.Name, URL: visit.r.URL.Path + "?" + url.Values{"cluster": {item.Key}}.Encode()}
+	}
+	return links
 }
 
 // bar is one row of a horizontal bar chart. Width is a percentage.
@@ -91,16 +139,8 @@ type workloadRow struct {
 
 type moduleNote struct{ Name, Text, Command string }
 
-func findingsURL(pairs ...string) string {
-	values := url.Values{}
-	for index := 0; index+1 < len(pairs); index += 2 {
-		values.Add(pairs[index], pairs[index+1])
-	}
-	return pageQuery{path: "/findings", values: values}.String()
-}
-
-func overviewPage(result *domain.ScanResult, _ url.Values) any {
-	view := overviewView{Partial: len(result.State.Gaps) > 0}
+func overviewPage(result *domain.ScanResult) *overviewView {
+	view := &overviewView{Partial: len(result.State.Gaps) > 0}
 	severities, categories, namespaces := map[domain.Severity]int{}, map[string]int{}, map[string]int{}
 	paths := 0
 	groups := map[string]*fixGroup{}
@@ -157,11 +197,7 @@ func overviewPage(result *domain.ScanResult, _ url.Values) any {
 	view.Namespaces = view.Namespaces[:min(8, len(view.Namespaces))]
 	view.Severities, view.Categories, view.Namespaces = bars(view.Severities), bars(view.Categories), bars(view.Namespaces)
 
-	view.Tiles = append(view.Tiles,
-		tile{"Critical findings", strconv.Itoa(severities[domain.SeverityCritical]), "of " + strconv.Itoa(len(result.Findings)) + " findings", findingsURL("severity", "critical"), "critical"},
-		tile{"High findings", strconv.Itoa(severities[domain.SeverityHigh]), "of " + strconv.Itoa(len(result.Findings)) + " findings", findingsURL("severity", "high"), "high"},
-		tile{"Attack paths", strconv.Itoa(paths), "from correlated findings", "/attack-paths", ""},
-	)
+	view.Tiles = append(view.Tiles, tile{"Attack paths", strconv.Itoa(paths), "from correlated findings", "/attack-paths", ""})
 	switch {
 	case result.Network == nil:
 	case result.Network.NotAssessed != "":
@@ -169,17 +205,7 @@ func overviewPage(result *domain.ScanResult, _ url.Values) any {
 	default:
 		view.Tiles = append(view.Tiles, tile{"Exposed workloads", strconv.Itoa(result.Network.ExposedCount), "of " + strconv.Itoa(result.Network.WorkloadsCount) + " have an external entry point", "/network?exposure=external", ""})
 	}
-	if result.Images != nil {
-		exploited := 0
-		for _, image := range result.Images.Images {
-			for _, item := range image.Vulnerabilities {
-				if item.KnownExploited {
-					exploited++
-				}
-			}
-		}
-		view.Tiles = append(view.Tiles, tile{"Known exploited", strconv.Itoa(exploited), "vulnerabilities in running images", "/vulnerabilities?exploited=yes", ""})
-	} else {
+	if result.Images == nil {
 		view.Modules = append(view.Modules, moduleNote{"Vulnerabilities", "Images were not scanned.", "kubehunt serve --images"})
 	}
 	if result.Code == nil {
@@ -201,167 +227,13 @@ func overviewPage(result *domain.ScanResult, _ url.Values) any {
 		if len(view.Workloads) == 8 || item.Score == 0 {
 			break
 		}
-		view.Workloads = append(view.Workloads, workloadRow{item, findingsURL("resource", reach.NodeID(item.Resource)), networkURL(item.Resource)})
+		view.Workloads = append(view.Workloads, workloadRow{item, objectURL(item.Resource), networkURL(item.Resource)})
 	}
 	return view
 }
 
 func networkURL(resource domain.ResourceReference) string {
 	return "/network?" + url.Values{"focus": {reach.NodeID(resource)}}.Encode()
-}
-
-type findingRow struct {
-	domain.Finding
-	URL    string
-	Open   bool
-	Scored bool
-	Risk   int
-}
-
-type groupRow struct {
-	Label    string
-	Detail   string
-	Severity domain.Severity
-	Count    int
-	Risk     int
-	URL      string
-}
-
-type findingsView struct {
-	listing
-	Rows      []findingRow
-	Groups    []groupRow
-	GroupBy   string
-	GroupTabs []sortLink
-	Open      *findingRow
-	Close     string
-	Export    string
-}
-
-func riskOf(finding domain.Finding) int {
-	if finding.RiskScore == nil {
-		return -1
-	}
-	return finding.RiskScore.Score
-}
-
-// findingID prefers the stable fingerprint, which survives a new scan.
-func findingID(finding domain.Finding, row int) string {
-	if finding.Fingerprint != "" {
-		return finding.Fingerprint
-	}
-	return "row-" + strconv.Itoa(row)
-}
-
-func findingsListing(result *domain.ScanResult, raw url.Values) listing {
-	findings := result.Findings
-	query := parseQuery("/findings", raw, "q", "severity", "category", "namespace", "kind", "rule", "resource", "sort", "group", "page", "open")
-	byResource := func(left, right int) int {
-		return cmp.Compare(reach.NodeID(findings[left].Resource), reach.NodeID(findings[right].Resource))
-	}
-	bySeverity := func(left, right int) int {
-		return cmp.Compare(findings[right].Severity.Rank(), findings[left].Severity.Rank())
-	}
-	byRule := func(left, right int) int { return cmp.Compare(findings[left].RuleID, findings[right].RuleID) }
-	return newListing(query, len(findings), func(row int) string {
-		finding := findings[row]
-		parts := []string{finding.Title, finding.RuleID, resourceLabel(finding.Resource), finding.PrimaryOWASP.ID, finding.PrimaryOWASP.Title}
-		for _, evidence := range finding.Evidence {
-			parts = append(parts, evidence.Message)
-		}
-		return strings.Join(parts, "\n")
-	}, []dimension{
-		{key: "severity", name: "Severity", values: func(row int) []string { return []string{string(findings[row].Severity)} }, label: capitalize, rank: severityRank},
-		{key: "category", name: "Category", values: func(row int) []string { return []string{findings[row].PrimaryOWASP.ID} }},
-		{key: "namespace", name: "Namespace", values: func(row int) []string { return []string{namespaceValue(findings[row].Resource.Namespace)} }},
-		{key: "kind", name: "Resource kind", values: func(row int) []string { return []string{findings[row].Resource.Kind} }},
-		{key: "rule", name: "Rule", values: func(row int) []string { return []string{findings[row].RuleID} }},
-		{key: "resource", name: "Resource", values: func(row int) []string { return []string{reach.NodeID(findings[row].Resource)} }},
-	}, []column{
-		{"risk", "Risk", "number", func(left, right int) int {
-			return cmp.Or(cmp.Compare(riskOf(findings[right]), riskOf(findings[left])), bySeverity(left, right), byRule(left, right), byResource(left, right))
-		}},
-		{"severity", "Severity", "", func(left, right int) int {
-			return cmp.Or(bySeverity(left, right), cmp.Compare(riskOf(findings[right]), riskOf(findings[left])), byRule(left, right), byResource(left, right))
-		}},
-		{"rule", "Finding", "", func(left, right int) int { return cmp.Or(byRule(left, right), byResource(left, right)) }},
-		{"resource", "Resource", "", func(left, right int) int { return cmp.Or(byResource(left, right), bySeverity(left, right)) }},
-		{"category", "Category", "", func(left, right int) int {
-			return cmp.Or(cmp.Compare(findings[left].PrimaryOWASP.ID, findings[right].PrimaryOWASP.ID), bySeverity(left, right), byResource(left, right))
-		}},
-	})
-}
-
-func findingsPage(result *domain.ScanResult, raw url.Values) any {
-	view := findingsView{listing: findingsListing(result, raw)}
-	query := view.Query
-	open := query.Get("open")
-	row := func(index int) findingRow {
-		finding := result.Findings[index]
-		id := findingID(finding, index)
-		return findingRow{Finding: finding, URL: query.With("open", id), Open: id == open, Scored: finding.RiskScore != nil, Risk: max(0, riskOf(finding))}
-	}
-	for _, index := range view.rows {
-		view.Rows = append(view.Rows, row(index))
-	}
-	if open != "" {
-		for index := range result.Findings {
-			if findingID(result.Findings[index], index) == open {
-				selected := row(index)
-				view.Open = &selected
-			}
-		}
-	}
-	view.Close = query.With("open", "")
-	export := query.clone()
-	export.path = "/findings.json"
-	export.values.Del("open")
-	view.Export = export.String()
-
-	view.GroupBy = query.Get("group")
-	for _, tab := range []struct{ key, label string }{{"", "List"}, {"rule", "By rule"}, {"resource", "By resource"}, {"namespace", "By namespace"}} {
-		next := query.clone()
-		next.values.Del("page")
-		next.values.Del("open")
-		view.GroupTabs = append(view.GroupTabs, sortLink{Label: tab.label, URL: next.With("group", tab.key), Active: tab.key == view.GroupBy})
-	}
-	if view.GroupBy != "rule" && view.GroupBy != "resource" && view.GroupBy != "namespace" {
-		view.GroupBy = ""
-		return view
-	}
-	groups := map[string]*groupRow{}
-	for _, index := range view.all {
-		finding := result.Findings[index]
-		key, label, detail := finding.RuleID, finding.Title, finding.RuleID
-		switch view.GroupBy {
-		case "resource":
-			key, label, detail = reach.NodeID(finding.Resource), finding.Resource.Kind+"/"+finding.Resource.Name, namespaceValue(finding.Resource.Namespace)
-		case "namespace":
-			key = namespaceValue(finding.Resource.Namespace)
-			label, detail = key, ""
-		}
-		group := groups[key]
-		if group == nil {
-			next := query.clone()
-			next.values.Del("page")
-			next.values.Del("open")
-			next.values.Del("group")
-			group = &groupRow{Label: label, Detail: detail, URL: next.With(view.GroupBy, key)}
-			groups[key] = group
-		}
-		group.Count++
-		group.Risk = max(group.Risk, riskOf(finding))
-		if finding.Severity.Rank() > group.Severity.Rank() {
-			group.Severity = finding.Severity
-		}
-	}
-	for _, group := range groups {
-		view.Groups = append(view.Groups, *group)
-	}
-	slices.SortFunc(view.Groups, func(left, right groupRow) int {
-		return cmp.Or(cmp.Compare(right.Risk, left.Risk), cmp.Compare(right.Severity.Rank(), left.Severity.Rank()), cmp.Compare(right.Count, left.Count), cmp.Compare(left.Label, right.Label), cmp.Compare(left.URL, right.URL))
-	})
-	return view
 }
 
 type coverageView struct {

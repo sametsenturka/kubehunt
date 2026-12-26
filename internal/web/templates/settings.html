@@ -1,0 +1,119 @@
+{{define "schedules"}}
+<section class="panel list"><h2 class="list-title">Schedules</h2>
+  {{if .Rows}}<div class="table-wrap free"><table class="data">
+    <thead><tr><th scope="col">Cluster</th><th scope="col">When</th><th scope="col">Next scan</th><th scope="col">Latest results</th><th scope="col">Includes</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td>{{text .Target}}{{if .Problem}}<p class="hint">{{.Problem}}</p>{{end}}{{if .Managed}} <span class="badge" title="Set in the start options of KubeHunt">Managed</span>{{end}}</td><td><span class="mono">{{text .Expression}}</span> <span class="hint">{{.Timezone}}</span></td><td>{{if .Enabled}}{{moment .NextRun}}{{else}}Paused{{end}}{{if .Failures}} <span class="badge badge-error">{{plural .Failures "failure"}} in a row</span>{{end}}</td>
+      <td><ol class="runs">{{range .Runs}}<li class="run run-{{.Result}}" title="{{.PlannedAt.Format "2 Jan 15:04 MST"}}: {{.Result}}{{if .Detail}}, {{text .Detail}}{{end}}">{{if .ScanID}}<a href="/scans/{{.ScanID}}"><span class="visually-hidden">{{.Result}}</span></a>{{else}}<span class="visually-hidden">{{.Result}}</span>{{end}}</li>{{else}}<li class="hint">Not run yet</li>{{end}}</ol></td>
+      <td>{{if .Images}}Images {{end}}{{if .Code}}Code{{end}}</td>
+      <td><div class="actions"><form method="post" action="/settings/scans/{{.ID}}/enable">{{template "token" $.Frame}}<input type="hidden" name="enabled" value="{{if .Enabled}}no{{else}}yes{{end}}"><button type="submit" class="secondary-button">{{if .Enabled}}Pause{{else}}Resume{{end}}</button></form>{{if not .Managed}}<form method="post" action="/settings/scans/{{.ID}}/delete">{{template "token" $.Frame}}<button type="submit" class="secondary-button">Delete</button></form>{{end}}</div></td></tr>{{end}}</tbody>
+  </table></div>{{else}}<div class="empty"><h2>No schedule yet</h2><p>Without a schedule, KubeHunt scans only at the start and when a person asks. Trends need regular scans.</p></div>{{end}}
+</section>
+<section class="panel"><h2>Add a schedule</h2>
+  <form method="post" action="/settings/scans" class="form-row">{{template "token" .Frame}}
+    <label>Cluster<select name="target">{{range .Targets}}<option>{{.}}</option>{{end}}</select></label>
+    <label>Interval or cron<input name="expression" value="24h" required class="mono"></label>
+    <label>Time zone<input name="timezone" value="{{.Zone}}"></label>
+    <label class="check"><input type="checkbox" name="images" value="yes">Scan images</label>
+    <label class="check"><input type="checkbox" name="code" value="yes">Scan code</label>
+    <button type="submit">Add</button>
+  </form>
+  <p class="hint">Examples: <code>6h</code>, or <code>0 2 * * 1-5</code> for 02:00 on weekdays. The shortest interval is {{.Minimum}}.</p>
+</section>
+{{end}}
+
+{{define "role-fields"}}
+<label>Role<select name="role">{{$role := .Binding.Role}}{{range .Roles}}<option value="{{.}}" {{if eq . $role}}selected{{end}}>{{title (printf "%s" .)}}</option>{{end}}</select></label>
+<label>Only these namespaces<input name="namespaces" value="{{join .Binding.Namespaces ", "}}" placeholder="All"></label>
+<label>Only these teams<input name="teams" value="{{join .Binding.Teams ", "}}" placeholder="All"></label>
+{{end}}
+
+{{define "scope-text"}}{{if or .Namespaces .Teams}}{{if .Namespaces}}Namespaces: {{text (join .Namespaces ", ")}}{{end}}{{if and .Namespaces .Teams}}; {{end}}{{if .Teams}}Teams: {{text (join .Teams ", ")}}{{end}}{{else}}Everything{{end}}{{end}}
+
+{{define "users"}}
+{{if not .Frame.Accounts}}<p class="notice notice-warning"><strong>Sign-in is off.</strong> Everyone who can use this computer has full access. Start the console with <code>kubehunt serve --auth</code> to use the accounts below.</p>{{end}}
+<section class="panel list"><h2 class="list-title">Users</h2>
+  {{if .Users}}<div class="table-wrap free"><table class="data">
+    <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Sees</th><th scope="col">Teams</th><th scope="col">Last sign-in</th><th scope="col" class="number">Sessions</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>{{range .Users}}<tr><td><strong>{{text .Username}}</strong>{{if .Self}} <span class="badge">You</span>{{end}}{{if .Disabled}} <span class="badge badge-warning">Off</span>{{end}}{{if .DisplayName}}<p class="hint">{{text .DisplayName}}</p>{{end}}</td><td>{{if .Binding.Role}}{{title (printf "%s" .Binding.Role)}}{{else}}From groups{{end}}{{if .Extra}} <span class="hint">and {{.Extra}} more</span>{{end}}</td><td>{{template "scope-text" .Binding}}</td><td>{{text (join .Teams ", ")}}</td><td>{{moment .LastLogin}}</td><td class="number">{{.Sessions}}</td>
+      <td><button type="button" class="secondary-button" popovertarget="user-{{.ID}}">Manage</button>
+      <div id="user-{{.ID}}" class="menu wide" popover><h3>{{text .Username}}</h3>
+        <form method="post" action="/settings/users/{{.ID}}" class="stack">{{template "token" $.Frame}}<input type="hidden" name="version" value="{{.Version}}">{{template "role-fields" (roleForm $.Roles .Binding)}}<label class="check"><input type="checkbox" name="disabled" value="yes" {{if .Disabled}}checked{{end}}>Turn off this account</label><p class="hint">Saving signs the person out everywhere.</p><button type="submit">Save</button></form>
+        <form method="post" action="/settings/users/{{.ID}}/sign-out">{{template "token" $.Frame}}<button type="submit" class="secondary-button">End all sessions</button></form>
+        {{if .Local}}<form method="post" action="/settings/users/{{.ID}}/password" class="stack">{{template "token" $.Frame}}<label>New password<input type="password" name="password" autocomplete="new-password" minlength="15" required></label><button type="submit" class="secondary-button">Set password</button></form>{{end}}
+        {{if not .Self}}<form method="post" action="/settings/users/{{.ID}}/delete" class="stack danger-zone">{{template "token" $.Frame}}<label>Type <strong>{{text .Username}}</strong> to delete the account<input name="confirm" autocomplete="off" required></label><button type="submit" class="danger-button">Delete</button></form>{{end}}
+      </div></td></tr>{{end}}</tbody>
+  </table></div>{{else}}<div class="empty"><h2>No accounts yet</h2><p>Add the first person below, with the Admin role.</p></div>{{end}}
+</section>
+<section class="panel"><h2>Add a user</h2>
+  <form method="post" action="/settings/users" class="form-row">{{template "token" .Frame}}
+    <label>User name<input name="username" autocomplete="off" required></label>
+    <label>First password<input type="password" name="password" autocomplete="new-password" minlength="15" required></label>
+    {{template "role-fields" (roleForm .Roles emptyBinding)}}
+    <button type="submit">Add</button>
+  </form><p class="hint">A password needs at least 15 characters. Viewers read, Analysts also scan and share dashboards, and Admins change settings.</p>
+</section>
+<section class="panel" id="groups"><h2>Groups from the identity provider</h2>
+  {{if not .Provider}}<p class="hint">Single sign-on is not set up. These roles apply once it is.</p>{{end}}
+  {{if .Groups}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Group</th><th scope="col">Role</th><th scope="col">Sees</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead><tbody>{{range .Groups}}<tr><td>{{text .Group}}</td><td>{{title (printf "%s" .Role)}}</td><td>{{template "scope-text" .}}</td><td><form method="post" action="/settings/groups/{{.ID}}/delete">{{template "token" $.Frame}}<button type="submit" class="secondary-button">Remove</button></form></td></tr>{{end}}</tbody></table></div>{{end}}
+  <form method="post" action="/settings/groups" class="form-row">{{template "token" .Frame}}<label>Group<input name="group" required></label>{{template "role-fields" (roleForm .Roles emptyBinding)}}<button type="submit">Add</button></form>
+</section>
+<section class="panel" id="teams"><h2>Teams</h2><p class="hint">Name a team like the owner label in the cluster, so that its members find their findings.</p>
+  {{if .Teams}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Team</th><th scope="col">Members</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead><tbody>{{range .Teams}}<tr><td>{{text .Name}}</td><td>{{text (join .Members ", ")}}</td><td><form method="post" action="/settings/teams/{{.ID}}/delete">{{template "token" $.Frame}}<button type="submit" class="secondary-button">Remove</button></form></td></tr>{{end}}</tbody></table></div>{{end}}
+  <form method="post" action="/settings/teams" class="form-row">{{template "token" .Frame}}<label>Team<input name="name" required></label><label class="grow">Members, separated by commas<input name="members"></label><button type="submit">Save</button></form>
+</section>
+{{end}}
+
+{{define "password"}}
+{{if .Local}}<section class="panel narrow"><form method="post" action="/account/password" class="stack">{{template "token" .Frame}}
+  <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+  <label>New password<input type="password" name="password" autocomplete="new-password" minlength="15" required></label>
+  <label>New password again<input type="password" name="repeat" autocomplete="new-password" minlength="15" required></label>
+  <p class="hint">Use at least 15 characters. A sentence works well.</p><button type="submit">Change password</button></form></section>
+{{else}}<section class="empty"><h2>No password here</h2><p>{{if .Frame.Accounts}}You sign in through the identity provider. Change the password there.{{else}}This console runs without accounts.{{end}}</p></section>{{end}}
+{{end}}
+
+{{define "keys"}}
+{{if .Secret}}<section class="notice notice-done" role="status"><strong>Copy the key "{{text .Name}}" now. KubeHunt cannot show it again.</strong><p class="secret"><code id="new-key">{{.Secret}}</code> <button type="button" class="secondary-button" data-copy-text="new-key">Copy</button></p></section>{{end}}
+<section class="panel list"><h2 class="list-title">Keys</h2>
+  {{if .Keys}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Owner</th><th scope="col">Scopes</th><th scope="col">Last used</th><th scope="col">Expires</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+  <tbody>{{range .Keys}}<tr><td>{{text .Name}}{{if .Unused}} <span class="badge badge-warning">Not used for 90 days</span>{{end}}</td><td class="mono">{{.Prefix}}…</td><td>{{text (or .Owner "local")}}</td><td>{{join .Scopes ", "}}</td><td>{{moment .LastUsed}}</td><td>{{if not .RevokedAt.IsZero}}<span class="badge badge-error">Revoked</span>{{else if .Expired}}<span class="badge badge-error">Expired</span>{{else}}{{moment .ExpiresAt}}{{end}}</td><td>{{if and .RevokedAt.IsZero (not .Expired)}}<form method="post" action="/settings/keys/{{.ID}}/revoke">{{template "token" $.Frame}}<button type="submit" class="secondary-button">Revoke</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<div class="empty"><h2>No keys yet</h2><p>Create one to read findings from a script, or to send the numbers to Prometheus.</p></div>{{end}}
+</section>
+<section class="panel"><h2>Create a key</h2>
+  <form method="post" action="/settings/keys" class="form-row">{{template "token" .Frame}}<label>Name<input name="name" maxlength="80" required></label><label>Valid for days<input name="days" type="number" min="1" max="{{.Limit}}" value="{{.Days}}" required></label>
+  <fieldset class="inline"><legend>Scopes</legend>{{range .Scopes}}<label class="check"><input type="checkbox" name="scope" value="{{.}}" {{if eq (printf "%s" .) "view"}}checked{{end}}>{{.}}</label>{{end}}</fieldset><button type="submit">Create</button></form>
+  <p class="hint">Send the key as <code>Authorization: Bearer khp_…</code>. The API is described at <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.</p>
+</section>
+{{end}}
+
+{{define "audit"}}
+{{with .Report}}{{if .Broken}}<section class="notice notice-error" role="alert"><strong>The audit records are not intact</strong><p>Record {{.Broken}} {{.Reason}}.</p></section>{{else}}<p class="notice notice-done" role="status">The chain of {{exact64 .Checked}} records is intact.</p>{{end}}{{end}}
+<div class="toolbar">
+  {{template "range" .Ranges}}
+  <form class="searchbar" method="get" action="/settings/audit" role="search"><label for="page-search" class="visually-hidden">Search audit records</label><input id="page-search" name="q" type="search" value="{{.Search}}" placeholder="Search records">{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<button type="submit" class="secondary-button">Search</button></form>
+  <a class="secondary-button" href="{{.Denied}}">Refused requests</a><a class="secondary-button" href="{{.Check}}">Check the chain</a><a class="secondary-button" href="{{.CSV}}" download>CSV</a>
+  {{if .Filters}}<ul class="chips" aria-label="Active filters">{{range .Filters}}<li><a class="chip" href="{{.URL}}" aria-label="Remove filter {{text .Label}}">{{text .Label}} <span aria-hidden="true">×</span></a></li>{{end}}<li><a href="{{.Clear}}">Clear all</a></li></ul>{{end}}
+</div>
+<div class="list-layout">
+  {{template "facets" .}}
+  <div class="list-main">
+    {{if .Chart}}<section class="panel" data-widget="audit"><div class="chart-wrap">{{.Chart}}</div></section>{{end}}
+    <section class="panel list" aria-label="Audit records">
+    {{if .Rows}}<div class="table-wrap"><table class="data"><thead><tr><th scope="col">Time</th><th scope="col">Person</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Outcome</th><th scope="col">Changes</th><th scope="col">Address</th></tr></thead>
+      <tbody>{{range .Rows}}<tr><td>{{moment .At}}</td><td>{{text .Actor.Name}}{{if eq .Actor.Type "api_key"}} <span class="badge">Key</span>{{end}}</td><td class="mono">{{.Action}}</td><td>{{text .EntityType}} <span class="mono">{{text .EntityID}}</span></td><td><span class="outcome outcome-{{.Outcome}}">{{title .Outcome}}</span></td><td class="wrap">{{range .Changes}}<div>{{.Field}}: {{if .Before}}<del>{{text .Before}}</del> {{end}}{{if .After}}<ins>{{text .After}}</ins>{{end}}</div>{{end}}</td><td class="mono">{{text .Actor.Address}}</td></tr>{{end}}</tbody></table></div>
+      <nav class="pages" aria-label="Pages"><span></span>{{if .Newest}}<a class="secondary-button" href="{{.Newest}}">Newest</a>{{end}}{{if .Next}}<a class="secondary-button" href="{{.Next}}" rel="next">Older</a>{{end}}</nav>
+    {{else}}<div class="empty"><h2>No records match</h2><p><a href="{{.Clear}}">Clear all filters</a></p></div>{{end}}
+    </section>
+  </div>
+</div>
+<p class="hint">Records are kept for {{.Keep}} days. Each one contains the hash of the record before, so a changed or missing record is noticed. This does not stop somebody who can write to the database file from computing a new chain.</p>
+{{end}}
+
+{{define "retention"}}
+<section class="panel narrow"><form method="post" action="/settings/retention" class="stack">{{template "token" .Frame}}
+  <label>Complete scans, in days<input type="number" name="snapshots" min="1" value="{{.Snapshots}}" required></label><p class="hint">Needed to compare two scans and to open an old one.</p>
+  <label>Trends and resolved findings, in days<input type="number" name="measurements" min="1" value="{{.Measurements}}" required></label><p class="hint">Needed for dashboards.</p>
+  <label>Audit records, in days<input type="number" name="audit" min="90" value="{{.Audit}}" required></label><p class="hint">At least 90 days.</p>
+  <button type="submit">Save</button></form>
+  <p class="hint">{{if .Path}}The database is <code>{{.Path}}</code>. Back up this file together with the files next to it.{{else}}This console keeps its history in memory only.{{end}} Shorter values remove older records within a day, and they cannot come back.</p></section>
+{{end}}
