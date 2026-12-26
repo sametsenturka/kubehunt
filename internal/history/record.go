@@ -1,0 +1,167 @@
+package history
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+
+	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/ownership"
+	"github.com/sametsenturka/kubehunt/internal/store"
+)
+
+// clusterIdentity returns the UID of the kube-system namespace, and an ID made
+// from the API server address for scans that cannot read it.
+func clusterIdentity(state domain.ClusterState) (uid, fallback string) {
+	for _, namespace := range state.Namespaces {
+		if namespace.Metadata.Name == "kube-system" {
+			uid = namespace.Metadata.UID
+		}
+	}
+	sum := sha256.Sum256([]byte(state.Cluster.Server + "\x00" + state.Cluster.Name))
+	return uid, "server-" + hex.EncodeToString(sum[:8])
+}
+
+// Record stores a completed scan and moves its findings through their life
+// cycle. Everything happens in one transaction.
+func Record(ctx context.Context, database *store.Store, id int64, result domain.ScanResult) (store.Scan, error) {
+	if err := database.Write(ctx, func(tx *store.Tx) error { return record(tx, id, result) }); err != nil {
+		return store.Scan{}, fmt.Errorf("record scan %d: %w", id, err)
+	}
+	return database.Scan(ctx, id)
+}
+
+func record(tx *store.Tx, id int64, result domain.ScanResult) error {
+	uid, fallback := clusterIdentity(result.State)
+	cluster, err := tx.SaveCluster(uid, fallback, result.State.Cluster)
+	if err != nil {
+		return err
+	}
+	known, err := tx.ClusterFindings(cluster)
+	if err != nil {
+		return err
+	}
+	byKey := make(map[string]store.Finding, len(known))
+	for _, finding := range known {
+		byKey[finding.Key] = finding
+	}
+	scan := store.Scan{ID: id, ClusterID: cluster, Scope: result.State.Cluster.NamespaceScope, Gaps: len(result.State.Gaps)}
+	failing := map[string]bool{}
+	event := func(finding store.Finding, kind, before, after string) error {
+		return tx.AddFindingEvent(store.FindingEvent{FindingID: finding.ID, ScanID: id, Type: kind, Before: before, After: after})
+	}
+	count := func(finding store.Finding) {
+		scan.Open++
+		if finding.Source == store.SourcePosture {
+			failing[finding.Rule] = true
+		}
+		switch domain.Severity(finding.Severity) {
+		case domain.SeverityCritical:
+			scan.Critical++
+		case domain.SeverityHigh:
+			scan.High++
+		}
+		if finding.KnownExploited {
+			scan.Exploited++
+		}
+	}
+
+	for _, finding := range observe(result, ownership.New(result.State)) {
+		finding.ClusterID, finding.LastSeen = cluster, tx.Now
+		previous, seen := byKey[finding.Key]
+		delete(byKey, finding.Key)
+		if seen {
+			finding.ID, finding.FirstSeen, finding.Reopened = previous.ID, previous.FirstSeen, previous.Reopened
+		} else {
+			finding.ID, finding.FirstSeen = findingID(cluster, finding.Key), tx.Now
+		}
+		reopened := seen && previous.State == store.StateResolved
+		if reopened {
+			finding.Reopened++
+		}
+		if err := tx.SaveFinding(finding); err != nil {
+			return err
+		}
+		count(finding)
+		var err error
+		switch {
+		case !seen:
+			scan.Opened++
+			err = event(finding, store.EventOpened, "", finding.Severity)
+		case reopened:
+			scan.Reopened++
+			err = event(finding, store.EventReopened, store.StateResolved, store.StateOpen)
+		}
+		if err == nil && (!seen || reopened) {
+			err = tx.OpenPeriod(finding.ID)
+		}
+		if err == nil && seen && previous.Severity != finding.Severity {
+			err = event(finding, store.EventSeverityChanged, previous.Severity, finding.Severity)
+		}
+		if err != nil {
+			return err
+		}
+	}
+
+	facts := newEvidence(result)
+	for _, finding := range known {
+		if _, missing := byKey[finding.Key]; !missing || finding.State == store.StateResolved {
+			continue
+		}
+		switch facts.judge(finding) {
+		case resolved:
+			scan.Resolved++
+			if err := tx.SetFindingState(finding.ID, store.StateResolved, tx.Now); err != nil {
+				return err
+			}
+			if err := tx.ClosePeriod(finding.ID); err != nil {
+				return err
+			}
+			if err := event(finding, store.EventResolved, finding.State, store.StateResolved); err != nil {
+				return err
+			}
+			continue
+		case notObserved:
+			scan.NotObserved++
+			if finding.State != store.StateNotObserved {
+				if err := tx.SetFindingState(finding.ID, store.StateNotObserved, finding.ResolvedAt); err != nil {
+					return err
+				}
+			}
+		}
+		count(finding)
+	}
+
+	scan.Rules, scan.Score = posture(result.Coverage, failing)
+	if err := tx.SaveSnapshot(id, result); err != nil {
+		return err
+	}
+	return tx.CompleteScan(scan)
+}
+
+// weights says how much a rule counts in the posture score.
+var weights = map[domain.Severity]int{domain.SeverityCritical: 10, domain.SeverityHigh: 5, domain.SeverityMedium: 2, domain.SeverityLow: 1}
+
+// posture returns the number of assessed rules, and the weighted share of them
+// that have no open finding. Rules that could not run count for neither side.
+func posture(coverage []domain.CategoryCoverage, failing map[string]bool) (int, *int) {
+	rules, passed, total := 0, 0, 0
+	for _, category := range coverage {
+		for _, rule := range category.Rules {
+			if rule.Status != domain.CoverageEvaluated && !failing[rule.RuleID] {
+				continue
+			}
+			rules++
+			total += weights[rule.Severity]
+			if !failing[rule.RuleID] {
+				passed += weights[rule.Severity]
+			}
+		}
+	}
+	if total == 0 {
+		return rules, nil
+	}
+	score := passed * 100 / total
+	return rules, &score
+}

@@ -33,10 +33,14 @@ type CategoryCoverage struct {
 }
 
 type RuleCoverage struct {
-	RuleID string         `json:"ruleId"`
-	Title  string         `json:"title"`
-	Status CoverageStatus `json:"status"`
-	Reason string         `json:"reason,omitempty"`
+	RuleID   string         `json:"ruleId"`
+	Title    string         `json:"title"`
+	Severity Severity       `json:"severity,omitempty"`
+	Status   CoverageStatus `json:"status"`
+	Reason   string         `json:"reason,omitempty"`
+	// CrossNamespace rules can use data from other namespaces, so a scan of one
+	// namespace cannot prove that their findings are gone.
+	CrossNamespace bool `json:"crossNamespace,omitempty"`
 }
 
 // RiskFactor explains one contribution to a contextual risk score.

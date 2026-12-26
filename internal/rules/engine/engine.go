@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -94,7 +95,7 @@ func (engine *Engine) Coverage(state domain.ClusterState) []domain.CategoryCover
 				byID[mapping.Category.ID] = category
 				order = append(order, mapping.Category.ID)
 			}
-			category.Rules = append(category.Rules, domain.RuleCoverage{RuleID: metadata.ID, Title: metadata.Title, Status: status, Reason: reason})
+			category.Rules = append(category.Rules, domain.RuleCoverage{RuleID: metadata.ID, Title: metadata.Title, Severity: metadata.DefaultSeverity, Status: status, Reason: reason, CrossNamespace: slices.Contains(metadata.RequiredCapabilities, domain.CapabilityRoleBindingsList)})
 		}
 	}
 	sort.Strings(order)

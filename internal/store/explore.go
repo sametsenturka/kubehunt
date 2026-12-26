@@ -1,0 +1,260 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/query"
+)
+
+const (
+	facetValues  = 50
+	queryTimeout = 5 * time.Second
+
+	inPeriod = `EXISTS (SELECT 1 FROM finding_periods p WHERE p.finding_id = f.id AND %s)`
+)
+
+// ErrCursor means that a page cursor is damaged or belongs to another list.
+var ErrCursor = errors.New("the cursor does not belong to this list")
+
+var severityNames = []string{string(domain.SeverityCritical), string(domain.SeverityHigh), string(domain.SeverityMedium), string(domain.SeverityLow), string(domain.SeverityInfo)}
+
+// FindingSchema lists the fields of findings. Lists, dashboards, help, and the
+// API read this one list.
+var FindingSchema = &query.Schema{
+	Name: "findings",
+	Text: []string{"f.title", "f.object", "f.rule", "f.package", "f.image"},
+	Fields: []query.Field{
+		{Name: "severity", Label: "Severity", Help: "How serious the rule rates the problem.", Type: query.Severity, Column: "f.severity", RankColumn: "f.severity_rank", SortColumn: "(f.severity_rank * 1000 + f.risk)", Facet: true, Sort: true, Values: severityNames},
+		{Name: "source", Label: "Source", Help: "The module that found the problem.", Column: "f.source", Facet: true, Values: []string{SourcePosture, SourceVulnerability, SourcePath, SourceCode}},
+		{Name: "state", Label: "State", Help: "What the last scan saw.", Column: "f.state", Facet: true, Values: []string{StateOpen, StateNotObserved, StateResolved}},
+		{Name: "cluster", Label: "Cluster", Help: "The name of the cluster.", Column: "c.name", Facet: true, Sort: true},
+		{Name: "namespace", Label: "Namespace", Help: "The namespace of the object.", Column: "f.namespace", Facet: true, Sort: true},
+		{Name: "team", Label: "Team", Help: "The owner from labels.", Column: "f.team", Facet: true, Sort: true},
+		{Name: "category", Label: "OWASP category", Help: "The OWASP Kubernetes Top 10 category.", Column: "f.category", Facet: true, Sort: true},
+		{Name: "kind", Label: "Kind", Help: "The Kubernetes kind of the object.", Column: "f.kind", Facet: true, Sort: true},
+		{Name: "exposed", Label: "Internet exposed", Help: "Whether the workload can be reached from outside.", Type: query.Bool, Column: "f.exposed", Facet: true, Values: []string{"yes", "no"}},
+		{Name: "exploited", Label: "Known exploited", Help: "Whether the vulnerability is in the KEV catalog.", Type: query.Bool, Column: "f.exploited", Facet: true, Values: []string{"yes", "no"}},
+		{Name: "fix", Label: "Fix available", Help: "Whether a fixed package version exists.", Type: query.Bool, Column: "f.fix_available", Facet: true, Values: []string{"yes", "no"}},
+		{Name: "rule", Label: "Rule", Help: "The rule or vulnerability ID.", Column: "f.rule", Facet: true, Sort: true},
+		{Name: "title", Label: "Title", Help: "The title of the finding.", Column: "f.title", Sort: true},
+		{Name: "name", Label: "Name", Help: "The name of the object.", Column: "f.name"},
+		{Name: "object", Label: "Object", Help: "Kind, namespace, and name together.", Column: "f.object", Sort: true},
+		{Name: "image", Label: "Image", Help: "The container image.", Column: "f.image"},
+		{Name: "package", Label: "Package", Help: "The vulnerable package.", Column: "f.package"},
+		{Name: "risk", Label: "Risk", Help: "The contextual risk score from 0 to 100.", Type: query.Number, Column: "f.risk", Sort: true},
+		{Name: "cvss", Label: "CVSS", Help: "The CVSS base score.", Type: query.Number, Column: "f.cvss", Sort: true},
+		{Name: "epss", Label: "EPSS", Help: "The probability of exploitation in 30 days, from 0 to 1.", Type: query.Number, Column: "f.epss", Sort: true},
+		{Name: "reopened", Label: "Times reopened", Help: "How often the finding came back.", Type: query.Number, Column: "f.reopened_count", Sort: true},
+		{Name: "first_seen", Label: "First seen", Help: "When KubeHunt first saw the finding.", Type: query.Time, Column: "f.first_seen", Sort: true},
+		{Name: "last_seen", Label: "Last seen", Help: "When a scan last saw the finding.", Type: query.Time, Column: "f.last_seen", Sort: true},
+		{Name: "resolved_at", Label: "Resolved", Help: "When a scan proved that the problem is gone.", Type: query.Time, Column: "f.resolved_at", SortColumn: "COALESCE(f.resolved_at, 0)", Sort: true, Nullable: true},
+		{Name: "opened", Label: "Opened during", Help: "Findings that were opened or reopened in a period.", Type: query.Time, Column: "p.opened_at", Within: inPeriod},
+		{Name: "closed", Label: "Closed during", Help: "Findings that were resolved in a period, even if they came back later.", Type: query.Time, Column: "p.closed_at", Within: inPeriod},
+		{Name: "open_at", Label: "Open at", Help: "Findings that were open at one point in time.", Type: query.Moment, Column: "p.opened_at", EndColumn: "p.closed_at", Within: inPeriod},
+		{Name: "id", Label: "ID", Help: "The lasting ID of the finding.", Column: "f.id"},
+	},
+}
+
+// FindingQuery selects findings. Relative times and dates use the time zone of Now.
+type FindingQuery struct {
+	Query   query.Query
+	Access  Access
+	Cluster string
+	Now     time.Time
+}
+
+func (selection FindingQuery) conditions() conditions {
+	var conditions conditions
+	conditions.access(selection.Access, "f.namespace", "f.team")
+	if selection.Cluster != "" {
+		conditions.add("f.cluster_id = ?", selection.Cluster)
+	}
+	if !selection.Query.Empty() {
+		expression, arguments := selection.Query.SQL(selection.Now)
+		conditions.add(expression, arguments...)
+	}
+	return conditions
+}
+
+// Page selects a part of a sorted list. After is the cursor of the page before.
+type Page struct {
+	Sort      string
+	Ascending bool
+	Limit     int
+	Offset    int
+	After     string
+}
+
+type cursor struct {
+	Sort      string `json:"s"`
+	Ascending bool   `json:"a"`
+	Value     any    `json:"v"`
+	ID        string `json:"i"`
+}
+
+func (cursor cursor) encode() string {
+	return base64.RawURLEncoding.EncodeToString([]byte(encode(cursor)))
+}
+
+// CountFindings returns the number of findings that match.
+func (store *Store) CountFindings(ctx context.Context, selection FindingQuery) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	conditions := selection.conditions()
+	where, arguments := conditions.where()
+	count := 0
+	err := store.one(ctx, `SELECT COUNT(*)`+findingTables+where, arguments, &count)
+	return count, err
+}
+
+// Findings returns one page and the cursor of the next one, if there is more.
+func (store *Store) Findings(ctx context.Context, selection FindingQuery, page Page) ([]Finding, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	field := FindingSchema.Field(page.Sort)
+	if field == nil || !field.Sort {
+		field = FindingSchema.Field("severity")
+	}
+	column, direction, comparison := field.Column, " DESC", "<"
+	if field.SortColumn != "" {
+		column = field.SortColumn
+	}
+	if page.Ascending {
+		direction, comparison = " ASC", ">"
+	}
+	conditions := selection.conditions()
+	if page.After != "" {
+		var after cursor
+		data, err := base64.RawURLEncoding.DecodeString(page.After)
+		if err != nil || json.Unmarshal(data, &after) != nil || after.Sort != field.Name || after.Ascending != page.Ascending {
+			return nil, "", ErrCursor
+		}
+		conditions.add("("+column+", f.id) "+comparison+" (?, ?)", after.Value, after.ID)
+	}
+	where, arguments := conditions.where()
+	size := limit(page.Limit)
+	var findings []Finding
+	var last, value any
+	err := store.query(ctx, func(rows *sql.Rows) error {
+		item, err := scanFinding(rows, &value)
+		if len(findings) < size {
+			last = value
+		}
+		findings = append(findings, item)
+		return err
+	}, `SELECT `+findingColumns+`, `+column+findingTables+where+` ORDER BY `+column+direction+`, f.id`+direction+` LIMIT ? OFFSET ?`, append(arguments, size+1, page.Offset)...)
+	if err != nil || len(findings) <= size {
+		return findings, "", err
+	}
+	findings = findings[:size]
+	return findings, cursor{field.Name, page.Ascending, last, findings[size-1].ID}.encode(), nil
+}
+
+// Finding returns one finding with its details, if the access allows it.
+func (store *Store) Finding(ctx context.Context, id string, access Access) (Finding, error) {
+	conditions := FindingQuery{Access: access}.conditions()
+	conditions.add("f.id = ?", id)
+	where, arguments := conditions.where()
+	var result Finding
+	err := store.query(ctx, func(rows *sql.Rows) (err error) {
+		var payload []byte
+		result, err = scanFinding(rows, &payload)
+		result.Payload = payload
+		return err
+	}, `SELECT `+findingColumns+`, f.payload`+findingTables+where, arguments...)
+	if err == nil && result.ID == "" {
+		err = ErrNotFound
+	}
+	return result, err
+}
+
+// facetColumn returns the value of a field the way a person writes it.
+func facetColumn(field *query.Field) string {
+	if field.Type == query.Bool {
+		return "CASE " + field.Column + " WHEN 1 THEN 'yes' ELSE 'no' END"
+	}
+	return field.Column
+}
+
+// FindingFacet counts the values of a field among the findings that match. The
+// natural order wins over the count for fields such as severity.
+func (store *Store) FindingFacet(ctx context.Context, selection FindingQuery, name string) ([]Count, error) {
+	field := FindingSchema.Field(name)
+	if field == nil || !field.Facet {
+		return nil, fmt.Errorf("the field %q has no facet: %w", name, ErrNotFound)
+	}
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	conditions := selection.conditions()
+	where, arguments := conditions.where()
+	counts, err := store.counts(ctx, `SELECT `+facetColumn(field)+`, COUNT(*) AS total`+findingTables+where+` GROUP BY 1 ORDER BY total DESC, 1 LIMIT ?`, append(arguments, facetValues)...)
+	if len(field.Values) > 0 {
+		slices.SortStableFunc(counts, func(left, right Count) int {
+			return slices.Index(field.Values, left.Value) - slices.Index(field.Values, right.Value)
+		})
+	}
+	return counts, err
+}
+
+// Fact is one period in which a finding was open, for analytics. Groups holds
+// the values of the requested fields.
+type Fact struct {
+	ID        string
+	Object    string
+	Groups    []string
+	Risk      int
+	FirstSeen int64
+	// Resolved is the time of the last resolution, or 0.
+	Resolved int64
+	Opened   int64
+	// Closed is 0 while the period goes on.
+	Closed int64
+}
+
+// FindingFacts returns the periods that touch the time from start on.
+func (store *Store) FindingFacts(ctx context.Context, selection FindingQuery, fields []string, start time.Time) ([]Fact, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	columns := make([]string, len(fields))
+	for index, name := range fields {
+		field := FindingSchema.Field(name)
+		if field == nil || !field.Facet {
+			return nil, fmt.Errorf("the field %q cannot group findings", name)
+		}
+		columns[index] = ", " + facetColumn(field)
+	}
+	conditions := selection.conditions()
+	conditions.add("(d.closed_at IS NULL OR d.closed_at >= ?)", millis(start))
+	where, arguments := conditions.where()
+	var facts []Fact
+	names := map[string]string{}
+	err := store.query(ctx, func(rows *sql.Rows) error {
+		fact := Fact{Groups: make([]string, len(fields))}
+		targets := []any{&fact.ID, &fact.Object, &fact.Risk, &fact.FirstSeen, &fact.Resolved, &fact.Opened, &fact.Closed}
+		for index := range fact.Groups {
+			targets = append(targets, &fact.Groups[index])
+		}
+		if err := rows.Scan(targets...); err != nil {
+			return err
+		}
+		for index, value := range fact.Groups {
+			// Few distinct values repeat many times.
+			if _, known := names[value]; !known {
+				names[value] = value
+			}
+			fact.Groups[index] = names[value]
+		}
+		facts = append(facts, fact)
+		return nil
+	}, `SELECT f.id, f.cluster_id || ' ' || f.object, f.risk, f.first_seen, COALESCE(f.resolved_at, 0), d.opened_at, COALESCE(d.closed_at, 0)`+strings.Join(columns, "")+findingTables+` JOIN finding_periods d ON d.finding_id = f.id`+where, arguments...)
+	return facts, err
+}
