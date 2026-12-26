@@ -25,72 +25,72 @@ const (
 
 // CategoryCoverage states how much of one OWASP category this scan assessed.
 type CategoryCoverage struct {
-	Category    OWASPCategory
-	Status      CoverageStatus
-	Findings    int
-	Rules       []RuleCoverage
-	Limitations []string
+	Category    OWASPCategory  `json:"category"`
+	Status      CoverageStatus `json:"status"`
+	Findings    int            `json:"findings"`
+	Rules       []RuleCoverage `json:"rules,omitempty"`
+	Limitations []string       `json:"limitations,omitempty"`
 }
 
 type RuleCoverage struct {
-	RuleID string
-	Title  string
-	Status CoverageStatus
-	Reason string
+	RuleID string         `json:"ruleId"`
+	Title  string         `json:"title"`
+	Status CoverageStatus `json:"status"`
+	Reason string         `json:"reason,omitempty"`
 }
 
 // RiskFactor explains one contribution to a contextual risk score.
 type RiskFactor struct {
-	ID     string
-	Label  string
-	Points int
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Points int    `json:"points"`
 }
 
 // WorkloadRisk combines posture, exposure, identity, and vulnerability facts
 // about one workload.
 type WorkloadRisk struct {
-	Resource         ResourceReference
-	Score            int
-	Factors          []RiskFactor
-	InternetExposed  bool
-	Findings         int
-	HighestSeverity  Severity
-	Vulnerabilities  int
-	ReachableTargets int
+	Resource         ResourceReference `json:"resource"`
+	Score            int               `json:"score"`
+	Factors          []RiskFactor      `json:"factors,omitempty"`
+	InternetExposed  bool              `json:"internetExposed"`
+	Findings         int               `json:"findings"`
+	HighestSeverity  Severity          `json:"highestSeverity"`
+	Vulnerabilities  int               `json:"vulnerabilities"`
+	ReachableTargets int               `json:"reachableTargets"`
 }
 
 // NetworkGraph describes connections that NetworkPolicy configuration permits.
 // It never claims that a CNI enforces the policies or that traffic occurred.
 type NetworkGraph struct {
-	Nodes          []NetworkNode
-	Edges          []NetworkEdge
-	TotalEdges     int
-	Truncated      bool
-	Limitations    []string
-	NotAssessed    string
-	IsolatedCount  int
-	ExposedCount   int
-	WorkloadsCount int
+	Nodes          []NetworkNode `json:"nodes,omitempty"`
+	Edges          []NetworkEdge `json:"edges,omitempty"`
+	TotalEdges     int           `json:"totalEdges"`
+	Truncated      bool          `json:"truncated"`
+	Limitations    []string      `json:"limitations,omitempty"`
+	NotAssessed    string        `json:"notAssessed,omitempty"`
+	IsolatedCount  int           `json:"isolatedCount"`
+	ExposedCount   int           `json:"exposedCount"`
+	WorkloadsCount int           `json:"workloadsCount"`
 }
 
 type NetworkNode struct {
-	ID              string
-	Resource        ResourceReference
-	Pods            int
-	HostNetwork     bool
-	IngressIsolated bool
-	EgressIsolated  bool
-	InternetEgress  bool
-	Exposures       []NetworkExposure
+	ID              string            `json:"id"`
+	Resource        ResourceReference `json:"resource"`
+	Pods            int               `json:"pods"`
+	HostNetwork     bool              `json:"hostNetwork"`
+	IngressIsolated bool              `json:"ingressIsolated"`
+	EgressIsolated  bool              `json:"egressIsolated"`
+	InternetEgress  bool              `json:"internetEgress"`
+	Exposures       []NetworkExposure `json:"exposures,omitempty"`
 }
 
 // NetworkExposure is a declared entry point from outside the cluster.
 type NetworkExposure struct {
-	Via     string
-	Kind    string
-	Ports   string
-	Status  ExposureStatus
-	Message string
+	Via     string         `json:"via"`
+	Kind    string         `json:"kind"`
+	Ports   string         `json:"ports"`
+	Status  ExposureStatus `json:"status"`
+	Message string         `json:"message,omitempty"`
 }
 
 type ExposureStatus string
@@ -125,121 +125,121 @@ func (node NetworkNode) PubliclyExposed() bool {
 }
 
 type NetworkEdge struct {
-	From   string
-	To     string
-	Ports  string
-	Reason string
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Ports  string `json:"ports"`
+	Reason string `json:"reason,omitempty"`
 }
 
 type ImageScan struct {
-	Images      []ImageReport
-	Database    VulnerabilityDatabase
-	Limitations []string
+	Images      []ImageReport         `json:"images,omitempty"`
+	Database    VulnerabilityDatabase `json:"database"`
+	Limitations []string              `json:"limitations,omitempty"`
 }
 
 type VulnerabilityDatabase struct {
-	Source     string
-	UpdatedAt  time.Time
-	Stale      bool
-	KEV        bool
-	EPSS       bool
-	Warnings   []string
-	Ecosystems []string
+	Source     string    `json:"source"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+	Stale      bool      `json:"stale"`
+	KEV        bool      `json:"kev"`
+	EPSS       bool      `json:"epss"`
+	Warnings   []string  `json:"warnings,omitempty"`
+	Ecosystems []string  `json:"ecosystems,omitempty"`
 }
 
 type ImageReport struct {
-	Reference       string
-	Digest          string
-	OS              string
-	Packages        int
-	Workloads       []ResourceReference
-	Vulnerabilities []Vulnerability
-	Hidden          int
-	NotAssessed     []string
-	Error           string
+	Reference       string              `json:"reference"`
+	Digest          string              `json:"digest,omitempty"`
+	OS              string              `json:"os,omitempty"`
+	Packages        int                 `json:"packages"`
+	Workloads       []ResourceReference `json:"workloads,omitempty"`
+	Vulnerabilities []Vulnerability     `json:"vulnerabilities,omitempty"`
+	Hidden          int                 `json:"hidden"`
+	NotAssessed     []string            `json:"notAssessed,omitempty"`
+	Error           string              `json:"error,omitempty"`
 }
 
 type Vulnerability struct {
-	ID             string
-	Aliases        []string
-	Summary        string
-	Severity       Severity
-	CVSS           float64
-	CVSSVector     string
-	Package        string
-	Version        string
-	Ecosystem      string
-	Path           string
-	FixedVersion   string
-	KnownExploited bool
-	EPSS           float64
-	Priority       int
-	URL            string
+	ID             string   `json:"id"`
+	Aliases        []string `json:"aliases,omitempty"`
+	Summary        string   `json:"summary,omitempty"`
+	Severity       Severity `json:"severity"`
+	CVSS           float64  `json:"cvss"`
+	CVSSVector     string   `json:"cvssVector,omitempty"`
+	Package        string   `json:"package"`
+	Version        string   `json:"version"`
+	Ecosystem      string   `json:"ecosystem"`
+	Path           string   `json:"path,omitempty"`
+	FixedVersion   string   `json:"fixedVersion,omitempty"`
+	KnownExploited bool     `json:"knownExploited"`
+	EPSS           float64  `json:"epss"`
+	Priority       int      `json:"priority"`
+	URL            string   `json:"url"`
 }
 
 type CodeScan struct {
-	Root       string
-	Files      int
-	Languages  map[string]int
-	Findings   []CodeFinding
-	Suppressed int
-	Skipped    []SkippedFile
+	Root       string         `json:"root"`
+	Files      int            `json:"files"`
+	Languages  map[string]int `json:"languages,omitempty"`
+	Findings   []CodeFinding  `json:"findings,omitempty"`
+	Suppressed int            `json:"suppressed"`
+	Skipped    []SkippedFile  `json:"skipped,omitempty"`
 }
 
 type SkippedFile struct {
-	Path   string
-	Reason string
+	Path   string `json:"path,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 type CodeFinding struct {
-	Fingerprint string
-	RuleID      string
-	Title       string
-	Severity    Severity
-	Confidence  string
-	CWE         string
-	Language    string
-	Path        string
-	Line        int
-	Column      int
-	Snippet     string
-	Message     string
-	Remediation string
-	Trace       []CodeLocation
+	Fingerprint string         `json:"fingerprint"`
+	RuleID      string         `json:"ruleId"`
+	Title       string         `json:"title"`
+	Severity    Severity       `json:"severity"`
+	Confidence  string         `json:"confidence"`
+	CWE         string         `json:"cwe"`
+	Language    string         `json:"language"`
+	Path        string         `json:"path"`
+	Line        int            `json:"line"`
+	Column      int            `json:"column"`
+	Snippet     string         `json:"snippet,omitempty"`
+	Message     string         `json:"message,omitempty"`
+	Remediation string         `json:"remediation"`
+	Trace       []CodeLocation `json:"trace,omitempty"`
 }
 
 type CodeLocation struct {
-	Line    int
-	Message string
+	Line    int    `json:"line"`
+	Message string `json:"message"`
 }
 
 // InsightReport contains unsupervised model output. Insights are observations
 // about unusual configuration and never alter findings, severities, or exit status.
 type InsightReport struct {
-	Model       string
-	Populations []InsightPopulation
-	Insights    []Insight
+	Model       string              `json:"model"`
+	Populations []InsightPopulation `json:"populations,omitempty"`
+	Insights    []Insight           `json:"insights,omitempty"`
 }
 
 type InsightPopulation struct {
-	Name        string
-	Samples     int
-	Trained     bool
-	Reason      string
-	Threshold   float64
-	FeatureList []string
+	Name        string   `json:"name"`
+	Samples     int      `json:"samples"`
+	Trained     bool     `json:"trained"`
+	Reason      string   `json:"reason,omitempty"`
+	Threshold   float64  `json:"threshold"`
+	FeatureList []string `json:"featureList,omitempty"`
 }
 
 type Insight struct {
-	Population string
-	Resource   ResourceReference
-	Score      float64
-	Drivers    []InsightDriver
+	Population string            `json:"population"`
+	Resource   ResourceReference `json:"resource"`
+	Score      float64           `json:"score"`
+	Drivers    []InsightDriver   `json:"drivers,omitempty"`
 }
 
 type InsightDriver struct {
-	Feature   string
-	Value     float64
-	Typical   float64
-	Deviation float64
+	Feature   string  `json:"feature"`
+	Value     float64 `json:"value"`
+	Typical   float64 `json:"typical"`
+	Deviation float64 `json:"deviation"`
 }

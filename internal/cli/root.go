@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sametsenturka/kubehunt/internal/app"
-	"github.com/sametsenturka/kubehunt/internal/report/terminal"
 	"github.com/sametsenturka/kubehunt/internal/version"
 	"github.com/sametsenturka/kubehunt/internal/web"
 )
@@ -37,6 +36,7 @@ func newRootCommandWithWeb(scanner app.ClusterScanner, webServer WebServer, outp
 	root.SetOut(output)
 	root.AddCommand(newScanCommand(scanner, output))
 	root.AddCommand(newServeCommand(webServer))
+	root.AddCommand(newDatabaseCommand(output))
 	root.AddCommand(newVersionCommand(output))
 	return root
 }
@@ -44,33 +44,35 @@ func newRootCommandWithWeb(scanner app.ClusterScanner, webServer WebServer, outp
 func newScanCommand(scanner app.ClusterScanner, output io.Writer) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "scan",
-		Short: "Collect Kubernetes cluster state",
+		Short: "Scan a cluster, container images, or source code",
 	}
-	command.AddCommand(newScanClusterCommand(scanner, output))
+	command.AddCommand(newScanClusterCommand(scanner, output), newScanImageCommand(output), newScanCodeCommand(output))
 	return command
 }
 
 func newScanClusterCommand(scanner app.ClusterScanner, output io.Writer) *cobra.Command {
 	var options app.ScanOptions
+	var report outputOptions
 	command := &cobra.Command{
 		Use:   "cluster",
-		Short: "Collect and summarize the selected Kubernetes cluster",
+		Short: "Assess the selected Kubernetes cluster",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			if scanner == nil {
 				return fmt.Errorf("scan cluster: scanner is not configured")
 			}
+			if err := report.validate(); err != nil {
+				return err
+			}
 			result, err := scanner.Scan(command.Context(), options)
 			if err != nil {
 				return err
 			}
-			if err := (terminal.ScanReporter{}).Render(output, result); err != nil {
-				return fmt.Errorf("scan cluster: %w", err)
-			}
-			return nil
+			return report.finish(output, result)
 		},
 	}
 	bindScanFlags(command, &options)
+	report.bind(command)
 	return command
 }
 
@@ -101,6 +103,10 @@ func bindScanFlags(command *cobra.Command, options *app.ScanOptions) {
 	command.Flags().StringVar(&options.Context, "context", "", "kubeconfig context to use (defaults to the current context)")
 	command.Flags().StringSliceVarP(&options.Namespaces, "namespace", "n", nil, "namespace to scan (repeat or comma-separate for multiple namespaces)")
 	command.Flags().BoolVar(&options.AllowExecCredential, "allow-exec-credential", false, "allow trusted kubeconfig exec or auth-provider credentials")
+	command.Flags().BoolVar(&options.AllowPartial, "allow-partial", false, "continue when some resource kinds cannot be read, and report them as not assessed")
+	command.Flags().BoolVar(&options.Images.Enabled, "images", false, "pull the images used by workloads and find known vulnerabilities")
+	command.Flags().StringVar(&options.CodePath, "code", "", "also scan this source code directory")
+	bindDatabaseFlags(command, &options.Images)
 }
 
 func newVersionCommand(output io.Writer) *cobra.Command {

@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"github.com/sametsenturka/kubehunt/internal/version"
 	"net/http"
 	"net/url"
 	"strings"
@@ -108,7 +109,7 @@ func validateClusterTransport(server string, insecureSkipTLSVerify bool) error {
 
 func configureREST(config *rest.Config) {
 	config.Timeout = defaultTimeout
-	config.UserAgent = "kubehunt/dev"
+	config.UserAgent = "kubehunt/" + version.Version
 	previousWrap := config.WrapTransport
 	config.WrapTransport = func(transport http.RoundTripper) http.RoundTripper {
 		if previousWrap != nil {

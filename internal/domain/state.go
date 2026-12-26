@@ -88,8 +88,8 @@ var InventoryKinds = []ResourceKind{
 
 // CollectionGap records a resource kind that was requested but not collected.
 type CollectionGap struct {
-	Kind   ResourceKind
-	Reason string
+	Kind   ResourceKind `json:"kind"`
+	Reason string       `json:"reason"`
 }
 
 type CollectionMetadata struct {

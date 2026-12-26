@@ -14,7 +14,23 @@ func (ScanReporter) Render(writer io.Writer, result domain.ScanResult) error {
 	if writer == nil {
 		return fmt.Errorf("render scan: output writer is nil")
 	}
+	// Image and code scans without a cluster have no inventory or findings.
+	if !result.State.Cluster.StartedAt.IsZero() || (result.Images == nil && result.Code == nil) {
+		if err := renderCluster(writer, result); err != nil {
+			return err
+		}
+	}
+	if err := renderImages(writer, result.Images); err != nil {
+		return err
+	}
+	return renderCode(writer, result.Code)
+}
+
+func renderCluster(writer io.Writer, result domain.ScanResult) error {
 	if err := (InventoryReporter{}).Render(writer, result.State); err != nil {
+		return err
+	}
+	if err := renderPosture(writer, result); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(writer, "\nFindings: %d\n", len(result.Findings)); err != nil {
@@ -76,6 +92,16 @@ func renderFinding(writer io.Writer, finding domain.Finding) error {
 		for _, supporting := range finding.SupportingFindings {
 			if _, err := fmt.Fprintf(writer, "- %s %s/%s\n", safeText(supporting.RuleID), safeText(supporting.Resource.Kind), safeText(supporting.Resource.Name)); err != nil {
 				return fmt.Errorf("render supporting finding: %w", err)
+			}
+		}
+	}
+	if score := finding.RiskScore; score != nil {
+		if _, err := fmt.Fprintf(writer, "\nRisk score: %d/100\n", score.Score); err != nil {
+			return fmt.Errorf("render risk score: %w", err)
+		}
+		for _, factor := range score.Factors {
+			if _, err := fmt.Fprintf(writer, "- +%d %s\n", factor.Points, safeText(factor.Label)); err != nil {
+				return fmt.Errorf("render risk score: %w", err)
 			}
 		}
 	}
