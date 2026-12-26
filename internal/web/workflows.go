@@ -23,7 +23,7 @@ func (d *dashboard) handleWorkflows(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	if path == "/workflows" && r.Method == http.MethodGet {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = d.template.ExecuteTemplate(w, "workflows.html", struct{ CSRF string }{d.csrfToken})
+		_ = d.template.ExecuteTemplate(w, "workflows.html", newPageData(d.snapshot(), d.csrfToken, page{name: "workflows", title: "AI workflows"}))
 		return
 	}
 	if (path == "/workflows/snapshot" || path == "/workflows/status") && r.Method == http.MethodGet {

@@ -84,6 +84,10 @@ type Index struct {
 	Ecosystem  string
 	Advisories []Advisory
 	Packages   map[string][]Affected
+	// Releases lists the distribution releases with advisories. The value is
+	// false when only fixed issues are known, which is the case for Debian
+	// releases that the security tracker no longer covers.
+	Releases map[string]bool
 }
 
 func buildIndex(ecosystem, archivePath string) (*Index, error) {
@@ -119,10 +123,21 @@ func buildIndex(ecosystem, archivePath string) (*Index, error) {
 		return nil, failure
 	}
 
-	result := &Index{Ecosystem: ecosystem, Packages: map[string][]Affected{}}
+	result := &Index{Ecosystem: ecosystem, Packages: map[string][]Affected{}, Releases: map[string]bool{}}
 	for _, record := range records {
-		if record != nil {
+		if record != nil && !record.isDebianNotice() {
 			result.add(ecosystem, record)
+		}
+	}
+	byCVE := map[string]int{}
+	for number, item := range result.Advisories {
+		for _, alias := range item.Aliases {
+			byCVE[alias] = number
+		}
+	}
+	for _, record := range records {
+		if record != nil && record.isDebianNotice() {
+			result.addNotice(ecosystem, record, byCVE)
 		}
 	}
 	if len(result.Advisories) == 0 {
@@ -132,8 +147,7 @@ func buildIndex(ecosystem, archivePath string) (*Index, error) {
 }
 
 func readRecord(file *zip.File) (*osvRecord, error) {
-	if !strings.HasSuffix(file.Name, ".json") || strings.HasPrefix(file.Name, "DSA-") || strings.HasPrefix(file.Name, "DLA-") || strings.HasPrefix(file.Name, "DTSA-") {
-		// Debian CVE records already carry the fixed versions of DSA and DLA.
+	if !strings.HasSuffix(file.Name, ".json") {
 		return nil, nil
 	}
 	reader, err := file.Open()
@@ -153,6 +167,42 @@ func readRecord(file *zip.File) (*osvRecord, error) {
 		return nil, nil
 	}
 	return &record, nil
+}
+
+func (record *osvRecord) isDebianNotice() bool {
+	return strings.HasPrefix(record.ID, "DSA-") || strings.HasPrefix(record.ID, "DLA-") || strings.HasPrefix(record.ID, "DTSA-")
+}
+
+// addNotice uses DSA and DLA notices for releases without CVE records. For
+// other releases the CVE records already carry the same fixed versions.
+func (index *Index) addNotice(ecosystem string, record *osvRecord, byCVE map[string]int) {
+	for _, affected := range record.Affected {
+		base, release, _ := strings.Cut(affected.Package.Ecosystem, ":")
+		if base != ecosystem || affected.Package.Name == "" || index.Releases[release] {
+			continue
+		}
+		entry := Affected{Release: release}
+		for _, item := range affected.Ranges {
+			entry.Intervals = append(entry.Intervals, intervals(item.Events)...)
+		}
+		if len(entry.Intervals) == 0 {
+			continue
+		}
+		index.Releases[release] = false
+		for _, id := range record.Upstream {
+			if !strings.HasPrefix(id, "CVE-") {
+				continue
+			}
+			number, known := byCVE[id]
+			if !known {
+				number = len(index.Advisories)
+				byCVE[id] = number
+				index.Advisories = append(index.Advisories, Advisory{ID: id, Summary: summarize(record), Severity: domain.SeverityUnknown})
+			}
+			entry.Advisory = number
+			index.Packages[affected.Package.Name] = append(index.Packages[affected.Package.Name], entry)
+		}
+	}
 }
 
 func (index *Index) add(ecosystem string, record *osvRecord) {
@@ -183,6 +233,9 @@ func (index *Index) add(ecosystem string, record *osvRecord) {
 			index.Advisories = append(index.Advisories, advisory(record, severity))
 		}
 		entry.Advisory = number
+		if release != "" {
+			index.Releases[release] = true
+		}
 		index.Packages[affected.Package.Name] = append(index.Packages[affected.Package.Name], entry)
 	}
 }

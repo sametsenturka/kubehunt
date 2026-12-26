@@ -29,6 +29,10 @@ func fixtures(t *testing.T, requests *atomic.Int32, epss bool) *httptest.Server 
 			`{"id":"ALPINE-CVE-2024-1","upstream":["CVE-2024-1"],"details":"openssl issue","severity":[{"type":"CVSS_V3","score":"` + cvssCritical + `"}],"affected":[{"package":{"name":"openssl","ecosystem":"Alpine:v3.19"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"3.1.4-r5"}]}]},{"package":{"name":"openssl","ecosystem":"Alpine:v3.18"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"9"}]}]}]}`,
 			`{"id":"ALPINE-CVE-2024-9","withdrawn":"2024-01-01T00:00:00Z","affected":[{"package":{"name":"openssl","ecosystem":"Alpine:v3.19"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"}]}]}]}`,
 		},
+		"Debian": {
+			`{"id":"DEBIAN-CVE-2024-5","upstream":["CVE-2024-5"],"severity":[{"type":"CVSS_V3","score":"` + cvssCritical + `"}],"affected":[{"package":{"name":"glibc","ecosystem":"Debian:12"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.36-9+deb12u7"}]}]}]}`,
+			`{"id":"DLA-1-1","upstream":["CVE-2024-5","CVE-2024-6"],"summary":"glibc - security update","affected":[{"package":{"name":"glibc","ecosystem":"Debian:10"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.28-10+deb10u4"}]}]},{"package":{"name":"glibc","ecosystem":"Debian:12"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"9"}]}]}]}`,
+		},
 		"Go": {
 			`{"id":"GO-2024-1","aliases":["CVE-2024-2","GHSA-x"],"summary":"go record","affected":[{"package":{"name":"example.com/m","ecosystem":"Go"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.2.0"},{"introduced":"1.3.0"},{"fixed":"1.3.5"}]}]}]}`,
 			`{"id":"GHSA-x","aliases":["CVE-2024-2"],"summary":"ghsa record","severity":[{"type":"CVSS_V3","score":"` + cvssMedium + `"}],"affected":[{"package":{"name":"example.com/m","ecosystem":"Go"},"ranges":[{"type":"SEMVER","events":[{"introduced":"1.3.0"},{"fixed":"1.3.5"}]}]}]}`,
@@ -133,5 +137,31 @@ func TestCacheOfflineAndStale(t *testing.T) {
 	}
 	if err := offline.Load(context.Background(), []string{"Alpine"}); err == nil {
 		t.Error("missing offline data must be an error, not an empty result")
+	}
+}
+
+func TestDebianReleasesWithoutCVERecordsUseNotices(t *testing.T) {
+	var requests atomic.Int32
+	server := fixtures(t, &requests, true)
+	defer server.Close()
+	database := open(server, t.TempDir())
+	if err := database.Load(context.Background(), []string{"Debian"}); err != nil {
+		t.Fatal(err)
+	}
+	glibc := func(release, version string) []image.Package {
+		return []image.Package{{Ecosystem: "Debian", Release: release, Name: "glibc", Installed: "libc6", Version: version}}
+	}
+	old, _ := database.Match(glibc("10", "2.28-10"))
+	if len(old) != 2 || old[0].ID != "CVE-2024-5" || old[0].Severity != domain.SeverityCritical || old[1].Severity != domain.SeverityUnknown {
+		t.Errorf("Debian 10 = %+v", old)
+	}
+	if notes := database.Notes(glibc("10", "2.28-10")); len(notes) != 1 || !strings.Contains(notes[0], "out of support") {
+		t.Errorf("Debian 10 notes = %v", notes)
+	}
+	if current, _ := database.Match(glibc("12", "2.36-9+deb12u7")); len(current) != 0 {
+		t.Errorf("a notice must not override the CVE record: %+v", current)
+	}
+	if notes := database.Notes(glibc("99", "1")); len(notes) != 1 || !strings.Contains(notes[0], "does not cover") {
+		t.Errorf("unknown release notes = %v", notes)
 	}
 }

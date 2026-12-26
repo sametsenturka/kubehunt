@@ -32,6 +32,7 @@ var limitations = []string{
 type Matcher interface {
 	Load(ctx context.Context, ecosystems []string) error
 	Match(packages []image.Package) ([]domain.Vulnerability, int)
+	Notes(packages []image.Package) []string
 	Status() domain.VulnerabilityDatabase
 }
 
@@ -161,6 +162,7 @@ func (scanner Scanner) Scan(ctx context.Context, requests []Request) (*domain.Im
 			continue
 		}
 		vulnerabilities, incomparable := scanner.Database.Match(inventories[index].Packages)
+		report.NotAssessed = append(report.NotAssessed, scanner.Database.Notes(inventories[index].Packages)...)
 		if incomparable > 0 {
 			report.NotAssessed = append(report.NotAssessed, fmt.Sprintf("%d packages have versions that cannot be compared.", incomparable))
 		}

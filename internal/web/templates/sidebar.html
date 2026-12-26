@@ -1,20 +1,52 @@
 {{define "sidebar"}}
-<aside id="console-sidebar" class="console-sidebar" aria-label="Console navigation">
-  <a class="sidebar-brand" href="/" aria-label="KubeHunt home"><img src="/static/kubernetes-mark.svg" alt="" width="68" height="68"><span class="nav-label">KUBEHUNT</span></a>
-  <div class="sidebar-section">WORKSPACE</div>
-  <nav class="sidebar-nav" aria-label="Main navigation">
-    <a href="/" data-page="overview" title="Overview"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Overview</span></a>
-    <a href="/#findings" data-page="findings" title="Findings"><span class="nav-icon" aria-hidden="true">≡</span><span class="nav-label">Findings</span></a>
-    <a href="/attack-paths" data-page="paths" title="Attack paths"><span class="nav-icon" aria-hidden="true">⑂</span><span class="nav-label">Attack paths</span></a>
-    <a href="/workflows" data-page="workflows" title="AI Workflows"><span class="nav-icon" aria-hidden="true">◇</span><span class="nav-label">AI Workflows</span></a>
+<aside id="console-sidebar" class="sidebar" aria-label="Console navigation">
+  <a class="brand" href="/" aria-label="KubeHunt overview"><img src="/static/kubernetes-mark.svg" alt="" width="28" height="28"><span class="nav-label">KubeHunt</span></a>
+  <nav aria-label="Main navigation">
+    {{range .Navigation}}
+    <h2 class="nav-group nav-label">{{.Name}}</h2>
+    <ul>
+      {{range .Links}}<li><a href="{{.URL}}" title="{{.Label}}" {{if .Active}}aria-current="page"{{end}}><svg class="icon" aria-hidden="true" viewBox="0 0 16 16"><use href="/static/icons.svg#{{.Icon}}"></use></svg><span class="nav-label">{{.Label}}</span>{{if .Count}}<span class="nav-count nav-label">{{.Count}}</span>{{end}}</a></li>{{end}}
+    </ul>
+    {{end}}
   </nav>
-  <div class="sidebar-section">CLUSTER DATA</div>
-  <nav class="sidebar-nav" aria-label="Cluster data">
-    <a href="/#inventory" data-page="inventory" title="Resource inventory"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Resource inventory</span></a>
-    <a href="/#terminal" data-page="terminal" title="Terminal output"><span class="nav-icon" aria-hidden="true">›_</span><span class="nav-label">Terminal output</span></a>
-  </nav>
-  <div class="sidebar-bottom"><span class="local-indicator" aria-hidden="true"></span><span class="nav-label">Local workspace<small>Read-only Kubernetes access</small></span></div>
+  <p class="sidebar-note nav-label">Read-only access to Kubernetes. Results stay on this machine.</p>
 </aside>
 <button id="sidebar-backdrop" class="sidebar-backdrop" type="button" aria-label="Close navigation" hidden></button>
 {{end}}
-{{define "sidebar-toggle"}}<button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-controls="console-sidebar" aria-expanded="true" aria-label="Collapse navigation" title="Toggle navigation"><span aria-hidden="true">☰</span></button>{{end}}
+
+{{define "topbar"}}
+<header class="topbar">
+  <button id="sidebar-toggle" class="icon-button" type="button" aria-controls="console-sidebar" aria-expanded="true" aria-label="Collapse navigation"><svg class="icon" aria-hidden="true" viewBox="0 0 16 16"><use href="/static/icons.svg#menu"></use></svg></button>
+  <dl class="scope">
+    <div><dt>Cluster</dt><dd>{{if .ClusterName}}{{text .ClusterName}}{{else}}Not scanned{{end}}</dd></div>
+    <div><dt>Namespaces</dt><dd>{{if .NamespaceScope}}{{text .NamespaceScope}}{{else}}Not scanned{{end}}</dd></div>
+    <div><dt>Last scan</dt><dd>{{if .ScannedAt}}{{.ScannedAt}}{{else}}None{{end}}</dd></div>
+  </dl>
+  <button id="open-commands" class="secondary-button search-button" type="button" hidden>Search <kbd>Ctrl K</kbd></button>
+  <button id="theme-toggle" class="icon-button" type="button" aria-label="Change theme" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 16 16"><use href="/static/icons.svg#theme"></use></svg></button>
+  <form method="post" action="/scan">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="return" value="{{.Path}}">
+    <button type="submit" {{if or .Scanning .AIAnalyzing .Verifying}}disabled{{end}}>{{if .Scanning}}Scanning{{else}}Run scan{{end}}</button>
+  </form>
+</header>
+{{end}}
+
+{{define "commands"}}
+<dialog id="commands" class="commands" aria-label="Search KubeHunt">
+  <label for="command-input" class="visually-hidden">Search pages and findings</label>
+  <input id="command-input" type="search" autocomplete="off" placeholder="Go to a page, or search findings and workloads" role="combobox" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list">
+  <ul id="command-list" role="listbox" aria-label="Results"></ul>
+</dialog>
+{{end}}
+
+{{define "head"}}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>KubeHunt | {{.Title}}</title>
+  <link rel="icon" href="/static/kubernetes-mark.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+  <script src="/static/console.js" defer></script>
+{{end}}

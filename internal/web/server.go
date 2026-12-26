@@ -14,7 +14,6 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +23,8 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/ai"
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/reach"
+	"github.com/sametsenturka/kubehunt/internal/report/machine"
 	"github.com/sametsenturka/kubehunt/internal/report/terminal"
 	"github.com/sametsenturka/kubehunt/internal/workflow"
 )
@@ -191,10 +192,28 @@ func newDashboardWithAnalyzer(ctx context.Context, scanner app.ClusterScanner, a
 		return nil, fmt.Errorf("AI analyzer is nil")
 	}
 	tmpl, err := template.New("index.html").Funcs(template.FuncMap{
-		"text":              displayText,
-		"upper":             severityLabel,
-		"resource":          resourceLabel,
-		"pathNode":          pathNodeLabel,
+		"text":          displayText,
+		"upper":         severityLabel,
+		"resource":      resourceLabel,
+		"pathNode":      pathNodeLabel,
+		"coverage":      coverageLabel,
+		"title":         capitalize,
+		"short":         shortName,
+		"percent":       func(value float64) string { return strconv.FormatFloat(value*100, 'f', 1, 64) + "%" },
+		"add":           func(left, right int) int { return left + right },
+		"networkCounts": networkCounts,
+		"findingsFor": func(resource domain.ResourceReference) string {
+			return findingsURL("resource", reach.NodeID(resource))
+		},
+		"named": func(name string, items []connection) struct {
+			Name  string
+			Items []connection
+		} {
+			return struct {
+				Name  string
+				Items []connection
+			}{name, items}
+		},
 		"verificationLabel": verificationLabel,
 		"verificationClass": verificationClass,
 	}).ParseFS(embeddedFiles, "templates/*.html")
@@ -231,6 +250,7 @@ func randomToken() (string, error) {
 func (dashboard *dashboard) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(dashboard.static))))
+	mux.HandleFunc("/findings.json", dashboard.handleExport)
 	mux.HandleFunc("/healthz", dashboard.handleHealth)
 	mux.HandleFunc("/scan", dashboard.handleScan)
 	mux.HandleFunc("/ai/analyze", dashboard.handleAIAnalyze)
@@ -335,7 +355,8 @@ func (dashboard *dashboard) snapshot() dashboardState {
 }
 
 func (dashboard *dashboard) handleIndex(writer http.ResponseWriter, request *http.Request) {
-	if request.URL.Path != "/" && request.URL.Path != "/attack-paths" {
+	page, found := pages[request.URL.Path]
+	if !found {
 		http.NotFound(writer, request)
 		return
 	}
@@ -346,13 +367,43 @@ func (dashboard *dashboard) handleIndex(writer http.ResponseWriter, request *htt
 	}
 
 	var output bytes.Buffer
-	data := newPageData(dashboard.snapshot(), dashboard.csrfToken)
-	data.PathsPage = request.URL.Path == "/attack-paths"
+	state := dashboard.snapshot()
+	data := newPageData(state, dashboard.csrfToken, page)
+	data.Path = request.URL.Path
+	if state.Result != nil && page.view != nil {
+		data.View = page.view(state.Result, request.URL.Query())
+	}
 	if err := dashboard.template.ExecuteTemplate(&output, "index.html", data); err != nil {
 		http.Error(writer, "render dashboard", http.StatusInternalServerError)
 		return
 	}
 	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = writer.Write(output.Bytes())
+}
+
+// handleExport writes the findings that match the filters of the list page.
+func (dashboard *dashboard) handleExport(writer http.ResponseWriter, request *http.Request) {
+	if request.Method != http.MethodGet {
+		writer.Header().Set("Allow", http.MethodGet)
+		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	state := dashboard.snapshot()
+	if state.Result == nil {
+		http.Error(writer, "no completed scan", http.StatusConflict)
+		return
+	}
+	export := domain.ScanResult{State: domain.ClusterState{Cluster: state.Result.State.Cluster, Gaps: state.Result.State.Gaps}}
+	for _, index := range findingsListing(state.Result, request.URL.Query()).all {
+		export.Findings = append(export.Findings, state.Result.Findings[index])
+	}
+	var output bytes.Buffer
+	if err := (machine.JSON{}).Render(&output, export); err != nil {
+		http.Error(writer, "render findings", http.StatusInternalServerError)
+		return
+	}
+	writer.Header().Set("Content-Type", "application/json")
+	writer.Header().Set("Content-Disposition", `attachment; filename="kubehunt-findings.json"`)
 	_, _ = writer.Write(output.Bytes())
 }
 
@@ -391,7 +442,17 @@ func (dashboard *dashboard) handleScan(writer http.ResponseWriter, request *http
 		return
 	}
 	dashboard.StartScan()
-	http.Redirect(writer, request, "/", http.StatusSeeOther)
+	http.Redirect(writer, request, returnPath(request), http.StatusSeeOther)
+}
+
+// returnPath sends the person back to the page that started the scan. Only
+// known local pages are accepted.
+func returnPath(request *http.Request) string {
+	target := request.PostForm.Get("return")
+	if _, found := pages[target]; found {
+		return target
+	}
+	return "/"
 }
 
 func (dashboard *dashboard) handleAIAnalyze(writer http.ResponseWriter, request *http.Request) {
@@ -439,30 +500,26 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 type pageData struct {
-	PathsPage         bool
+	Page              string
+	Path              string
+	Title             string
+	Description       string
+	Navigation        []navigationGroup
+	View              any
+	Gaps              []domain.CollectionGap
 	ScanRevision      uint64
 	PathVerifications map[int]verificationView
 	Verifying         bool
 	AIRevision        uint64
 	Verifications     map[int]verificationView
-	StatusClass       string
-	StatusLabel       string
-	StatusMessage     string
 	Scanning          bool
 	HasResult         bool
 	CSRFToken         string
 	Error             string
 	ClusterName       string
-	Context           string
-	Server            string
 	NamespaceScope    string
 	StartedAt         string
-	CompletedAt       string
-	Duration          string
-	Inventory         []inventoryItem
-	Severity          []severityItem
-	Findings          []domain.Finding
-	FindingCount      int
+	ScannedAt         string
 	AttackPaths       []attackPathView
 	AttackPathCount   int
 	AIAnalyzing       bool
@@ -470,6 +527,58 @@ type pageData struct {
 	AIPathCount       int
 	AIError           string
 	TerminalOutput    string
+}
+
+type navigationGroup struct {
+	Name  string
+	Links []navigationLink
+}
+
+type navigationLink struct {
+	Label, URL, Icon string
+	Active           bool
+	Count            int
+}
+
+func navigation(active string, result *domain.ScanResult) []navigationGroup {
+	counts := map[string]int{}
+	if result != nil {
+		counts["findings"] = len(result.Findings)
+		for _, finding := range result.Findings {
+			if len(finding.AttackPath) > 0 {
+				counts["paths"]++
+			}
+		}
+		if result.Images != nil {
+			for _, image := range result.Images.Images {
+				counts["vulnerabilities"] += len(image.Vulnerabilities)
+			}
+		}
+		if result.Code != nil {
+			counts["code"] = len(result.Code.Findings)
+		}
+		if result.Insights != nil {
+			counts["insights"] = len(result.Insights.Insights)
+		}
+	}
+	groups := []struct {
+		name  string
+		pages [][3]string
+	}{
+		{"Posture", [][3]string{{"overview", "Overview", "/"}, {"findings", "Findings", "/findings"}, {"paths", "Attack paths", "/attack-paths"}, {"coverage", "Coverage", "/coverage"}}},
+		{"Exposure", [][3]string{{"network", "Network map", "/network"}, {"vulnerabilities", "Vulnerabilities", "/vulnerabilities"}, {"code", "Code security", "/code"}}},
+		{"Intelligence", [][3]string{{"insights", "ML insights", "/insights"}, {"workflows", "AI workflows", "/workflows"}}},
+		{"Data", [][3]string{{"inventory", "Inventory", "/inventory"}, {"terminal", "Terminal output", "/terminal"}}},
+	}
+	menu := make([]navigationGroup, 0, len(groups))
+	for _, group := range groups {
+		item := navigationGroup{Name: group.name}
+		for _, link := range group.pages {
+			item.Links = append(item.Links, navigationLink{Label: link[1], URL: link[2], Icon: link[0], Active: link[0] == active, Count: counts[link[0]]})
+		}
+		menu = append(menu, item)
+	}
+	return menu
 }
 
 // attackPathView is a presentation-only projection of a correlated finding.
@@ -494,59 +603,34 @@ type attackPathHopView struct {
 	To           attackPathNodeView
 }
 
-type inventoryItem struct {
-	Kind  string
-	Count int
-}
-
-type severityItem struct {
-	Name  string
-	Class string
-	Count int
-}
-
-func newPageData(state dashboardState, csrfToken string) pageData {
+func newPageData(state dashboardState, csrfToken string, page page) pageData {
 	data := pageData{
-		StatusClass:   "waiting",
-		StatusLabel:   "Waiting",
-		StatusMessage: "The first cluster scan has not started.",
-		Scanning:      state.Scanning,
-		CSRFToken:     csrfToken,
-		Error:         state.LastError,
-		StartedAt:     formatTime(state.StartedAt),
-		CompletedAt:   formatTime(state.CompletedAt),
+		Page:        page.name,
+		Title:       page.title,
+		Description: page.description,
+		Navigation:  navigation(page.name, state.Result),
+		Scanning:    state.Scanning,
+		CSRFToken:   csrfToken,
+		Error:       state.LastError,
+		StartedAt:   formatTime(state.StartedAt),
 	}
-	if state.Scanning {
-		data.StatusClass = "running"
-		data.StatusLabel = "Scanning"
-		data.StatusMessage = "Collecting cluster state and evaluating deterministic rules."
-	} else if state.LastError != "" {
-		data.StatusClass = "failed"
-		data.StatusLabel = "Scan failed"
-		data.StatusMessage = "The latest scan did not complete."
-	} else if state.Result != nil {
-		data.StatusClass = "ready"
-		data.StatusLabel = "Ready"
-		data.StatusMessage = "The latest scan completed successfully."
-	}
-	if state.Result == nil {
+	result := state.Result
+	if result == nil {
 		return data
 	}
-
-	result := state.Result
 	data.HasResult = true
+	data.Gaps = result.State.Gaps
 	data.ClusterName = result.State.Cluster.Name
 	if data.ClusterName == "" {
 		data.ClusterName = result.State.Cluster.Context
 	}
-	data.Context = result.State.Cluster.Context
-	data.Server = serverHostname(result.State.Cluster.Server)
-	data.NamespaceScope = "all namespaces"
+	data.NamespaceScope = "All"
 	if len(result.State.Cluster.NamespaceScope) > 0 {
 		data.NamespaceScope = strings.Join(result.State.Cluster.NamespaceScope, ", ")
 	}
-	data.Findings = result.Findings
-	data.FindingCount = len(result.Findings)
+	if ended := result.State.Cluster.EndedAt; !ended.IsZero() {
+		data.ScannedAt = ended.UTC().Format("2006-01-02 15:04 UTC")
+	}
 	data.AttackPaths = attackPathViews(result.Findings)
 	data.AttackPathCount = len(data.AttackPaths)
 	data.TerminalOutput = state.TerminalOutput
@@ -559,19 +643,6 @@ func newPageData(state dashboardState, csrfToken string) pageData {
 	data.Verifications = state.Verifications
 	data.ScanRevision = state.ScanRevision
 	data.PathVerifications = state.PathVerifications
-	for _, kind := range domain.InventoryKinds {
-		data.Inventory = append(data.Inventory, inventoryItem{Kind: string(kind), Count: result.State.Count(kind)})
-	}
-	counts := map[domain.Severity]int{}
-	for _, finding := range result.Findings {
-		counts[finding.Severity]++
-	}
-	for _, severity := range []domain.Severity{domain.SeverityCritical, domain.SeverityHigh, domain.SeverityMedium, domain.SeverityLow, domain.SeverityInfo} {
-		data.Severity = append(data.Severity, severityItem{Name: strings.ToUpper(string(severity)), Class: string(severity), Count: counts[severity]})
-	}
-	if !result.State.Cluster.StartedAt.IsZero() && !result.State.Cluster.EndedAt.IsZero() {
-		data.Duration = result.State.Cluster.EndedAt.Sub(result.State.Cluster.StartedAt).Round(time.Millisecond).String()
-	}
 	return data
 }
 
@@ -612,12 +683,22 @@ func formatTime(value time.Time) string {
 	return value.UTC().Format(time.RFC3339)
 }
 
-func serverHostname(server string) string {
-	parsed, err := url.Parse(server)
-	if err != nil {
-		return ""
+func coverageLabel(status domain.CoverageStatus) string {
+	switch status {
+	case domain.CoverageEvaluated:
+		return "Evaluated"
+	case domain.CoveragePartial:
+		return "Partial"
+	default:
+		return "Not assessed"
 	}
-	return parsed.Hostname()
+}
+
+func shortName(value string) string {
+	if runes := []rune(value); len(runes) > mapLabel {
+		return string(runes[:mapLabel-1]) + "…"
+	}
+	return value
 }
 
 func displayText(value string) string {
@@ -630,7 +711,7 @@ func displayText(value string) string {
 }
 
 func severityLabel(value domain.Severity) string {
-	return strings.ToUpper(string(value))
+	return capitalize(string(value))
 }
 
 func resourceLabel(resource domain.ResourceReference) string {

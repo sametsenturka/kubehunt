@@ -213,7 +213,7 @@ func (build *sarifBuilder) finding(finding domain.Finding) {
 	for _, evidence := range finding.Evidence {
 		messages = append(messages, evidence.Message)
 	}
-	build.add(index, severity, level(finding.Severity), strings.TrimSpace(finding.Title+" in "+name+". "+strings.Join(messages, " ")), location(parts...), 1, 0,
+	build.add(index, severity, level(finding.Severity), strings.TrimSpace(finding.Title+" in "+name+": "+strings.Join(messages, "; ")), location(parts...), 1, 0,
 		[]sarifLogical{{FullyQualifiedName: name, Kind: "resource"}}, finding.Fingerprint)
 }
 

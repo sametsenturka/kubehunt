@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="menu" viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12"/></symbol>
+  <symbol id="theme" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11M8 5l3.5-1M8 8h5.5M8 11l3.5 1"/></symbol>
+  <symbol id="overview" viewBox="0 0 16 16"><path d="M2 2h5v7H2zM9 2h5v4H9zM9 8h5v6H9zM2 11h5v3H2z"/></symbol>
+  <symbol id="findings" viewBox="0 0 16 16"><path d="M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5v.1"/></symbol>
+  <symbol id="paths" viewBox="0 0 16 16"><circle cx="3.5" cy="12.5" r="1.8"/><circle cx="12.5" cy="3.5" r="1.8"/><path d="M5.3 12.5h3.2a2 2 0 002-2V5.3"/></symbol>
+  <symbol id="coverage" viewBox="0 0 16 16"><path d="M8 1.8l5.5 2v4c0 3.2-2.3 5.4-5.5 6.4-3.2-1-5.5-3.2-5.5-6.4v-4zM5.5 8l1.8 1.8L10.8 6"/></symbol>
+  <symbol id="network" viewBox="0 0 16 16"><circle cx="8" cy="3.2" r="1.7"/><circle cx="3.2" cy="12.5" r="1.7"/><circle cx="12.8" cy="12.5" r="1.7"/><path d="M7.2 4.7l-3.2 6.2M8.8 4.7l3.2 6.2M4.9 12.5h6.2"/></symbol>
+  <symbol id="vulnerabilities" viewBox="0 0 16 16"><path d="M5 6.5a3 3 0 016 0V10a3 3 0 01-6 0zM2 5l3 2M14 5l-3 2M1.8 9H5M14.2 9H11M2.5 13l2.7-1.8M13.5 13l-2.7-1.8M6 3.8L5 2M10 3.8L11 2"/></symbol>
+  <symbol id="code" viewBox="0 0 16 16"><path d="M5 4L1.5 8 5 12M11 4l3.5 4-3.5 4M9.3 2.8L6.7 13.2"/></symbol>
+  <symbol id="insights" viewBox="0 0 16 16"><path d="M2 13.5h12M3.5 11l3-4 2.5 2.5L13 4M10 3.8h3v3"/></symbol>
+  <symbol id="workflows" viewBox="0 0 16 16"><path d="M1.8 2h4.4v4H1.8zM9.8 10h4.4v4H9.8zM4 6v4a2 2 0 002 2h3.8"/></symbol>
+  <symbol id="inventory" viewBox="0 0 16 16"><path d="M2 4.8L8 2l6 2.8v6.4L8 14l-6-2.8zM2 4.8L8 7.6l6-2.8M8 7.6V14"/></symbol>
+  <symbol id="terminal" viewBox="0 0 16 16"><path d="M1.8 2.5h12.4v11H1.8zM4.5 6l2 2-2 2M8.5 10.5h3"/></symbol>
+</svg>

@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	formatVersion    = 1
+	formatVersion    = 2
 	refreshAfter     = 24 * time.Hour
 	staleAfter       = 7 * 24 * time.Hour
 	maxDownloadBytes = 2 << 30

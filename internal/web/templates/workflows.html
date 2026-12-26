@@ -1,12 +1,17 @@
 <!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="csrf-token" content="{{.CSRF}}"><title>KubeHunt | AI Workflows</title><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/static/workflows.css"><link rel="stylesheet" href="/static/console.css"><script src="/static/console.js" defer></script><script src="/static/workflows.js" defer></script></head>
+<html lang="en" data-scanning="{{.Scanning}}">
+<head>
+{{template "head" .}}
+  <meta name="csrf-token" content="{{.CSRFToken}}">
+  <link rel="stylesheet" href="/static/workflows.css">
+  <script src="/static/workflows.js" defer></script>
+</head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 {{template "sidebar" .}}
-<header class="console-header"><div class="header-inner">{{template "sidebar-toggle" .}}<span class="console-location">Security console <span>/ AI Workflows</span></span><span class="console-mode">LOCAL WORKSPACE</span></div></header>
-<main id="main" class="workflow-shell" tabindex="-1">
- <div class="page-heading"><div><h1>AI Workflows</h1><p>Build multi-model analysis pipelines. Hypotheses stay separate from scanner findings.</p></div><span class="category-tag">Local · Run-only credentials</span></div>
+{{template "topbar" .}}
+<main id="main" class="page" tabindex="-1">
+ <div class="page-heading"><h1>AI workflows</h1><p>Build multi-model analysis pipelines. Hypotheses stay separate from scanner findings.</p></div>
  <p id="workflow-message" role="status">Loading scan snapshot…</p>
  <section class="panel"><div class="tool-row"><button id="new-workflow" type="button" class="secondary-button">New workflow</button><button id="example-workflow" type="button" class="secondary-button">Multi-model example</button><button id="export-workflow" type="button" class="secondary-button">Export workflow</button><label class="file-label">Import workflow<input id="import-workflow" type="file" accept=".json,application/json"></label><button id="reload-snapshot" type="button" class="secondary-button">Reload scan snapshot</button></div><p id="snapshot-label"></p><p>24 nodes · 8 model calls · 2 concurrent steps · 3-minute run limit. No automatic retries.</p></section>
  <div class="workflow-layout">
@@ -29,5 +34,5 @@
  </div>
  <section class="panel"><h2>Run configuration</h2><p>Review the graph and providers below. Each model receives its upstream selected findings and hypotheses. Keys are sent to the local server for this run, then discarded; they are never saved with the workflow.</p><div id="provider-review"></div><div id="credentials"></div><label class="consent"><input id="workflow-consent" type="checkbox"> I approve sending the configured inputs to every listed provider in this workflow.</label><div class="tool-row"><button id="run-workflow" type="button">Run workflow</button><button id="cancel-workflow" type="button" class="secondary-button" disabled>Cancel run</button><button id="download-report" type="button" class="secondary-button" disabled>Download run report</button></div></section>
  <section class="panel"><h2>Execution</h2><p id="run-summary">No run yet.</p><p>Model agreement is not verification. Configuration checks do not prove exploitability. Green step status means execution completed, not that a resource is secure.</p><div id="step-results"></div><div id="workflow-claims"></div><h3 id="step-output-title">Select a step to inspect input and output</h3><pre id="step-output" tabindex="0"></pre></section>
-</main><footer>Workflows do not change deterministic findings, OWASP mappings or CI policy. Reports contain sensitive cluster metadata. Definitions and run history are not automatically persisted.</footer>
+<p class="hint">Workflows do not change deterministic findings, OWASP mappings or CI policy. Reports contain sensitive cluster metadata. Definitions and run history are not automatically persisted.</p></main>{{template "commands" .}}
 </body></html>

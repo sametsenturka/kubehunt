@@ -84,6 +84,25 @@ func (database *Database) Match(packages []image.Package) ([]domain.Vulnerabilit
 	return result, incomparable
 }
 
+// Notes states which distribution releases the advisories do not fully cover.
+func (database *Database) Notes(packages []image.Package) []string {
+	var result []string
+	for _, item := range packages {
+		index := database.indexes[item.Ecosystem]
+		if item.Release == "" || index == nil {
+			continue
+		}
+		complete, known := index.Releases[item.Release]
+		switch {
+		case !known:
+			result = appendUnique(result, fmt.Sprintf("The advisory data does not cover %s %s, so its system packages were not matched.", item.Ecosystem, item.Release))
+		case !complete:
+			result = appendUnique(result, fmt.Sprintf("%s %s is out of support. Only vulnerabilities that received a fix are listed.", item.Ecosystem, item.Release))
+		}
+	}
+	return result
+}
+
 // Less orders by priority, then by stable identifiers.
 func Less(left, right domain.Vulnerability) bool {
 	return cmp.Or(cmp.Compare(right.Priority, left.Priority), cmp.Compare(right.CVSS, left.CVSS), cmp.Compare(left.ID, right.ID), cmp.Compare(left.Package, right.Package), cmp.Compare(left.Version, right.Version), cmp.Compare(left.Path, right.Path)) < 0
