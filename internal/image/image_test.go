@@ -6,6 +6,8 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -119,13 +121,25 @@ func TestUnsupportedContentIsNotAssessed(t *testing.T) {
 }
 
 func TestGoBinaryModulesAreRead(t *testing.T) {
-	// The test binary is itself a Go executable.
-	content, err := os.ReadFile(os.Args[0])
-	if err != nil || !bytes.HasPrefix(content, []byte("\x7fELF")) {
-		t.Skip("test binary is not a readable ELF file")
+	// A test binary does not list its modules in every Go version, so the test
+	// builds a program.
+	directory := t.TempDir()
+	source, binary := filepath.Join(directory, "main.go"), filepath.Join(directory, "tool")
+	program := "package main\n\nimport version \"github.com/knqyf263/go-apk-version\"\n\nfunc main() { println(version.Valid(\"1\")) }\n"
+	if err := os.WriteFile(source, []byte(program), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command("go", "build", "-o", binary, source)
+	command.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0")
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("build test program: %v\n%s", err, output)
+	}
+	content, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
 	}
 	_, versions := inspect(t, []entry{{name: "usr/bin/tool", content: string(content), mode: 0o755}})
-	if versions["Go:/stdlib/stdlib"] == "" || versions["Go:/github.com/google/go-containerregistry/github.com/google/go-containerregistry"] == "" {
+	if versions["Go:/stdlib/stdlib"] == "" || versions["Go:/github.com/knqyf263/go-apk-version/github.com/knqyf263/go-apk-version"] == "" {
 		t.Fatalf("packages = %v", versions)
 	}
 }

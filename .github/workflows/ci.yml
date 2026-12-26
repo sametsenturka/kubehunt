@@ -26,8 +26,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
-          check-latest: true
+          go-version: stable
       - run: go vet ./...
       - run: go test ./...
       - run: go build -trimpath ./cmd/kubehunt
@@ -41,8 +40,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
+          # The oldest supported version. The test job uses the newest.
           go-version-file: go.mod
-          check-latest: true
       - name: Check formatting
         run: test -z "$(gofmt -l cmd internal | tee /dev/stderr)"
       - name: Check module files
