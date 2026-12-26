@@ -36,6 +36,8 @@ func newRootCommandWithWeb(scanner app.ClusterScanner, webServer WebServer, outp
 	root.SetOut(output)
 	root.AddCommand(newScanCommand(scanner, output))
 	root.AddCommand(newServeCommand(webServer))
+	root.AddCommand(newUserCommand(output))
+	root.AddCommand(newAuditCommand(output))
 	root.AddCommand(newDatabaseCommand(output))
 	root.AddCommand(newVersionCommand(output))
 	return root
@@ -71,36 +73,18 @@ func newScanClusterCommand(scanner app.ClusterScanner, output io.Writer) *cobra.
 			return report.finish(output, result)
 		},
 	}
-	bindScanFlags(command, &options)
+	bindScanFlags(command, &options, true)
 	report.bind(command)
 	return command
 }
 
-func newServeCommand(server WebServer) *cobra.Command {
-	var scanOptions app.ScanOptions
-	listenAddress := web.DefaultListenAddress
-	command := &cobra.Command{
-		Use:   "serve",
-		Short: "Scan the selected cluster and show findings in a local web dashboard",
-		Args:  cobra.NoArgs,
-		RunE: func(command *cobra.Command, _ []string) error {
-			if server == nil {
-				return fmt.Errorf("serve: web server is not configured")
-			}
-			return server.Run(command.Context(), web.Options{
-				Listen: listenAddress,
-				Scan:   scanOptions,
-			})
-		},
-	}
-	bindScanFlags(command, &scanOptions)
-	command.Flags().StringVar(&listenAddress, "listen", web.DefaultListenAddress, "loopback address for the local web dashboard")
-	return command
-}
-
-func bindScanFlags(command *cobra.Command, options *app.ScanOptions) {
+// bindScanFlags adds the flags of a cluster scan. The web console scans several
+// contexts, so it has its own context flag.
+func bindScanFlags(command *cobra.Command, options *app.ScanOptions, context bool) {
 	command.Flags().StringVar(&options.Kubeconfig, "kubeconfig", "", "path to the kubeconfig file")
-	command.Flags().StringVar(&options.Context, "context", "", "kubeconfig context to use (defaults to the current context)")
+	if context {
+		command.Flags().StringVar(&options.Context, "context", "", "kubeconfig context to use (defaults to the current context)")
+	}
 	command.Flags().StringSliceVarP(&options.Namespaces, "namespace", "n", nil, "namespace to scan (repeat or comma-separate for multiple namespaces)")
 	command.Flags().BoolVar(&options.AllowExecCredential, "allow-exec-credential", false, "allow trusted kubeconfig exec or auth-provider credentials")
 	command.Flags().BoolVar(&options.AllowPartial, "allow-partial", false, "continue when some resource kinds cannot be read, and report them as not assessed")
