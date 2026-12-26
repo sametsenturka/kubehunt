@@ -1,7 +1,7 @@
 <div align="center">
   <img width="240" height="182" alt="KubeHunt logo" src="https://github.com/user-attachments/assets/77c72662-c71d-455e-97f9-1e3f940b681d" />
   <h1>KubeHunt</h1>
-  <p>Deterministic Kubernetes security posture scanning, from your terminal or a local dashboard.</p>
+  <p>Deterministic Kubernetes security posture scanning, from your terminal or a web console with history, dashboards, and an API.</p>
   <p>Mapped to the <a href="https://owasp.org/www-project-kubernetes-top-ten/">OWASP Kubernetes Top 10:2025</a>.</p>
 </div>
 
@@ -38,6 +38,7 @@ Current capabilities include:
 - Local anomaly detection for unusual workloads and identities, kept apart from findings.
 - Coverage per OWASP category: evaluated, partial, or not assessed.
 - Terminal, versioned JSON, and SARIF 2.1.0 reports, and a severity threshold for CI.
+- A web console with the history of every finding, dashboards, search, scheduled scans of several clusters, roles, single sign-on, an audit trail, and a REST API.
 - Namespace and kubeconfig-context selection.
 - Client-side enforcement of read-only Kubernetes API access.
 
@@ -138,33 +139,133 @@ PowerShell example:
 kubehunt scan cluster --kubeconfig "$HOME\.kube\config" --context docker-desktop
 ```
 
-Start the local web dashboard with the current context:
+Start the web console with the current context:
 
 ```bash
 kubehunt serve
 ```
 
-Then open `http://127.0.0.1:8080`. The dashboard runs the same deterministic scan as `scan cluster`, keeps only the latest result in memory, and includes the complete terminal rendering. Context, namespace, kubeconfig, and trusted credential-plugin options are shared with the terminal command:
+Then open `http://127.0.0.1:8080`. The console runs the same deterministic scan as `scan cluster`, records every result, and shows what changed. The next sections explain it.
 
-```bash
-kubehunt serve --context docker-desktop --namespace production
-kubehunt serve --listen 127.0.0.1:9090
-```
-
-### Dashboard pages
+## Web console
 
 | Page | Content |
 | --- | --- |
-| Overview | Severity counts, what to fix first, and the workloads with the highest risk |
-| Findings | Filter, sort, group, and export findings. A filtered list has its own address, so you can bookmark or share it. |
+| Overview | What needs attention, open findings over time, what to fix first, and the state of each cluster |
+| Dashboards | Six ready dashboards and your own ones |
+| Findings | Search, filter, group, and export findings. Every list has its own address, so you can bookmark or share it. |
 | Attack paths | Correlated paths, verification, and optional AI-assisted hypotheses |
-| Coverage | What each OWASP category evaluated and which resource kinds could not be read |
 | Network map | Permitted connections of one workload, with the same data in a table |
-| Vulnerabilities | Affected packages for each image. Requires `--images`. |
+| Changes | Cluster objects that were added, removed, or changed, next to the findings that opened or closed with them |
+| Scans | Every scan with its duration and result, and a comparison of any two |
+| Inventory | Every object that the scan read |
+| Coverage | What each OWASP category evaluated and which resource kinds could not be read |
+| Images and packages | Affected packages for each image. Requires `--images`. |
 | Code security | Issues with source context. Requires `--code PATH`. |
-| ML insights | Unusual workloads and identities, with the features that explain them |
+| Unusual settings | Unusual workloads and identities, with the features that explain them |
 
-Press `/` to search the current list and `Ctrl+K` (`Cmd+K` on macOS) to open any page or finding. The dashboard follows the light or dark setting of your system, and the button in the top bar changes it.
+Press `Ctrl+K` (`Cmd+K` on macOS) to open any page, object, or finding, and `/` to search. Every chart also has a table, and works with the keyboard. The console follows the light or dark setting of your system, and the button in the top bar changes it.
+
+### History
+
+KubeHunt stores its history in one SQLite file in the user configuration directory, or in the directory of `--data`. Only your account can read the directory. `--ephemeral` keeps everything in memory instead.
+
+A finding keeps its identity across scans, with three states:
+
+| State | Meaning |
+| --- | --- |
+| Open | The last scan saw it |
+| Resolved | A complete scan of the same scope proved that it is gone. If it returns, it is the same record with a counter, not a new finding. |
+| Not observed | The last scan could not check it, for example because a permission is missing. It still counts as open. |
+
+A failed or interrupted scan is recorded and changes no finding. By default, KubeHunt keeps complete scan results for 90 days, measurements for 15 months, and audit records for 365 days. **Settings > Retention** changes these periods.
+
+### Search
+
+```text
+severity:(critical OR high) namespace:prod-* -team:platform risk:>=70 first_seen:>=-7d
+```
+
+A space means AND. Use `OR`, parentheses, a minus sign to exclude, `*` for any text, and `>`, `>=`, `<`, `<=` for numbers and times. The search box completes fields and values, and points at the exact place of a mistake. **Views** saves a list with its columns and chart.
+
+### Dashboards
+
+The editor has 17 types of widgets, such as time series, top lists, heatmaps, treemaps, flows, and forecasts. Move and resize them with the mouse, or with the arrow keys and `Shift`. Each save keeps the version before for 90 days, so you can restore it. A click on a point opens the list of exactly the findings behind it. TV mode shows one dashboard or several in rotation.
+
+Two kinds of statistics help you to look at the right place. They never create a finding and never change a severity:
+
+- **Unusual increases** compares each day with the days before. On 10,000 random series without any real change, it marked 1.64% of the days, so expect a false mark now and then. You can mark a day as expected.
+- **Forecast** continues the current trend and shows a range. It stays empty while there is no clear trend.
+
+### Several clusters and scheduled scans
+
+```bash
+kubehunt serve --context production --context staging --schedule 6h --images
+```
+
+For different settings per cluster, list them in a file and use `--config clusters.yaml`:
+
+```yaml
+clusters:
+  - name: production
+    context: prod-admin
+    kubeconfig: /etc/kubehunt/kubeconfig   # optional, like every field below
+    namespaces: [shop, payments]
+    schedule: "0 2 * * *"                  # an interval such as 6h, or a cron expression
+    timezone: Europe/Istanbul
+    images: true
+    allowPartial: true
+  - name: staging
+    context: staging
+    schedule: 12h
+```
+
+The shortest interval is five minutes. A scan that would overlap the previous one is skipped and recorded. After a failure, KubeHunt tries again with growing pauses of up to one hour. The other clusters continue. A cluster without a successful scan for twice its interval is shown as stale. KubeHunt never copies cluster credentials to its database.
+
+### Accounts and roles
+
+Without accounts, the console accepts only loopback addresses. Before you put it on a network, create an administrator and turn on accounts and HTTPS. KubeHunt refuses to start on any other address without both.
+
+```bash
+kubehunt user create ada --role admin
+kubehunt serve --auth --listen 0.0.0.0:8443 --tls-cert tls.crt --tls-key tls.key \
+  --external-url https://kubehunt.example.com:8443
+```
+
+| Role | Can do |
+| --- | --- |
+| Viewer | Read findings, dashboards, and reports |
+| Analyst | Also start scans, verify paths, use AI analysis, and share dashboards |
+| Admin | Also manage users, keys, schedules, and retention, and read the audit trail |
+
+A viewer or analyst can be limited to namespaces or teams. The rest of the cluster then does not appear in lists, counts, search, exports, or the API. Pages that only make sense for a whole cluster are closed to that person. Such a role also cannot start scans.
+
+For single sign-on, register `https://YOUR-ADDRESS/login/callback` at your OpenID Connect provider and add:
+
+```bash
+  --oidc-issuer https://id.example.com --oidc-client-id kubehunt \
+  --oidc-client-secret env:KUBEHUNT_OIDC_SECRET \
+  --oidc-group-role security=admin --oidc-group-role developers=viewer
+```
+
+A person whose groups have no role cannot enter. Secrets are accepted only as `env:NAME` or `file:/path`, never on the command line. Sessions end after 30 minutes without use, and after eight hours in any case.
+
+### Audit trail
+
+KubeHunt records sign-ins, refused requests, and every change, export, and scan, with the person, address, and time. The record is part of the same transaction as the change. Each record contains the hash of the one before, so `kubehunt audit verify` finds a record that somebody edited or removed. The chain does not stop a person who can write to the database file and recalculates every hash. If you need protection from that person, export the records regularly.
+
+### REST API
+
+Create a key in **Settings > API keys**. KubeHunt shows it once and stores only its hash.
+
+```bash
+curl -H "Authorization: Bearer $KUBEHUNT_KEY" \
+  "https://kubehunt.example.com/api/v1/findings?q=severity:critical&limit=100"
+```
+
+A key has scopes and an expiry date of at most 365 days, and it can never do more than its owner. The complete description is an OpenAPI 3.1 document at `/api/v1/openapi.json`. Version 1 only gains fields. Each key can send 300 requests in a minute.
+
+`/metrics` has counts in the Prometheus format: `kubehunt_findings_open`, `kubehunt_last_successful_scan_timestamp_seconds`, and `kubehunt_scan_failures_in_a_row`. It never names an object, and it needs a key when accounts are on.
 
 ## Container images
 
@@ -279,7 +380,7 @@ Model agreement is not proof: AI hypotheses never change deterministic findings
 or CI outcomes. Kubernetes verification checks supported configuration relationships,
 not exploitability.
 
-The dashboard includes the same findings and terminal output as `scan cluster`. When correlation produces an evidence-backed attack path, it also renders the directed path as a graph. No graph is shown as a successful result: an empty attack-path section means the scanner did not have every required supported relationship for a correlation.
+The console includes the same findings and terminal output as `scan cluster`. When correlation produces an evidence-backed attack path, it also renders the directed path as a graph. No graph is shown as a successful result: an empty attack-path section means the scanner did not have every required supported relationship for a correlation.
 
 ### Optional AI-assisted attack paths
 
@@ -337,6 +438,8 @@ kubehunt scan cluster [flags]
 kubehunt scan image [REFERENCE...] [flags]
 kubehunt scan code [PATH] [flags]
 kubehunt serve [flags]
+kubehunt user create NAME --role ROLE
+kubehunt audit verify
 kubehunt db update [flags]
 kubehunt version
 ```
@@ -364,7 +467,21 @@ Namespace filtering applies to namespaced resources. Cluster-scoped resources su
 
 `scan image` accepts the database and report flags, and `--input <archive>`. `scan code` accepts the report flags.
 
-`serve` accepts the same flags as `scan cluster`, except the report flags, plus `--listen <address>`, which defaults to `127.0.0.1:8080`. Only loopback addresses are accepted. Use an SSH tunnel or another authenticated local access mechanism instead of exposing the unauthenticated dashboard on a network interface.
+`serve` accepts the same flags as `scan cluster`, except the report flags, and these:
+
+| Flag | Description |
+| --- | --- |
+| `--listen <address>` | Address of the console. Defaults to `127.0.0.1:8080`. |
+| `--context <name>` | Repeat it to scan more than one cluster. |
+| `--config <path>` | Read the clusters from a YAML file. |
+| `--schedule <text>`, `--timezone <name>` | Repeat the scans, and show dates in this time zone. |
+| `--data <path>`, `--ephemeral` | Where to keep the history, or keep it in memory only. |
+| `--auth` | Ask people to sign in. |
+| `--tls-cert <path>`, `--tls-key <path>` | Serve HTTPS. |
+| `--external-url <url>` | The address that people open. |
+| `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret` | The OpenID Connect provider. |
+| `--oidc-groups-claim`, `--oidc-group-role`, `--oidc-name` | Where to find groups, their roles, and the label of the button. |
+| `--no-password-sign-in` | Accept only single sign-on. |
 
 ### Managed-cluster credentials
 
@@ -648,9 +765,10 @@ A role from an earlier version without ReplicaSets, Jobs, and CronJobs keeps wor
 - **No Secret collection:** Secret objects and values do not enter the current inventory.
 - **No active exploitation:** KubeHunt reads configuration; it does not execute commands in workloads, probe services, mint tokens, or mutate resources.
 - **No probabilistic adjudication:** rules and correlations are deterministic. ML insights and optional AI analysis stay separate, and they never decide findings, severity, or exit status.
-- **Outgoing connections:** the cluster scan connects only to the Kubernetes API. `--images` also connects to registries and downloads public advisory data. AI analysis connects to the provider that you enter, after you agree.
+- **Outgoing connections:** the cluster scan connects only to the Kubernetes API. `--images` also connects to registries and downloads public advisory data. AI analysis connects to the provider that you enter, after you agree. Single sign-on connects to your identity provider.
 - **Safe kubeconfig default:** local credential plugins require an explicit trust opt-in.
-- **Local web boundary:** the embedded dashboard listens only on loopback, keeps reports in memory, disables browser caching, escapes cluster-controlled text, and uses a per-process token for rescan requests.
+- **Web boundary:** the console listens only on loopback unless accounts and HTTPS are on. Every address names the permission that it needs, and an address without one is refused. The console disables browser caching, escapes text from the cluster, sends a strict content security policy, and protects every change with a token and an origin check.
+- **Private history:** the database holds names and settings of cluster objects, but no Secret values and no cluster credentials. Passwords are stored as Argon2id hashes, and sessions and API keys as SHA-256 hashes.
 
 Kubernetes resource names, labels, annotations, user names, group names, and server hostnames can still be sensitive. Review and redact terminal output before sharing it publicly.
 
@@ -666,7 +784,7 @@ CLI
   -> network reachability graph
   -> optional image and source code scanners
   -> risk score and ML insights
-  -> terminal, JSON, or SARIF report, or loopback-only web dashboard
+  -> terminal, JSON, or SARIF report, or history, analytics, and web console
 ```
 
 The main boundaries are kept separate:
