@@ -59,27 +59,56 @@ type Engine struct {
 	// findings follows it.
 	Filter query.Query
 
-	facts map[string][]store.Fact
+	facts map[string]loaded
 	scans []store.Scan
 	since time.Time
 	first time.Time
 	marks map[[2]string]bool
 }
 
+// loaded holds the periods of one selection with the fields that were read.
+type loaded struct {
+	fields []string
+	facts  []store.Fact
+}
+
+// usual are the groups that a page often shows next to each other. Reading them
+// together takes one query instead of one for each chart.
+var usual = []string{"severity", "namespace", "team", "category", "cluster"}
+
 // load reads every period, so one query serves every range on a page.
 func (engine *Engine) load(ctx context.Context, selection query.Query, groups []string) ([]store.Fact, error) {
-	key := selection.String() + "\x00" + strings.Join(groups, "\x00")
-	if facts, loaded := engine.facts[key]; loaded {
-		return facts, nil
+	key := selection.String()
+	full, found := engine.facts[key]
+	missing := slices.ContainsFunc(groups, func(name string) bool { return !slices.Contains(full.fields, name) })
+	if !found || missing {
+		full = loaded{fields: slices.Clone(usual)}
+		for _, name := range groups {
+			if !slices.Contains(full.fields, name) {
+				full.fields = append(full.fields, name)
+			}
+		}
+		var err error
+		if full.facts, err = engine.Store.FindingFacts(ctx, store.FindingQuery{Query: selection, Access: engine.Access, Cluster: engine.Cluster, Now: engine.Now}, full.fields, time.Time{}); err != nil {
+			return nil, err
+		}
+		if engine.facts == nil {
+			engine.facts = map[string]loaded{}
+		}
+		engine.facts[key] = full
 	}
-	facts, err := engine.Store.FindingFacts(ctx, store.FindingQuery{Query: selection, Access: engine.Access, Cluster: engine.Cluster, Now: engine.Now}, groups, time.Time{})
-	if err != nil {
-		return nil, err
+	positions := make([]int, len(groups))
+	for index, name := range groups {
+		positions[index] = slices.Index(full.fields, name)
 	}
-	if engine.facts == nil {
-		engine.facts = map[string][]store.Fact{}
+	facts, names := slices.Clone(full.facts), make([]string, len(groups)*len(full.facts))
+	for index := range facts {
+		own := names[index*len(groups) : (index+1)*len(groups) : (index+1)*len(groups)]
+		for position, field := range positions {
+			own[position] = facts[index].Groups[field]
+		}
+		facts[index].Groups = own
 	}
-	engine.facts[key] = facts
 	return facts, nil
 }
 
@@ -272,11 +301,15 @@ func end(to, now time.Time) int64 {
 
 // distinct keeps one period for each finding, as a list does.
 func distinct(facts []*store.Fact) []*store.Fact {
-	seen := make(map[string]bool, len(facts))
+	highest := -1
+	for _, fact := range facts {
+		highest = max(highest, fact.Number)
+	}
+	seen := make([]bool, highest+1)
 	result := make([]*store.Fact, 0, len(facts))
 	for _, fact := range facts {
-		if !seen[fact.ID] {
-			seen[fact.ID] = true
+		if !seen[fact.Number] {
+			seen[fact.Number] = true
 			result = append(result, fact)
 		}
 	}
@@ -362,13 +395,17 @@ func (engine *Engine) Timeline(ctx context.Context, request Request) ([]Series, 
 	if err != nil {
 		return nil, err
 	}
+	limits := make([][2]int64, len(span.Buckets))
+	for position, bucket := range span.Buckets {
+		limits[position] = [2]int64{bucket.From.UnixMilli(), end(bucket.To, engine.Now)}
+	}
 	buckets := map[string][][]*store.Fact{}
 	var order []*group
 	for index := range facts {
 		fact := &facts[index]
 		key := strings.Join(fact.Groups, "\x00")
-		for position, bucket := range span.Buckets {
-			if !metric.includes(fact, bucket.From.UnixMilli(), end(bucket.To, engine.Now)) {
+		for position, limit := range limits {
+			if !metric.includes(fact, limit[0], limit[1]) {
 				continue
 			}
 			if buckets[key] == nil {

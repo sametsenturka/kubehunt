@@ -8,6 +8,7 @@ import (
 	"html"
 	"html/template"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -495,4 +496,15 @@ func Spark(points []*float64, width, height int) template.HTML {
 	area = line + "V" + strconv.Itoa(height) + "H" + short(x(started)) + "Z"
 	svg.add(`<path class="wash" d="%s"/><path class="stroke" d="%s"/>`, area, line)
 	return svg.done()
+}
+
+var anchors = regexp.MustCompile(`</?a\b[^>]*>`)
+
+// Standalone turns a chart into a file of its own. The links are left out,
+// because they only work inside the console.
+func Standalone(chart template.HTML, style string) []byte {
+	drawn := anchors.ReplaceAllString(string(chart), "")
+	drawn = strings.Replace(drawn, "<svg ", `<svg xmlns="http://www.w3.org/2000/svg" `, 1)
+	end := strings.Index(drawn, ">") + 1
+	return []byte(drawn[:end] + "<style><![CDATA[" + style + "]]></style>" + drawn[end:] + "\n")
 }

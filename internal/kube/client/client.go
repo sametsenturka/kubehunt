@@ -93,6 +93,20 @@ func (DefaultProvider) Connect(_ context.Context, options Options) (Connection, 
 	}, nil
 }
 
+// CurrentContext returns the default context of a kubeconfig, or "" if there is
+// none.
+func CurrentContext(kubeconfig string) string {
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	if kubeconfig != "" {
+		rules.ExplicitPath = kubeconfig
+	}
+	config, err := rules.Load()
+	if err != nil {
+		return ""
+	}
+	return config.CurrentContext
+}
+
 func validateClusterTransport(server string, insecureSkipTLSVerify bool) error {
 	if insecureSkipTLSVerify {
 		return fmt.Errorf("insecure-skip-tls-verify is not allowed")

@@ -269,11 +269,11 @@ func suffix(metric *analytics.Metric) string {
 }
 
 func (renderer *Renderer) name(field, value string) string {
+	if renderer.Label != nil {
+		value = renderer.Label(field, value)
+	}
 	if value == "" {
 		return "None"
-	}
-	if renderer.Label != nil {
-		return renderer.Label(field, value)
 	}
 	return value
 }

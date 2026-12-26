@@ -132,6 +132,11 @@ func (query Query) Without(field string) Query {
 	return Query{query.schema, slices.Delete(slices.Clone(query.root), index, index+1)}
 }
 
+// Drop removes every condition that uses a field.
+func (query Query) Drop(field string) Query {
+	return Query{query.schema, slices.DeleteFunc(slices.Clone(query.root), func(part node) bool { return mentions(part, field) })}
+}
+
 // And joins two queries on the same kind of record.
 func (query Query) And(other Query) Query {
 	if query.schema == nil {
@@ -156,4 +161,9 @@ func mentions(item node, field string) bool {
 		return item.field.Name == field
 	}
 	return false
+}
+
+// Contains keeps the records with a text in one of the text fields.
+func (query Query) Contains(words string) Query {
+	return Query{query.schema, append(slices.Clone(query.root), text{words})}
 }

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -99,6 +100,14 @@ func (database *Database) progress(format string, values ...any) {
 // files older than a day unless the database is offline.
 func (database *Database) Load(ctx context.Context, ecosystems []string) error {
 	return database.load(ctx, ecosystems, false)
+}
+
+// Downloaded returns the ecosystems with local data.
+func (database *Database) Downloaded() []string {
+	return slices.DeleteFunc(slices.Clone(Ecosystems), func(ecosystem string) bool {
+		_, err := os.Stat(filepath.Join(database.Dir, "osv-"+ecosystem+".gob.gz"))
+		return err != nil
+	})
 }
 
 // Update downloads everything again.

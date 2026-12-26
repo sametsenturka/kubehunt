@@ -190,7 +190,7 @@ func facetColumn(field *query.Field) string {
 // natural order wins over the count for fields such as severity.
 func (store *Store) FindingFacet(ctx context.Context, selection FindingQuery, name string) ([]Count, error) {
 	field := FindingSchema.Field(name)
-	if field == nil || !field.Facet {
+	if field == nil || !field.Facet && !field.Groupable() {
 		return nil, fmt.Errorf("the field %q has no facet: %w", name, ErrNotFound)
 	}
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
@@ -206,10 +206,24 @@ func (store *Store) FindingFacet(ctx context.Context, selection FindingQuery, na
 	return counts, err
 }
 
+// RuleTitles returns the title of each rule that has found something.
+func (store *Store) RuleTitles(ctx context.Context) (map[string]string, error) {
+	titles := map[string]string{}
+	err := store.query(ctx, func(rows *sql.Rows) error {
+		var rule, title string
+		err := rows.Scan(&rule, &title)
+		titles[rule] = title
+		return err
+	}, `SELECT rule, MAX(title) FROM findings WHERE source != ? GROUP BY rule`, SourceVulnerability)
+	return titles, err
+}
+
 // Fact is one period in which a finding was open, for analytics. Groups holds
 // the values of the requested fields.
 type Fact struct {
-	ID        string
+	// Number counts the findings of one answer from 0. Two periods of the same
+	// finding have the same number.
+	Number    int
 	Object    string
 	Groups    []string
 	Risk      int
@@ -239,25 +253,40 @@ func (store *Store) FindingFacts(ctx context.Context, selection FindingQuery, fi
 	conditions.add("(d.closed_at IS NULL OR d.closed_at >= ?)", millis(start))
 	where, arguments := conditions.where()
 	var facts []Fact
-	names := map[string]string{}
+	// Few distinct values repeat many times, so each is copied only once.
+	names, numbers := map[string]string{}, map[int64]int{}
+	keep := func(value sql.RawBytes) string {
+		name, known := names[string(value)]
+		if !known {
+			name = string(value)
+			names[name] = name
+		}
+		return name
+	}
+	var row int64
+	var object sql.RawBytes
+	values := make([]sql.RawBytes, len(fields))
 	err := store.query(ctx, func(rows *sql.Rows) error {
 		fact := Fact{Groups: make([]string, len(fields))}
-		targets := []any{&fact.ID, &fact.Object, &fact.Risk, &fact.FirstSeen, &fact.Resolved, &fact.Opened, &fact.Baseline, &fact.Closed}
-		for index := range fact.Groups {
-			targets = append(targets, &fact.Groups[index])
+		targets := []any{&row, &object, &fact.Risk, &fact.FirstSeen, &fact.Resolved, &fact.Opened, &fact.Baseline, &fact.Closed}
+		for index := range values {
+			targets = append(targets, &values[index])
 		}
 		if err := rows.Scan(targets...); err != nil {
 			return err
 		}
-		for index, value := range fact.Groups {
-			// Few distinct values repeat many times.
-			if _, known := names[value]; !known {
-				names[value] = value
-			}
-			fact.Groups[index] = names[value]
+		fact.Object = keep(object)
+		for index, value := range values {
+			fact.Groups[index] = keep(value)
 		}
+		number, known := numbers[row]
+		if !known {
+			number = len(numbers)
+			numbers[row] = number
+		}
+		fact.Number = number
 		facts = append(facts, fact)
 		return nil
-	}, `SELECT f.id, f.cluster_id || ' ' || f.object, f.risk, f.first_seen, COALESCE(f.resolved_at, 0), d.opened_at, d.baseline, COALESCE(d.closed_at, 0)`+strings.Join(columns, "")+findingTables+` JOIN finding_periods d ON d.finding_id = f.id`+where, arguments...)
+	}, `SELECT f.rowid, f.cluster_id || ' ' || f.object, f.risk, f.first_seen, COALESCE(f.resolved_at, 0), d.opened_at, d.baseline, COALESCE(d.closed_at, 0)`+strings.Join(columns, "")+findingTables+` JOIN finding_periods d ON d.finding_id = f.id`+where, arguments...)
 	return facts, err
 }

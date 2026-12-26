@@ -23,7 +23,7 @@ const (
 	// Columns is the width of the grid.
 	Columns = 12
 
-	maxWidgets   = 50
+	MaxWidgets   = 50
 	maxHeight    = 16
 	maxText      = 4000
 	maxVariables = 8
@@ -173,8 +173,8 @@ func (definition *Definition) normalize() error {
 			return err
 		}
 	}
-	if len(definition.Widgets) > maxWidgets {
-		return fmt.Errorf("a dashboard can have at most %d widgets", maxWidgets)
+	if len(definition.Widgets) > MaxWidgets {
+		return fmt.Errorf("a dashboard can have at most %d widgets", MaxWidgets)
 	}
 	seen := map[string]bool{}
 	for index := range definition.Widgets {

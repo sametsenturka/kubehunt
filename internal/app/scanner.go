@@ -237,6 +237,34 @@ func ScanImageSource(ctx context.Context, options ImageOptions, source image.Sou
 	return supply.Scanner{Source: source, Database: database, IgnoreUnfixed: options.IgnoreUnfixed}.Scan(ctx, requests)
 }
 
+// RefreshVulnerabilities downloads the vulnerability data that earlier scans
+// used. Without earlier data it does nothing, because the first scan knows best
+// what it needs.
+func RefreshVulnerabilities(ctx context.Context, options ImageOptions) error {
+	database, err := vulndb.New(options.DatabaseDir)
+	if err != nil {
+		return err
+	}
+	ecosystems := database.Downloaded()
+	if len(ecosystems) == 0 {
+		return nil
+	}
+	return database.Update(ctx, ecosystems)
+}
+
+// ContextName is the name that history uses for a cluster without a name of its
+// own. A default context is resolved now, so that another default later does
+// not mix two clusters.
+func ContextName(options ScanOptions) string {
+	if options.Context != "" {
+		return options.Context
+	}
+	if name := kubeclient.CurrentContext(options.Kubeconfig); name != "" {
+		return name
+	}
+	return "current context"
+}
+
 func displayClusterName(metadata domain.ClusterMetadata) string {
 	if metadata.Name != "" {
 		return metadata.Name
