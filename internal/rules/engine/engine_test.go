@@ -76,6 +76,51 @@ func TestEngineContinuesAfterRuleError(t *testing.T) {
 	}
 }
 
+func TestEngineCoverageFollowsCollectionGaps(t *testing.T) {
+	t.Parallel()
+
+	pods := testRule{metadata: validMetadata("TEST-001"), findings: []domain.Finding{{
+		Resource: domain.ResourceReference{APIVersion: "v1", Kind: "Pod", Name: "pod"},
+		Evidence: []domain.Evidence{{Field: "spec.hostPID", Value: "true", Message: "spec.hostPID=true"}},
+	}}}
+	templates := testRule{metadata: validMetadata("TEST-002")}
+	templates.metadata.RequiredCapabilities = []domain.CapabilityID{domain.CapabilityWorkloadTemplatesList}
+	ruleEngine, err := engine.New(pods, templates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name                    string
+		gaps                    []domain.ResourceKind
+		category, first, second domain.CoverageStatus
+		findings                int
+	}{
+		{"complete", nil, domain.CoverageEvaluated, domain.CoverageEvaluated, domain.CoverageEvaluated, 1},
+		{"some templates missing", []domain.ResourceKind{domain.KindJobs}, domain.CoveragePartial, domain.CoverageEvaluated, domain.CoveragePartial, 1},
+		{"required kind missing", []domain.ResourceKind{domain.KindPods}, domain.CoveragePartial, domain.CoverageNotAssessed, domain.CoverageEvaluated, 0},
+		{"unrelated kind missing", []domain.ResourceKind{domain.KindIngresses}, domain.CoverageEvaluated, domain.CoverageEvaluated, domain.CoverageEvaluated, 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var state domain.ClusterState
+			for _, kind := range test.gaps {
+				state.Gaps = append(state.Gaps, domain.CollectionGap{Kind: kind, Reason: "forbidden"})
+			}
+			coverage := ruleEngine.Coverage(state)
+			if len(coverage) != 1 || len(coverage[0].Rules) != 2 {
+				t.Fatalf("coverage = %+v", coverage)
+			}
+			if got := coverage[0]; got.Status != test.category || got.Rules[0].Status != test.first || got.Rules[1].Status != test.second {
+				t.Errorf("coverage = %+v", got)
+			}
+			findings, err := ruleEngine.Evaluate(context.Background(), state)
+			if err != nil || len(findings) != test.findings {
+				t.Errorf("findings = %d, error = %v, want %d", len(findings), err, test.findings)
+			}
+		})
+	}
+}
+
 func validMetadata(id string) rules.Metadata {
 	return rules.Metadata{
 		ID:                    id,

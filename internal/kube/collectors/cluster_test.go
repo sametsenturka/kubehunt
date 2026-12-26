@@ -195,6 +195,60 @@ func TestClusterCollectorReturnsContextualCollectionErrors(t *testing.T) {
 	}
 }
 
+func forbid(client *fake.Clientset, resources ...string) {
+	for _, resource := range resources {
+		client.PrependReactor("list", resource, func(ktesting.Action) (bool, runtime.Object, error) {
+			return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: resource}, "", errors.New("user system:serviceaccount:audit:reader cannot list"))
+		})
+	}
+}
+
+func TestClusterCollectorReportsAdditiveKindsAsGaps(t *testing.T) {
+	t.Parallel()
+
+	client := fake.NewSimpleClientset()
+	forbid(client, "replicasets", "jobs", "cronjobs")
+	state, err := NewClusterCollector().Collect(context.Background(), client, domain.ClusterMetadata{}, Scope{})
+	if err != nil {
+		t.Fatalf("Collect() error = %v, want the older reader role to keep working", err)
+	}
+	if len(state.Gaps) != 3 {
+		t.Fatalf("gaps = %+v, want ReplicaSets, Jobs, and CronJobs", state.Gaps)
+	}
+	for _, gap := range state.Gaps {
+		if !strings.HasPrefix(gap.Reason, "forbidden") || strings.Contains(gap.Reason, "system:serviceaccount") {
+			t.Errorf("gap reason = %q, want the classification without the scanner identity", gap.Reason)
+		}
+	}
+}
+
+func TestClusterCollectorAllowsPartialInventoryOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+
+	client := fake.NewSimpleClientset()
+	forbid(client, "networkpolicies")
+	if _, err := NewClusterCollector().Collect(context.Background(), client, domain.ClusterMetadata{}, Scope{}); err == nil {
+		t.Fatal("Collect() error = nil, want an error for a required kind")
+	}
+	state, err := NewClusterCollector().Collect(context.Background(), client, domain.ClusterMetadata{}, Scope{AllowPartial: true})
+	if err != nil || len(state.Gaps) != 1 || state.Gaps[0].Kind != domain.KindNetworkPolicies {
+		t.Fatalf("Collect() gaps = %+v, error = %v", state.Gaps, err)
+	}
+	if _, found := state.Collections[domain.KindNetworkPolicies]; found {
+		t.Error("a kind that was not read is listed as collected")
+	}
+}
+
+func TestClusterCollectorFailsWhenNothingCanBeRead(t *testing.T) {
+	t.Parallel()
+
+	client := fake.NewSimpleClientset()
+	forbid(client, "*")
+	if _, err := NewClusterCollector().Collect(context.Background(), client, domain.ClusterMetadata{}, Scope{AllowPartial: true}); err == nil {
+		t.Fatal("Collect() error = nil, want an error for an empty inventory")
+	}
+}
+
 func inventoryObjects(privileged *bool) []runtime.Object {
 	selector := metav1.LabelSelector{MatchLabels: map[string]string{"app": "demo"}}
 	podSpec := corev1.PodSpec{Containers: []corev1.Container{{
