@@ -148,6 +148,8 @@ type CaseFilter struct {
 	Ready  bool
 	// Finding selects the cases with this finding.
 	Finding string
+	// Entity selects the cases with a finding on this entity.
+	Entity int64
 	// Before continues a list after the case with this number.
 	Before int64
 	Limit  int
@@ -170,6 +172,9 @@ func (filter CaseFilter) conditions() conditions {
 	}
 	if filter.Finding != "" {
 		conditions.add("EXISTS (SELECT 1 FROM case_findings l WHERE l.case_id = c.id AND l.finding_id = ?)", filter.Finding)
+	}
+	if filter.Entity != 0 {
+		conditions.add("EXISTS (SELECT 1 FROM case_findings l JOIN entity_findings e ON e.finding_id = l.finding_id WHERE l.case_id = c.id AND e.entity_id = ?)", filter.Entity)
 	}
 	return conditions
 }

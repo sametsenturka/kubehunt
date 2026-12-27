@@ -320,12 +320,26 @@ func Scatter(width, height int, summary, horizontal, vertical string, dots []Dot
 	}
 	svg.add(`<text class="axis" x="%v" y="%d" text-anchor="end">%s</text>`, right, height-6, horizontal)
 	ordered := slices.SortedStableFunc(slices.Values(dots), func(left, right Dot) int { return cmp.Compare(right.X*right.Y, left.X*left.Y) })
-	for index, dot := range ordered {
+	// The most important dots are on top, and only they have a name.
+	var named []Dot
+	for _, dot := range slices.Backward(ordered) {
 		label := fmt.Sprintf("%s: %s %s, %s %s", dot.Name, horizontal, Exact(dot.X), vertical, Exact(dot.Y))
 		svg.add(`<a href="%s" aria-label="%s"><g class="color-1"><title>%s</title><circle class="hit" cx="%v" cy="%v" r="12"/><circle class="dot" cx="%v" cy="%v" r="5"/></g></a>`, dot.Link, label, label, x(dot.X), y(dot.Y), x(dot.X), y(dot.Y))
-		if index < 3 && x(dot.X)+10+float64(len(dot.Name))*characterWidth < right {
-			svg.add(`<text class="node-name" x="%v" y="%v">%s</text>`, x(dot.X)+10, y(dot.Y)+4, dot.Name)
+	}
+	for _, dot := range ordered[:min(3, len(ordered))] {
+		wide := float64(len(dot.Name)) * characterWidth
+		if slices.ContainsFunc(named, func(other Dot) bool { return math.Abs(y(other.Y)-y(dot.Y)) < 14 }) {
+			continue
 		}
+		switch at := x(dot.X); {
+		case at+10+wide < right:
+			svg.add(`<text class="node-name" x="%v" y="%v">%s</text>`, at+10, y(dot.Y)+4, dot.Name)
+		case at-10-wide > left:
+			svg.add(`<text class="node-name" x="%v" y="%v" text-anchor="end">%s</text>`, at-10, y(dot.Y)+4, dot.Name)
+		default:
+			continue
+		}
+		named = append(named, dot)
 	}
 	return svg.done()
 }

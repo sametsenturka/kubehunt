@@ -80,16 +80,6 @@ func PathIDs(cluster string, path domain.Finding) []string {
 	return ids
 }
 
-// repository removes the tag and the digest from an image reference. A new tag
-// of the same image is the same object.
-func repository(reference string) string {
-	name, _, _ := strings.Cut(reference, "@")
-	if colon := strings.LastIndex(name, ":"); colon > strings.LastIndex(name, "/") {
-		name = name[:colon]
-	}
-	return name
-}
-
 // VulnerabilityDetails is the payload of a vulnerability finding.
 type VulnerabilityDetails struct {
 	domain.Vulnerability
@@ -98,9 +88,16 @@ type VulnerabilityDetails struct {
 	Workloads []domain.ResourceReference `json:"workloads,omitempty"`
 }
 
+// observed is a finding with the results that it came from.
+type observed struct {
+	store.Finding
+	posture   *domain.Finding
+	workloads []domain.ResourceReference
+}
+
 // observe lists the findings of one scan. Results with the same identity are
 // one finding with the evidence of all of them.
-func observe(result domain.ScanResult, owners *ownership.Index) []store.Finding {
+func observe(result domain.ScanResult, owners *ownership.Index) []observed {
 	exposed := map[string]bool{}
 	if result.Network != nil {
 		for _, node := range result.Network.Nodes {
@@ -108,8 +105,8 @@ func observe(result domain.ScanResult, owners *ownership.Index) []store.Finding 
 		}
 	}
 	byKey := map[string]int{}
-	var findings []store.Finding
-	add := func(item store.Finding) (index int, added bool) {
+	var findings []observed
+	add := func(item observed) (index int, added bool) {
 		if index, found := byKey[item.Key]; found {
 			return index, false
 		}
@@ -118,7 +115,6 @@ func observe(result domain.ScanResult, owners *ownership.Index) []store.Finding 
 		return len(findings) - 1, true
 	}
 
-	posture := map[int]*domain.Finding{}
 	for _, finding := range result.Findings {
 		resource := finding.Resource
 		item := store.Finding{
@@ -133,14 +129,13 @@ func observe(result domain.ScanResult, owners *ownership.Index) []store.Finding 
 			item.Source = store.SourcePath
 		}
 		item.Key = postureKey(finding.RuleID, resource, finding.Evidence, finding.AttackPath)
-		index, added := add(item)
+		copied := finding
+		copied.Evidence = slices.Clone(finding.Evidence)
+		index, added := add(observed{Finding: item, posture: &copied})
 		if added {
-			copied := finding
-			copied.Evidence = slices.Clone(finding.Evidence)
-			posture[index] = &copied
 			continue
 		}
-		merged := posture[index]
+		merged := findings[index].posture
 		for _, evidence := range finding.Evidence {
 			if !slices.Contains(merged.Evidence, evidence) {
 				merged.Evidence = append(merged.Evidence, evidence)
@@ -151,8 +146,8 @@ func observe(result domain.ScanResult, owners *ownership.Index) []store.Finding 
 		}
 		findings[index].Risk = max(findings[index].Risk, item.Risk)
 	}
-	for index, finding := range posture {
-		findings[index].Payload = payload(finding)
+	for index := range findings {
+		findings[index].Payload = payload(findings[index].posture)
 	}
 
 	if result.Images != nil {
@@ -160,11 +155,11 @@ func observe(result domain.ScanResult, owners *ownership.Index) []store.Finding 
 	}
 	if result.Code != nil {
 		for _, finding := range result.Code.Findings {
-			_, _ = add(store.Finding{
+			_, _ = add(observed{Finding: store.Finding{
 				Key: key(store.SourceCode, finding.RuleID, finding.Fingerprint), Source: store.SourceCode, Rule: finding.RuleID, Title: finding.Title,
 				Severity: string(finding.Severity), Category: finding.CWE, Kind: "File", Name: finding.Path, Object: finding.Path,
 				Risk: severityRisk(finding.Severity), Scope: []string{result.Code.Root}, Payload: payload(finding),
-			})
+			}})
 		}
 	}
 	for index := range findings {
@@ -182,7 +177,7 @@ func severityRisk(severity domain.Severity) int {
 
 // observeImages reports a vulnerability once per namespace that runs the image,
 // because each namespace can have another owner.
-func observeImages(result domain.ScanResult, owners *ownership.Index, exposed map[string]bool, add func(store.Finding) (int, bool)) {
+func observeImages(result domain.ScanResult, owners *ownership.Index, exposed map[string]bool, add func(observed) (int, bool)) {
 	images := slices.Clone(result.Images.Images)
 	slices.SortStableFunc(images, func(left, right domain.ImageReport) int { return cmp.Compare(left.Reference, right.Reference) })
 	for _, image := range images {
@@ -190,7 +185,7 @@ func observeImages(result domain.ScanResult, owners *ownership.Index, exposed ma
 		for _, workload := range image.Workloads {
 			byNamespace[workload.Namespace] = append(byNamespace[workload.Namespace], workload)
 		}
-		name := repository(image.Reference)
+		name := domain.Repository(image.Reference)
 		for namespace, workloads := range byNamespace {
 			team, public := "", false
 			for _, workload := range workloads {
@@ -204,13 +199,13 @@ func observeImages(result domain.ScanResult, owners *ownership.Index, exposed ma
 				if public {
 					risk += 10
 				}
-				_, _ = add(store.Finding{
+				_, _ = add(observed{workloads: workloads, Finding: store.Finding{
 					Key: key(store.SourceVulnerability, item.ID, namespace, name, item.Package, item.Path), Source: store.SourceVulnerability, Rule: item.ID,
 					Title: cmp.Or(item.Summary, item.ID+" in "+item.Package), Severity: string(item.Severity), Category: item.Ecosystem,
 					Kind: "Image", Namespace: namespace, Name: name, Object: name, Team: team, Risk: min(risk, 100), Exposed: public,
 					Image: image.Reference, Package: item.Package, FixAvailable: item.FixedVersion != "", KnownExploited: item.KnownExploited, CVSS: item.CVSS, EPSS: item.EPSS,
 					Scope: result.State.Cluster.NamespaceScope, Payload: payload(VulnerabilityDetails{item, image.Reference, image.Digest, workloads}),
-				})
+				}})
 			}
 		}
 	}

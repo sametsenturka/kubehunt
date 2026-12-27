@@ -34,7 +34,7 @@ func newEvidence(result domain.ScanResult) evidence {
 		for _, image := range result.Images.Images {
 			complete := image.Error == "" && len(image.NotAssessed) == 0 && image.Hidden == 0
 			for _, workload := range image.Workloads {
-				id := [2]string{workload.Namespace, repository(image.Reference)}
+				id := [2]string{workload.Namespace, domain.Repository(image.Reference)}
 				previous, seen := facts.images[id]
 				facts.images[id] = complete && (previous || !seen)
 			}

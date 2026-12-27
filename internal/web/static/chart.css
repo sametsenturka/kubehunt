@@ -45,3 +45,4 @@
 .gauge-value.state-good { stroke: var(--c-good); } .gauge-value.state-warning { stroke: var(--c-warning); } .gauge-value.state-bad { stroke: var(--c-bad); }
 .gauge-goal { stroke: var(--c-text); stroke-width: 2; }
 .chart .gauge-text { fill: var(--c-text); font-size: 26px; font-weight: 600; }
+.note line { stroke: var(--c-muted); stroke-dasharray: 3 3; } .note circle { fill: var(--c-muted); }

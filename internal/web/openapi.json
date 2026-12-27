@@ -2866,6 +2866,240 @@
         }
       }
     },
+    "/asset-risk": {
+      "get": {
+        "operationId": "listAssetRisk",
+        "summary": "Assets by risk, the highest score first",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "band",
+            "in": "query",
+            "description": "A range of scores. Repeat it for more than one.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              }
+            },
+            "explode": true
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "A kind, such as Deployment or Node. Repeat it for more than one.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explode": true
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "description": "Only these namespaces.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explode": true
+          },
+          {
+            "name": "importance",
+            "in": "query",
+            "description": "Marked, suggested, or neither. Repeat it for more than one.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "critical",
+                  "suggested",
+                  "other"
+                ]
+              }
+            },
+            "explode": true
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AssetRisk"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/asset-risk/{id}": {
+      "get": {
+        "operationId": "getAssetRisk",
+        "summary": "One asset with the parts of its score",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetRiskDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/asset-risk/{id}/decision": {
+      "put": {
+        "operationId": "decideAsset",
+        "summary": "Say if an asset is critical",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetRiskDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
     "/attack": {
       "get": {
         "operationId": "getAttackMap",
@@ -5521,6 +5755,422 @@
           }
         }
       },
+      "AssetRisk": {
+        "type": "object",
+        "description": "An asset with the score of its open findings.",
+        "required": [
+          "id",
+          "cluster_id",
+          "cluster",
+          "object",
+          "kind",
+          "namespace",
+          "name",
+          "team",
+          "exposed",
+          "reachable_workloads",
+          "signals",
+          "not_assessed",
+          "labeled_critical",
+          "decision",
+          "version",
+          "first_seen",
+          "last_seen",
+          "critical_asset",
+          "suggested_critical",
+          "score",
+          "score_is_minimum",
+          "score_if_not_muted",
+          "band",
+          "model",
+          "open_findings",
+          "muted_findings"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "exposed": {
+            "type": "boolean"
+          },
+          "reachable_workloads": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many workloads a workload can connect to. It is null for other kinds, and if the network was not assessed."
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A reason to think that the asset is critical.",
+              "required": [
+                "name",
+                "detail"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "exposed",
+                    "admin",
+                    "secrets",
+                    "dependency",
+                    "production"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "not_assessed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the last scan could not check about the asset."
+          },
+          "labeled_critical": {
+            "type": "boolean",
+            "description": "The label kubehunt.io/criticality marks it."
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "",
+              "critical",
+              "rejected"
+            ]
+          },
+          "decision_note": {
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag of the asset."
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "gone_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "critical_asset": {
+            "type": "boolean"
+          },
+          "suggested_critical": {
+            "type": "boolean"
+          },
+          "score": {
+            "type": "integer",
+            "description": "From 0 to 100."
+          },
+          "score_is_minimum": {
+            "type": "boolean",
+            "description": "The scan could not check everything, so the real score can be higher."
+          },
+          "score_if_not_muted": {
+            "type": "integer"
+          },
+          "band": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "open_findings": {
+            "type": "integer"
+          },
+          "muted_findings": {
+            "type": "integer"
+          }
+        }
+      },
+      "AssetRiskDetail": {
+        "type": "object",
+        "description": "An asset with the parts of its score.",
+        "required": [
+          "id",
+          "cluster_id",
+          "cluster",
+          "object",
+          "kind",
+          "namespace",
+          "name",
+          "team",
+          "exposed",
+          "reachable_workloads",
+          "signals",
+          "not_assessed",
+          "labeled_critical",
+          "decision",
+          "version",
+          "first_seen",
+          "last_seen",
+          "critical_asset",
+          "suggested_critical",
+          "score",
+          "score_is_minimum",
+          "score_if_not_muted",
+          "band",
+          "model",
+          "open_findings",
+          "muted_findings",
+          "critical_asset_points"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "exposed": {
+            "type": "boolean"
+          },
+          "reachable_workloads": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many workloads a workload can connect to. It is null for other kinds, and if the network was not assessed."
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A reason to think that the asset is critical.",
+              "required": [
+                "name",
+                "detail"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "exposed",
+                    "admin",
+                    "secrets",
+                    "dependency",
+                    "production"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "not_assessed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the last scan could not check about the asset."
+          },
+          "labeled_critical": {
+            "type": "boolean",
+            "description": "The label kubehunt.io/criticality marks it."
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "",
+              "critical",
+              "rejected"
+            ]
+          },
+          "decision_note": {
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag of the asset."
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "gone_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "critical_asset": {
+            "type": "boolean"
+          },
+          "suggested_critical": {
+            "type": "boolean"
+          },
+          "score": {
+            "type": "integer",
+            "description": "From 0 to 100."
+          },
+          "score_is_minimum": {
+            "type": "boolean",
+            "description": "The scan could not check everything, so the real score can be higher."
+          },
+          "score_if_not_muted": {
+            "type": "integer"
+          },
+          "band": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "open_findings": {
+            "type": "integer"
+          },
+          "muted_findings": {
+            "type": "integer"
+          },
+          "contributions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One root cause.",
+              "required": [
+                "finding_id",
+                "source",
+                "rule",
+                "title",
+                "severity",
+                "findings",
+                "points"
+              ],
+              "properties": {
+                "finding_id": {
+                  "type": "string",
+                  "description": "The riskiest finding with this cause."
+                },
+                "source": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string"
+                },
+                "findings": {
+                  "type": "integer",
+                  "description": "How many findings have this cause."
+                },
+                "points": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "critical_asset_points": {
+            "type": "number",
+            "description": "What the asset gets for being critical."
+          }
+        }
+      },
+      "AssetDecision": {
+        "type": "object",
+        "description": "What a person says about an asset.",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "rejected",
+              ""
+            ],
+            "description": "An empty text removes the decision."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
       "AttackMap": {
         "type": "object",
         "description": "The techniques of MITRE ATT&CK for containers.",
@@ -6923,6 +7573,7 @@
           "object",
           "team",
           "risk",
+          "critical_asset",
           "exposed",
           "fix_available",
           "known_exploited",
@@ -6987,6 +7638,10 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100
+          },
+          "critical_asset": {
+            "type": "boolean",
+            "description": "The finding is on an asset that the organization depends on."
           },
           "exposed": {
             "type": "boolean",
@@ -7154,6 +7809,7 @@
           "object",
           "team",
           "risk",
+          "critical_asset",
           "exposed",
           "fix_available",
           "known_exploited",
@@ -7219,6 +7875,10 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100
+          },
+          "critical_asset": {
+            "type": "boolean",
+            "description": "The finding is on an asset that the organization depends on."
           },
           "exposed": {
             "type": "boolean",
@@ -7607,6 +8267,7 @@
           "object",
           "team",
           "risk",
+          "critical_asset",
           "exposed",
           "fix_available",
           "known_exploited",
@@ -7674,6 +8335,10 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100
+          },
+          "critical_asset": {
+            "type": "boolean",
+            "description": "The finding is on an asset that the organization depends on."
           },
           "exposed": {
             "type": "boolean",

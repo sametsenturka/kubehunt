@@ -71,6 +71,9 @@ func (store *Store) Expire(ctx context.Context) error {
 			{`DELETE FROM findings WHERE state = 'resolved' AND resolved_at < ?`, []any{ago(retention.Measurements)}},
 			{`DELETE FROM resource_changes WHERE at < ?`, []any{ago(retention.Measurements)}},
 			{`DELETE FROM resources WHERE gone_at < ?`, []any{ago(retention.Snapshots)}},
+			{`DELETE FROM entities WHERE gone_at < ? AND mark = ''`, []any{ago(retention.Snapshots)}},
+			// The newest score stays, because later days without a row repeat it.
+			{`DELETE FROM entity_scores WHERE day < ? AND day < (SELECT MAX(n.day) FROM entity_scores n WHERE n.entity_id = entity_scores.entity_id)`, []any{ago(retention.Measurements)}},
 			{`DELETE FROM dashboard_versions WHERE at < ? AND version <> (SELECT version FROM dashboards WHERE id = dashboard_id)`, []any{ago(dashboardVersionDays)}},
 			{`DELETE FROM schedule_runs WHERE started_at < ?`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM system_events WHERE at < ?`, []any{ago(retention.Snapshots)}},

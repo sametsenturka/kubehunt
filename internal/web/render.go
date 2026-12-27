@@ -90,7 +90,7 @@ func valueLabel(field, value string) string {
 		return capitalize(strings.ReplaceAll(value, "_", " "))
 	case "target":
 		return map[string]string{store.DueLate: "Past target", store.DueSoon: "Due soon", store.DueOnTime: "On time", store.DuePaused: "Paused by a mute", store.DueWaiting: "Waiting for a fix", store.DueNone: "No target"}[value]
-	case "severity", "exposed", "exploited", "fix", "working_severity", "muted":
+	case "severity", "exposed", "exploited", "fix", "working_severity", "muted", "critical_asset":
 		return capitalize(value)
 	case "namespace", "team", "image", "package", "assignee", "assigned_team":
 		if value == query.None || value == "" {

@@ -161,6 +161,7 @@ Then open `http://127.0.0.1:8080`. The console runs the same deterministic scan 
 | Scans | Every scan with its duration and result, and a comparison of any two |
 | Inventory | Every object that the scan read |
 | Coverage | What each OWASP category evaluated and which resource kinds could not be read |
+| Asset risk | One score for each workload, identity, namespace, image, and node, and suggestions for critical assets |
 | ATT&CK map | The MITRE ATT&CK techniques for containers that open findings ease, and the ones that KubeHunt has rules for |
 | Compliance | The controls of security frameworks, with a score, its trend, and evidence for auditors |
 | Images and packages | Affected packages for each image. Requires `--images`. |
@@ -270,6 +271,29 @@ The score is the weighted share of passed controls: critical 8, high 6, medium 3
 **CSV** and **Evidence report** give auditors every control with the scan number, the time, the number of checked objects, and the failing ones with the reasons of exceptions. This result does not replace a certificate or an official audit.
 
 Administrators add their own frameworks as JSON in **Settings > Frameworks**, also starting from a copy of an existing one. A control names rules that check it completely (`rules`), rules that check a part of it (`partial`), or only a `note`. An unknown rule is refused.
+
+### Asset risk
+
+The **Asset risk** page adds up the open findings on each workload, service account, user, group, namespace, image, and node. The score is between 0 and 100:
+
+- Each root cause adds half of the risk score of its riskiest finding, multiplied by what is left up to 100. Info findings add a tenth. More findings with the same cause add nothing.
+- All low findings together stay below 25, and all medium and low ones below 50. So many small problems cannot hide a critical one.
+- A critical asset gets 20% more.
+- Muted findings do not count. The panel shows the score without the mutes.
+- The score says **at least** if the last scan could not check everything about the asset.
+
+| Score | Band |
+| --- | --- |
+| 0 to 24 | Low |
+| 25 to 49 | Medium |
+| 50 to 74 | High |
+| 75 to 100 | Critical |
+
+A node counts the findings that let a workload on it escape to the node. A service account, user, or group counts the findings about its roles.
+
+KubeHunt suggests an asset as critical if at least two of these are true: it can be reached from outside, its identity can do everything, its identity can read Secrets, more than five workloads can connect to it through a service, or a label says that it is in production. A person decides. A rejected suggestion does not come back. The label `kubehunt.io/criticality: high` also marks an asset, and KubeHunt never writes labels.
+
+Use `critical_asset:true` in searches, monitors, and automation rules, and `asset:"Deployment/shop/web"` to find everything that counts on an asset. The API has the same data at `/api/v1/asset-risk`.
 
 ### ATT&CK map
 

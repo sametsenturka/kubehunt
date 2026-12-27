@@ -84,8 +84,16 @@ func newView(state domain.ClusterState) view {
 	return view
 }
 
+// Complete reports whether a scan has read every object of a kind in a namespace,
+// so that a missing object is gone. For a kind that is no collection of its own,
+// nothing at all may be missing.
+func Complete(state domain.ClusterState, kind, namespace string) bool {
+	return newView(state).complete(kind, namespace)
+}
+
 func (view view) complete(kind, namespace string) bool {
-	if view.gaps[kinds[kind].collection] {
+	tracked, known := kinds[kind]
+	if known && view.gaps[tracked.collection] || !known && len(view.gaps) > 0 {
 		return false
 	}
 	// A scan of some namespaces does not read objects of the whole cluster.

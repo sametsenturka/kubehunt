@@ -11,8 +11,10 @@ import (
 // Findings returns the findings of a stored result with their lasting IDs, the
 // most severe first.
 func Findings(cluster string, result domain.ScanResult) []store.Finding {
-	items := observe(result, ownership.New(result.State))
+	found := observe(result, ownership.New(result.State))
+	items := make([]store.Finding, len(found))
 	for index := range items {
+		items[index] = found[index].Finding
 		items[index].ClusterID, items[index].ID = cluster, findingID(cluster, items[index].Key)
 	}
 	slices.SortStableFunc(items, func(left, right store.Finding) int {

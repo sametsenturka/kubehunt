@@ -42,23 +42,26 @@ func ObjectName(kind, namespace, name string) string {
 
 // Finding is the lasting record of one problem across scans.
 type Finding struct {
-	ID             string    `json:"id"`
-	ClusterID      string    `json:"cluster_id"`
-	Cluster        string    `json:"cluster"`
-	Key            string    `json:"-"`
-	Source         string    `json:"source"`
-	Rule           string    `json:"rule"`
-	Title          string    `json:"title"`
-	Severity       string    `json:"severity"`
-	SeverityRank   int       `json:"-"`
-	Category       string    `json:"category"`
-	Kind           string    `json:"kind"`
-	Namespace      string    `json:"namespace"`
-	Name           string    `json:"name"`
-	Object         string    `json:"object"`
-	Team           string    `json:"team"`
-	Risk           int       `json:"risk"`
-	Exposed        bool      `json:"exposed"`
+	ID           string `json:"id"`
+	ClusterID    string `json:"cluster_id"`
+	Cluster      string `json:"cluster"`
+	Key          string `json:"-"`
+	Source       string `json:"source"`
+	Rule         string `json:"rule"`
+	Title        string `json:"title"`
+	Severity     string `json:"severity"`
+	SeverityRank int    `json:"-"`
+	Category     string `json:"category"`
+	Kind         string `json:"kind"`
+	Namespace    string `json:"namespace"`
+	Name         string `json:"name"`
+	Object       string `json:"object"`
+	Team         string `json:"team"`
+	Risk         int    `json:"risk"`
+	Exposed      bool   `json:"exposed"`
+	// CriticalAsset is set if the finding is on something that the organization
+	// depends on.
+	CriticalAsset  bool      `json:"critical_asset"`
 	Image          string    `json:"image,omitempty"`
 	Package        string    `json:"package,omitempty"`
 	FixAvailable   bool      `json:"fix_available"`
@@ -81,13 +84,13 @@ type Finding struct {
 // Open reports whether the problem still counts.
 func (finding Finding) Open() bool { return finding.State != StateResolved }
 
-const findingColumns = `f.id, f.cluster_id, c.name, f.key, f.source, f.rule, f.title, f.severity, f.severity_rank, f.category, f.kind, f.namespace, f.name, f.object, f.team, f.risk, f.exposed, f.image, f.package, f.fix_available, f.exploited, f.cvss, f.epss, f.state, f.first_seen, f.last_seen, f.resolved_at, f.reopened_count, f.version, f.observed_scope, ` + triageColumns
+const findingColumns = `f.id, f.cluster_id, c.name, f.key, f.source, f.rule, f.title, f.severity, f.severity_rank, f.category, f.kind, f.namespace, f.name, f.object, f.team, f.risk, f.exposed, f.image, f.package, f.fix_available, f.exploited, f.cvss, f.epss, f.state, f.first_seen, f.last_seen, f.resolved_at, f.reopened_count, f.version, f.observed_scope, f.critical_asset, ` + triageColumns
 
 const findingTables = ` FROM findings f JOIN clusters c ON c.id = f.cluster_id`
 
 func scanFinding(rows *sql.Rows, extra ...any) (Finding, error) {
 	var item Finding
-	fields := []any{&item.ID, &item.ClusterID, &item.Cluster, &item.Key, &item.Source, &item.Rule, &item.Title, &item.Severity, &item.SeverityRank, &item.Category, &item.Kind, &item.Namespace, &item.Name, &item.Object, &item.Team, &item.Risk, &item.Exposed, &item.Image, &item.Package, &item.FixAvailable, &item.KnownExploited, &item.CVSS, &item.EPSS, &item.State, instant{&item.FirstSeen}, instant{&item.LastSeen}, instant{&item.ResolvedAt}, &item.Reopened, &item.Version, document{&item.Scope}}
+	fields := []any{&item.ID, &item.ClusterID, &item.Cluster, &item.Key, &item.Source, &item.Rule, &item.Title, &item.Severity, &item.SeverityRank, &item.Category, &item.Kind, &item.Namespace, &item.Name, &item.Object, &item.Team, &item.Risk, &item.Exposed, &item.Image, &item.Package, &item.FixAvailable, &item.KnownExploited, &item.CVSS, &item.EPSS, &item.State, instant{&item.FirstSeen}, instant{&item.LastSeen}, instant{&item.ResolvedAt}, &item.Reopened, &item.Version, document{&item.Scope}, &item.CriticalAsset}
 	tags := ""
 	fields = append(append(fields, item.Triage.fields(&tags)...), extra...)
 	if err := rows.Scan(fields...); err != nil {
