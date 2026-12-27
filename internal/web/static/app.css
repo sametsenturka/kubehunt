@@ -36,6 +36,22 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
+
+/* Scrolling. No scrollbars are drawn. A soft edge shows that a region holds more to the right or below. */
+* { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
+@property --fade-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes fade-x { 0%, 90% { --fade-x: 32px; } 100% { --fade-x: 0px; } }
+@keyframes fade-y { 0%, 90% { --fade-y: 32px; } 100% { --fade-y: 0px; } }
+@supports (animation-timeline: scroll(self)) {
+  /* The edge follows the scroll position and does not move by itself, so it also stays with reduced motion. */
+  .sidebar, .table-wrap, .map-wrap, #canvas-scroll {
+    animation: fade-x linear both, fade-y linear both !important; animation-timeline: scroll(self inline), scroll(self block) !important;
+    mask: linear-gradient(to right, #000 calc(100% - var(--fade-x)), transparent), linear-gradient(to bottom, #000 calc(100% - var(--fade-y)), transparent); mask-composite: intersect;
+  }
+  :is(.sidebar, .table-wrap, .map-wrap, #canvas-scroll):focus-visible { mask: none; }
+}
 body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
 h1 { font-size: 20px; line-height: 28px; font-weight: 600; }
@@ -357,7 +373,7 @@ details > .danger-zone { margin-top: 16px; }
 .top-list { display: grid; align-content: start; gap: 2px; padding: 0; margin: 0 -8px; overflow: hidden auto; list-style: none; }
 .top-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 4px 8px; border-radius: 4px; color: var(--text); } .top-list a:hover { background: var(--hover); text-decoration: none; }
 .top-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .top-bar { grid-column: 1 / -1; display: block; }
-.legend { display: flex; gap: 4px; min-height: 24px; padding: 0; overflow: auto hidden; flex: none; list-style: none; scrollbar-width: none; }
+.legend { display: flex; gap: 4px; min-height: 24px; padding: 0; overflow: auto hidden; flex: none; list-style: none; }
 .key { min-height: 24px; gap: 6px; padding: 0 8px 0 4px; border: 0; background: none; color: var(--text); font-size: 12px; font-weight: 400; } .key:hover:not(:disabled) { background: var(--hover); filter: none; }
 .key::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--c); } .key[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; } .key[aria-pressed="false"]::before { background: none; border: 2px solid var(--c); }
 .data.compact td, .data.compact tbody th { height: 30px; padding-block: 2px; } .data tbody th { position: static; font-size: inherit; font-weight: 500; color: var(--text); white-space: normal; }
