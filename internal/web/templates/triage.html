@@ -36,7 +36,7 @@
   <dl class="facts"><div><dt>Status</dt><dd>{{label "status" .Status}}</dd></div><div><dt>Assignee</dt><dd>{{label "assignee" .Assignee}}</dd></div><div><dt>Team</dt><dd>{{label "assigned_team" .AssignedTeam}}</dd></div><div><dt>Disposition</dt><dd>{{label "disposition" .Disposition}}</dd></div></dl>
   {{end}}
   <dl class="facts">
-    {{if ne .State "resolved"}}<div><dt>Due</dt><dd>{{template "due" (due .Finding)}}{{if not .DueAt.IsZero}} {{moment .DueAt}}{{end}} {{template "by-rule" (.DecidedBy "due")}}</dd></div>{{end}}
+    {{if ne .State "resolved"}}<div><dt>Due</dt><dd>{{template "due" (due .Finding)}}{{if not .DueAt.IsZero}} <span class="hint">{{.DueAt.Format "2 Jan 2006"}}</span>{{end}} {{template "by-rule" (.DecidedBy "due")}}</dd></div>{{end}}
     {{if ne .WorkingSeverity .Severity}}<div><dt>Working severity</dt><dd>{{template "mark" .WorkingSeverity}} {{template "by-rule" (.DecidedBy "severity")}}</dd></div>{{end}}
     {{if .Tags}}<div><dt>Tags</dt><dd>{{range .Tags}}<span class="badge">{{.}}</span> {{end}}</dd></div>{{end}}
   </dl>
@@ -49,12 +49,13 @@
 {{define "change"}}
 <section class="panel"><h2>What changes</h2>
   <p>{{range $index, $item := .Counts}}{{if $index}}, {{end}}{{exact .Count}} {{.Value}}{{end}}.{{if .Muted}} {{exact .Muted}} of them are muted.{{end}}</p>
+  {{if .Resolved}}<p class="notice notice-warning">A scan already resolved {{plural .Resolved "finding"}} of these, so their status cannot change. Add <code>-state:resolved</code> to the filter to leave them out.</p>{{end}}
   <ul class="plain-list">{{range .Examples}}<li>{{template "mark" .Severity}} {{text .Title}} <span class="secondary mono">{{text .Object}}</span></li>{{end}}{{if .More}}<li class="hint">and {{exact .More}} more</li>{{end}}</ul>
 </section>
 <div class="grid-2">
 <section class="panel"><h2>Assign and sort</h2>
   <form method="post" action="/findings/triage" class="stack">{{template "token" .Frame}}{{template "change-ids" .}}
-    <label>Status<select name="status"><option value="=">Leave as it is</option>{{range .Fields.Statuses}}<option value="{{.}}">{{label "status" .}}</option>{{end}}</select></label>
+    <label>Status<select name="status" {{if .Resolved}}disabled{{end}}><option value="=">Leave as it is</option>{{range .Fields.Statuses}}<option value="{{.}}">{{label "status" .}}</option>{{end}}</select></label>
     <label>Assignee<select name="assignee"><option value="=">Leave as it is</option><option value="">Nobody</option>{{range .Fields.People}}<option>{{.}}</option>{{end}}</select></label>
     <p class="hint">The list has only people who can see all of these findings.</p>
     <label>Team<select name="team"><option value="=">Leave as it is</option><option value="">No team</option>{{range .Fields.Owners}}<option>{{.}}</option>{{end}}</select></label>
@@ -81,10 +82,11 @@
 <div class="inbox-layout">
 <ol class="inbox list" data-list aria-label="Inbox">
   {{range .Rows}}<li class="inbox-item {{if .Open}}selected{{end}}" data-row>
-    <div class="inbox-head">{{template "mark" .WorkingSeverity}}{{range .Labels}}<span class="badge reason">{{.}}</span>{{end}}<span class="inbox-due">{{template "due" (due .Finding)}}</span></div>
+    <div class="inbox-head">{{template "mark" .WorkingSeverity}}{{range .Labels}}<span class="badge reason">{{.}}</span>{{end}}</div>
     <a class="row-link" data-panel href="{{.URL}}">{{text .Title}}</a>
     <p class="secondary mono">{{text .Object}}</p>
-    <p class="inbox-foot"><span>{{label "status" .Status}}</span><span>{{if .Assignee}}{{text .Assignee}}{{else if .AssignedTeam}}{{text .AssignedTeam}}{{else}}Nobody{{end}}</span>{{if gt .Count 1}}<a href="{{.List}}">{{plural .Count "finding"}} with this cause</a>{{if $.Frame.Can "triage"}}<a href="{{.Change}}">Change together</a>{{end}}{{end}}</p>
+    <p class="inbox-foot"><span class="mono">{{text .Rule}}</span><span>{{text .Cluster}}</span></p>
+    <p class="inbox-foot"><span>{{label "status" .Status}}</span><span>{{if .Assignee}}{{text .Assignee}}{{else if .AssignedTeam}}{{text .AssignedTeam}}{{else}}Nobody{{end}}</span>{{if gt .Count 1}}<a href="{{.List}}">{{plural .Count "finding"}} with this cause</a>{{if $.Frame.Can "triage"}}<a href="{{.Change}}">Change together</a>{{end}}{{end}}<span class="inbox-due">{{template "due" (due .Finding)}}</span></p>
   </li>{{end}}
 </ol>
 <div id="detail" class="inbox-detail">{{with .Open}}{{template "finding-detail" .}}{{else}}<div class="empty inbox-hint"><h2>Choose an item</h2><p>Its evidence, fix, and history appear here. Press <kbd>J</kbd> to open the first one.</p></div>{{end}}</div>

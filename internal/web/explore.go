@@ -77,7 +77,7 @@ var findingColumns = []findingColumn{
 	{name: "last_seen", label: "Last seen", at: func(item store.Finding) time.Time { return item.LastSeen }},
 }
 
-var defaultColumns = []string{"severity", "title", "object", "risk", "status", "due", "first_seen"}
+var defaultColumns = []string{"severity", "title", "object", "risk", "status", "due"}
 
 func stateLabel(state string) string {
 	switch state {

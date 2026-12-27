@@ -403,6 +403,7 @@ type changeView struct {
 	Examples []store.Finding
 	More     int
 	Muted    int
+	Resolved int
 	Fields   findingDetail
 	Back     string
 }
@@ -437,6 +438,9 @@ func (visit *visit) handleChangePage() error {
 		view.IDs = append(view.IDs, item.ID)
 		if item.Muted {
 			view.Muted++
+		}
+		if item.State == store.StateResolved {
+			view.Resolved++
 		}
 		index := slices.IndexFunc(view.Counts, func(count store.Count) bool { return count.Value == item.Severity })
 		if index < 0 {
