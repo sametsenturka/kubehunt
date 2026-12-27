@@ -54,7 +54,7 @@ func labels(item store.Finding) []string {
 	}{
 		{LabelExploited, item.KnownExploited}, {LabelExposed, item.Exposed},
 		{LabelEscalation, item.Source == store.SourcePath || item.Category == "K02"},
-		{LabelAsset, slices.ContainsFunc(item.Tags, func(tag string) bool { return strings.EqualFold(tag, CriticalAsset) })},
+		{LabelAsset, item.CriticalAsset || slices.ContainsFunc(item.Tags, func(tag string) bool { return strings.EqualFold(tag, CriticalAsset) })},
 		{LabelLate, item.DueState == store.DueLate}, {LabelNotFixed, item.NotFixed},
 	} {
 		if label.set {

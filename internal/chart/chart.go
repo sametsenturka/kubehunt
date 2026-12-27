@@ -162,6 +162,8 @@ type Time struct {
 	Marked []bool
 	// Changes is the number of cluster changes in each step.
 	Changes []int
+	// Notes says what is special about a step, such as a new way to count.
+	Notes []string
 	// Ahead continues the first line with an estimate.
 	Ahead []Band
 	// Links holds the page behind each segment of a bar chart.
@@ -279,6 +281,11 @@ func Timeline(chart Time) template.HTML {
 	for step, marked := range chart.Marked {
 		if marked && len(chart.Lines) > 0 && chart.Lines[0].Points[step] != nil {
 			svg.add(`<circle class="unusual" cx="%v" cy="%v" r="6"/>`, x(step), y(*chart.Lines[0].Points[step]))
+		}
+	}
+	for step, note := range chart.Notes {
+		if note != "" {
+			svg.add(`<g class="note"><title>%s</title><line x1="%v" x2="%v" y1="%d" y2="%v"/><circle cx="%v" cy="%d" r="4"/></g>`, note, x(step), x(step), marginTop, bottom, x(step), marginTop)
 		}
 	}
 	for step, count := range chart.Changes {

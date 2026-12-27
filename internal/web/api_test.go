@@ -178,7 +178,7 @@ func (contract contract) answer(method, path string, answer *httptest.ResponseRe
 func TestAPIDocumentListsEveryRoute(t *testing.T) {
 	contract := readContract(t)
 	routes := map[string]bool{}
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes) {
 		operation := contract.operation(route.method, "/"+route.pattern)
 		if operation == nil {
 			t.Errorf("%s %s is not in the document", route.method, route.pattern)
@@ -207,12 +207,12 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Helper()
 		address, _, _ := strings.Cut(path, "?")
 		pattern := address
-		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/"} {
+		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/", "/asset-risk/"} {
 			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" && address != "/monitors/preview" {
 				pattern = resource + "{id}"
 			}
 		}
-		if parts := strings.Split(address, "/"); parts[1] == "cases" && len(parts) > 3 {
+		if parts := strings.Split(address, "/"); (parts[1] == "cases" || parts[1] == "asset-risk") && len(parts) > 3 {
 			parts[2] = "{id}"
 			if len(parts) > 4 {
 				parts[4] = "{task}"
@@ -361,6 +361,15 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 	read(path)
 	first(read("/plans"))
 
+	risky := first(read("/asset-risk?limit=2"))
+	read("/asset-risk?band=critical&importance=suggested&kind=Deployment&namespace=payments")
+	read("/asset-risk?kind=Pet")
+	asset := fmt.Sprint("/asset-risk/", risky["id"])
+	read(asset)
+	read("/asset-risk/999999")
+	ask(http.MethodPut, asset+"/decision", `{"decision":"critical","note":"The shop needs it."}`, "If-Match", `"1"`)
+	ask(http.MethodPut, asset+"/decision", `{"decision":"maybe"}`, "If-Match", `"2"`)
+	ask(http.MethodPut, asset+"/decision", `{"decision":""}`, "If-Match", `"1"`)
 	read("/attack")
 	read("/attack?namespace=payments&cluster=production")
 	first(read("/compliance"))
@@ -433,7 +442,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 func TestAPIDocumentNamesEveryParameter(t *testing.T) {
 	_, people := newAccounts(t, everyone)
 	contract := readContract(t)
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes) {
 		if route.method != http.MethodGet || route.pattern == "openapi.json" {
 			continue
 		}

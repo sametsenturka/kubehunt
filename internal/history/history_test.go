@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/entity"
 	"github.com/sametsenturka/kubehunt/internal/store"
 	"github.com/sametsenturka/kubehunt/internal/work"
 )
@@ -406,5 +407,79 @@ func TestScanKeepsTheResultOfEveryRule(t *testing.T) {
 	// days where it is 14 hours later.
 	if past, err = database.CheckHistory(t.Context(), recorded.ClusterID, begun.Add(-time.Hour), 14*time.Hour+30*time.Minute); err != nil || len(past) != 3 {
 		t.Errorf("history in another time zone = %d scans, %v", len(past), err)
+	}
+}
+
+// TestAssetsKeepTheirDecision scans three times and looks at the entities.
+func TestAssetsKeepTheirDecision(t *testing.T) {
+	database, clock := open(t, "")
+	database.Now = func() time.Time { return clock.now }
+	first := result(finding("KSCAN-K01-001", "shop", "web"))
+	first.State.Deployments = []domain.Workload{{Metadata: domain.Metadata{Namespace: "shop", Name: "web", Labels: map[string]string{"env": "prod"}}, Template: domain.PodTemplate{Spec: domain.PodSpec{ServiceAccountName: "web"}}}}
+	first.Findings[0].RiskScore = &domain.RiskScore{Score: 60}
+	recorded := scan(t, database, first)
+
+	everything := store.EntityFilter{Access: store.Everything}
+	find := func() store.Entity {
+		t.Helper()
+		items, err := database.Entities(t.Context(), everything)
+		if err != nil {
+			t.Fatal(err)
+		}
+		index := slices.IndexFunc(items, func(item store.Entity) bool { return item.Object == "Deployment/shop/web" })
+		if index < 0 {
+			t.Fatalf("the workload is missing: %+v", items)
+		}
+		return items[index]
+	}
+	web := find()
+	decide := func(mark string, version int) error {
+		return database.Write(t.Context(), func(tx *store.Tx) error {
+			return errors.Join(tx.MarkEntity(web.ID, version, mark, "why", "dana"), tx.RefreshCriticalAssets(recorded.ClusterID))
+		})
+	}
+	if err := decide(store.MarkRejected, web.Version); err != nil {
+		t.Fatal(err)
+	}
+	if err := decide(store.MarkCritical, web.Version); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("an old version overwrites a decision: %v", err)
+	}
+	clock.advance(24 * time.Hour)
+	scan(t, database, first)
+	if again := find(); again.ID != web.ID || again.Mark != store.MarkRejected || entity.Candidate(again) {
+		t.Errorf("the decision is lost: %+v", again)
+	}
+
+	// The next scan cannot run the rule, so the finding still counts.
+	blind := result()
+	blind.State.Deployments = first.State.Deployments
+	blind.Coverage[0].Rules[0].Status, blind.Coverage[0].Rules[0].Reason = domain.CoverageNotAssessed, "no access"
+	clock.advance(24 * time.Hour)
+	scan(t, database, blind)
+	links, err := database.EntityFindings(t.Context(), everything)
+	if err != nil || len(links[web.ID]) != 1 || len(find().Missing) != 1 {
+		t.Errorf("a finding that was not assessed again is lost: %+v %v %v", links[web.ID], find().Missing, err)
+	}
+	scores, err := database.EntityScores(t.Context(), []int64{web.ID}, clock.now.AddDate(0, 0, -30))
+	if err != nil || len(scores[web.ID]) != 2 || scores[web.ID][0].Score != 30 || scores[web.ID][0].Partial || !scores[web.ID][1].Partial || scores[web.ID][1].Model != entity.Model {
+		t.Errorf("a day is stored only if the score changed: %+v %v", scores[web.ID], err)
+	}
+
+	// The workload goes, and comes back with a label.
+	clock.advance(24 * time.Hour)
+	scan(t, database, result())
+	if items, err := database.Entities(t.Context(), everything); err != nil || slices.ContainsFunc(items, func(item store.Entity) bool { return item.ID == web.ID }) {
+		t.Errorf("a deleted workload is still listed: %v", err)
+	}
+	first.State.Deployments[0].Metadata.Labels[entity.CriticalityLabel] = "high"
+	clock.advance(24 * time.Hour)
+	scan(t, database, first)
+	if back := find(); back.ID != web.ID || back.Mark != store.MarkRejected || !back.Critical() {
+		t.Errorf("a label also marks an asset: %+v", back)
+	}
+	for _, item := range findings(t, database) {
+		if !item.CriticalAsset {
+			t.Errorf("the finding does not know that its asset is critical: %+v", item)
+		}
 	}
 }

@@ -126,7 +126,7 @@ var menu = []struct {
 }{
 	{"General", []menuItem{{name: "overview", label: "Overview", path: "/"}, {name: "dashboards", label: "Dashboards", path: "/dashboards"}}},
 	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "findings", label: "Findings", path: "/findings"}, {name: "cases", label: "Cases", path: "/cases"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "attack", label: "ATT&CK map", path: "/attack"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
-	{"Assets", []menuItem{{name: "vulnerabilities", label: "Images and packages", path: "/vulnerabilities"}, {name: "code", label: "Code security", path: "/code", whole: true}, {name: "inventory", label: "Inventory", path: "/inventory", whole: true}}},
+	{"Assets", []menuItem{{name: "asset-risk", label: "Asset risk", path: "/asset-risk"}, {name: "vulnerabilities", label: "Images and packages", path: "/vulnerabilities"}, {name: "code", label: "Code security", path: "/code", whole: true}, {name: "inventory", label: "Inventory", path: "/inventory", whole: true}}},
 	{"Manage", []menuItem{{name: "compliance", label: "Compliance", path: "/compliance", whole: true}, {name: "targets", label: "Targets", path: "/targets"}, {name: "automation", label: "Automation", path: "/automation", permission: auth.Configure}, {name: "monitors", label: "Monitors", path: "/monitors", whole: true}, {name: "reports", label: "Reports", path: "/reports", permission: auth.Report}, {name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
 	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "channels", label: "Channels", path: "/settings/channels", permission: auth.Administer}, {name: "frameworks", label: "Frameworks", path: "/settings/frameworks", permission: auth.Administer}, {name: "delivery", label: "Report delivery", path: "/settings/reports", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
 }
@@ -381,6 +381,8 @@ func (console *console) parseTemplates() (*template.Template, error) {
 		"plural":            plural,
 		"exact":             func(value int) string { return chart.Exact(float64(value)) },
 		"join":              strings.Join,
+		"points":            points,
+		"signed":            signed,
 		"boardRow":          func(frame pageData, item *board) boardRow { return boardRow{frame, item} },
 		"boardTable":        func(frame pageData, name string, items []*board) boardTable { return boardTable{frame, name, items} },
 		"change":            changeLabel,

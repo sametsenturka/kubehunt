@@ -1,0 +1,61 @@
+{{define "asset-score"}}<span class="severity severity-{{.Band.Name}}">{{.Band.Label}}</span> <strong class="asset-score">{{if .Partial}}<span class="hint">at least</span> {{end}}{{.Score.Value}}</strong>{{end}}
+
+{{define "asset-signals"}}<ul class="plain-list">{{range .Signals}}<li>{{text .Detail}}</li>{{end}}</ul>{{end}}
+
+{{define "asset-risk"}}
+{{if not .Known}}<section class="panel"><div class="empty"><h2>No assets yet</h2><p>{{if .Frame.Can "scan"}}Run a scan to fill this page.{{else}}The next scan fills this page.{{end}}</p></div></section>{{else}}
+<div class="toolbar"><nav class="segments" aria-label="Kind of asset">{{range .Groups}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}} <span class="hint">{{exact .Count}}</span></a>{{end}}</nav>{{template "filters" .}}</div>
+{{if .Unassessed}}<p class="notice notice-warning">The last scan of {{range $index, $item := .Unassessed}}{{if $index}}, {{end}}{{text $item}}{{end}} did not look into images, so vulnerabilities are missing in the scores.</p>{{end}}
+<div class="risk-area"><div class="risk-charts {{if not .Workloads}}two{{end}}">
+  <section class="panel"><h2>Assets by score</h2>{{if .Donut}}<div class="chart-wrap">{{.Donut}}</div>{{else}}<div class="empty"><p>No asset matches.</p></div>{{end}}</section>
+  {{if .Workloads}}<section class="panel"><h2>Risk and reach of workloads</h2>{{if .Scatter}}<div class="chart-wrap">{{.Scatter}}</div><p class="hint">A workload at the top right has a high score and can connect to many others.{{if eq .Dots 200}} The 200 riskiest are shown.{{end}}</p>{{else}}<div class="empty"><p>No workload in this list has an open finding and a known network reach.</p></div>{{end}}</section>{{end}}
+  <section class="panel critical-assets"><h2>Critical assets</h2>
+    <p>{{if .Critical}}<a href="{{.AllCritical}}">{{plural .Critical "asset"}}</a> {{if eq .Critical 1}}is{{else}}are{{end}} marked.{{else}}No asset is marked.{{end}} <span class="hint">A mark raises the score by 20%.</span></p>
+    {{if .Suggestions}}<h3>Suggested</h3>
+    <ul class="suggestion-list">{{range .Suggestions}}<li data-row {{if .Open}}class="selected"{{end}}><a data-panel href="{{.URL}}" class="mono">{{text .Object}}</a>{{if $.Frame.AllClusters}} <span class="secondary">{{text .Cluster}}</span>{{end}}{{template "asset-signals" .}}
+      {{if $.Frame.Can "triage"}}<form method="post" action="/asset-risk/{{.ID}}/decision" class="actions">{{template "token" $.Frame}}<input type="hidden" name="version" value="{{.Version}}"><input type="hidden" name="return" value="{{$.Return}}"><button type="submit" name="decision" value="critical" class="secondary-button" aria-label="Mark {{text .Object}} as critical">Mark as critical</button><button type="submit" name="decision" value="rejected" class="secondary-button" aria-label="{{text .Object}} is not critical">Not critical</button></form>{{end}}</li>{{end}}</ul>
+    {{if .More}}<p class="more"><a href="{{.AllSuggested}}">{{plural .More "more suggestion"}}</a></p>{{end}}
+    {{else}}<p class="hint">There is no open suggestion.</p>{{end}}
+  </section>
+</div></div>
+<div class="list-layout">
+  {{template "facets" .}}
+  <section class="panel list" aria-label="Assets">
+    {{if .Rows}}
+    <div class="table-wrap"><table class="data">{{template "columns" .}}
+      <tbody>{{range .Rows}}<tr {{if .Open}}class="selected"{{end}}><td class="asset-risk-score">{{template "asset-score" .}}</td><td><a class="row-link mono" data-panel href="{{.URL}}">{{text .Object}}</a>{{if .Critical}} <span class="badge">Critical asset</span>{{else if .Suggested}} <span class="badge">Suggested</span>{{end}}</td>{{if $.Frame.AllClusters}}<td>{{text .Cluster}}</td>{{end}}<td>{{if .Spark}}<span class="spark-cell">{{.Spark}}{{if .Change}} <span class="hint">{{signed .Change}}</span>{{end}}</span>{{end}}</td><td class="number">{{exact .Score.Findings}}</td>{{if $.Workloads}}<td class="number">{{if .Reachable}}{{.Reachable}}{{end}}</td>{{end}}<td>{{if .Team}}{{text .Team}}{{else}}<span class="hint">No team</span>{{end}}</td></tr>{{end}}</tbody>
+    </table></div>{{template "pages" .}}
+    {{else if .Total}}{{template "no-match" .}}{{else}}<div class="empty"><h2>No assets of this kind</h2><p>The last scans found none that you can see.</p></div>{{end}}
+  </section>
+</div>
+<details class="panel"><summary><strong>How the score works</strong></summary>
+  <p>Each root cause adds half of the risk score of its riskiest finding, and always less of what is left up to 100. More findings with the same cause add nothing. All low findings together stay below 25, and all medium and low ones below 50, so many small problems cannot hide a critical one. A critical asset gets 20% more. Muted findings do not count.</p>
+  <p class="hint">Score model {{.Model}}.{{if not .Trends}} Your score counts the findings that you can see. Trends need access to the whole cluster.{{end}}</p>
+</details>
+{{end}}
+<div id="detail">{{with .Detail}}{{template "asset-risk-detail" .}}{{end}}</div>
+{{end}}
+
+{{define "asset-risk-detail"}}
+<aside class="detail-panel" role="dialog" aria-labelledby="detail-title" tabindex="-1">
+  <header><div>{{template "asset-score" .}}{{if .Critical}} <span class="badge">Critical asset</span>{{end}}<h2 id="detail-title" class="mono">{{text .Object}}</h2></div><div class="actions"><a id="close-detail" class="icon-button" href="{{.Close}}" aria-label="Close details">×</a></div></header>
+  <dl class="facts"><div><dt>Cluster</dt><dd>{{text .Cluster}}</dd></div><div><dt>Team</dt><dd>{{if .Team}}{{text .Team}}{{else}}Nobody claims it{{end}}</dd></div>{{if .Reachable}}<div><dt>Can reach</dt><dd>{{plural .Reachable "workload"}}</dd></div>{{end}}<div><dt>First seen</dt><dd>{{moment .FirstSeen}}</dd></div></dl>
+  {{if .Score.Findings}}<p><a class="secondary-button" href="{{.All}}">Show {{plural .Score.Findings "open finding"}}</a></p>{{end}}
+  {{if .Missing}}<div class="notice notice-warning"><strong>The real score can be higher, because the scan could not check everything.</strong><details><summary>{{plural (len .Missing) "reason"}}</summary><ul>{{range .Missing}}<li>{{text .}}</li>{{end}}</ul></details></div>{{end}}
+  <section><h3>What makes the score</h3>
+    {{if .Reasons}}<table class="factors"><tbody>{{range .Reasons}}<tr><td>{{template "mark" .Severity}} <a href="{{.URL}}">{{text .Title}}</a>{{if gt .Count 1}} <span class="hint">{{exact .Count}} findings with this cause</span>{{end}}</td><td class="number">{{points .Points}}</td></tr>{{end}}{{if .More}}<tr><td class="hint">{{plural .More "more cause"}}</td><td class="number">{{points .Rest}}</td></tr>{{end}}{{if .Score.Bonus}}<tr><td>It is a critical asset</td><td class="number">{{points .Score.Bonus}}</td></tr>{{end}}<tr><td><strong>Score</strong></td><td class="number"><strong>{{.Score.Value}}</strong></td></tr></tbody></table>
+    {{else}}<p>No open finding counts on this asset{{if .Missing}}, but the scan could not check everything{{end}}.</p>{{end}}
+    {{if .Score.Muted}}<p class="hint">{{plural .Score.Muted "muted finding"}} {{if eq .Score.Muted 1}}does{{else}}do{{end}} not count. If not muted, the score would be {{.Score.Unmuted}}.</p>{{end}}
+  </section>
+  {{if .Trend}}<section data-widget><h3>Last 30 days</h3><div class="chart-wrap">{{.Trend}}</div>{{range .Notes}}<p class="hint">{{.}}.</p>{{end}}{{template "day-table" .Table}}</section>{{end}}
+  <section><h3>Importance</h3>
+    {{if .Labeled}}<p>The label <code>kubehunt.io/criticality</code> in the cluster marks it as critical. Change the label to change this.</p>{{end}}
+    {{if .Mark}}<p>{{if eq .Mark "critical"}}Marked as critical{{else}}Marked as not critical{{end}} by {{text .MarkActor}}, {{moment .MarkedAt}}.{{if .MarkNote}} {{text .MarkNote}}{{end}}</p>{{else if not .Labeled}}<p>Nobody has decided if the organization depends on this asset.</p>{{end}}
+    {{if .Signals}}<p class="hint">Reasons to think that it is critical:</p>{{template "asset-signals" .}}{{end}}
+    {{if .Decide}}<form method="post" action="/asset-risk/{{.ID}}/decision" class="stack">{{template "token" .}}<input type="hidden" name="version" value="{{.Version}}"><input type="hidden" name="return" value="{{.Return}}"><label>Note<input name="note" maxlength="500" placeholder="Why, for the next person"></label><div class="actions">{{if ne .Mark "critical"}}<button type="submit" name="decision" value="critical">Mark as critical</button>{{end}}{{if ne .Mark "rejected"}}<button type="submit" name="decision" value="rejected" class="secondary-button">Not critical</button>{{end}}{{if .Mark}}<button type="submit" name="decision" value="" class="secondary-button">Remove the decision</button>{{end}}</div></form>{{end}}
+  </section>
+  {{if .Paths}}<section><h3>Attack paths through it</h3><ul class="technique-findings">{{range .Paths}}<li>{{template "mark" .Severity}} <a href="{{.URL}}">{{text .Title}}</a></li>{{end}}</ul></section>{{end}}
+  {{if .Cases}}<section><h3>Cases</h3><ul class="plain-list">{{range .Cases}}<li><a href="/cases/{{.ID}}">KH-{{.ID}}</a> {{text .Title}} <span class="hint">{{label "case_status" .Status}}</span></li>{{end}}</ul></section>{{end}}
+  {{if .Changes}}<section><h3>Latest changes</h3>{{template "change-list" .Changes}}</section>{{end}}
+</aside>
+{{end}}

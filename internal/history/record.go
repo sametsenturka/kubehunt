@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/entity"
 	"github.com/sametsenturka/kubehunt/internal/inventory"
 	"github.com/sametsenturka/kubehunt/internal/ownership"
 	"github.com/sametsenturka/kubehunt/internal/store"
@@ -74,7 +75,11 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 		}
 	}
 
-	for _, finding := range observe(result, ownership.New(result.State)) {
+	owners := ownership.New(result.State)
+	entities := entity.New(result, owners)
+	links := map[string][]string{}
+	for _, item := range observe(result, owners) {
+		finding := item.Finding
 		finding.ClusterID, finding.LastSeen = cluster, tx.Now
 		previous, seen := byKey[finding.Key]
 		delete(byKey, finding.Key)
@@ -89,6 +94,12 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 		}
 		if err := tx.SaveFinding(finding); err != nil {
 			return err
+		}
+		switch finding.Source {
+		case store.SourceVulnerability:
+			links[finding.ID] = entities.Image(finding.Namespace, finding.Name, item.workloads)
+		case store.SourcePosture, store.SourcePath:
+			links[finding.ID] = entities.Finding(*item.posture)
 		}
 		count(finding)
 		var err error
@@ -144,7 +155,14 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 		count(finding)
 	}
 
+	if err := saveEntities(tx, cluster, entities, links); err != nil {
+		return err
+	}
 	if err := work.Scanned(tx, cluster, id); err != nil {
+		return err
+	}
+	// Automation can mute findings, so the scores come after it.
+	if err := entity.SaveScores(tx, cluster); err != nil {
 		return err
 	}
 	scan.Rules, scan.Score = posture(result.Coverage, failing)
@@ -158,6 +176,25 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 		return err
 	}
 	return tx.CompleteScan(scan)
+}
+
+// saveEntities stores what the findings count on. A finding that this scan did
+// not see keeps its links.
+func saveEntities(tx *store.Tx, cluster string, entities *entity.Index, links map[string][]string) error {
+	ids, err := entities.Save(tx, cluster)
+	if err != nil {
+		return err
+	}
+	for finding, objects := range links {
+		linked := make([]int64, len(objects))
+		for index, object := range objects {
+			linked[index] = ids[object]
+		}
+		if err := tx.LinkEntities(finding, linked); err != nil {
+			return err
+		}
+	}
+	return tx.RefreshCriticalAssets(cluster)
 }
 
 func modules(result domain.ScanResult) []string {

@@ -128,6 +128,8 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 		{route: "PATCH " + apiPrefix + "findings/{id}", path: apiPrefix + "findings/" + finding, json: `{"status":"fixing"}`, headers: []string{"If-Match", "VERSION"}},
 		{route: apiPrefix + "findings/changes", json: `{"ids":["` + finding + `"],"change":{"status":"waiting"}}`},
 		{route: apiPrefix + "findings/changes/{id}/undo", path: apiPrefix + "findings/changes/3/undo", json: "{}"},
+		{route: "/asset-risk/{id}/decision", path: "/asset-risk/1/decision", form: url.Values{"version": {"1"}, "decision": {"critical"}, "note": {secret}}},
+		{route: "PUT " + apiPrefix + "asset-risk/{id}/decision", path: apiPrefix + "asset-risk/1/decision", json: `{"decision":"rejected","note":"` + secret + `"}`, headers: []string{"If-Match", `"2"`}},
 		{route: "/cases", form: url.Values{"id": {finding}, "title": {"First"}, "summary": {secret}, "plan": {"1"}}},
 		{route: "/cases/add", form: url.Values{"id": {finding}, "case": {"1"}}},
 		{route: "/cases/{id}/notes", path: "/cases/1/notes", form: url.Values{"text": {secret}}},
