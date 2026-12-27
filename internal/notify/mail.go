@@ -4,27 +4,64 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/smtp"
 	"net/textproto"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// implicitTLS is the port on which the connection is encrypted from the start.
-const implicitTLS = 465
+const (
+	// implicitTLS is the port on which the connection is encrypted from the start.
+	implicitTLS = 465
+	fileTimeout = 5 * time.Minute
+	// MaxAttachment is what common mail servers still accept after the encoding.
+	MaxAttachment = 15 << 20
+	mailLine      = 57 // Bytes that become one line of 76 characters.
+)
+
+func (sender *Sender) attachment(name string) ([]byte, error) {
+	if sender.Open == nil {
+		return nil, errors.New("the file of the message cannot be read")
+	}
+	file, err := sender.Open(name)
+	if err != nil {
+		return nil, errors.New("the file of the message does not exist any more")
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, MaxAttachment+1))
+	if err != nil {
+		return nil, errors.New("the file of the message cannot be read")
+	}
+	if len(data) > MaxAttachment {
+		return nil, errors.New("the file is too large for email")
+	}
+	return data, nil
+}
 
 func (sender *Sender) mail(ctx context.Context, config Config, password string, message Message) error {
-	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	limit := sendTimeout
+	var file []byte
+	if message.File != nil {
+		var err error
+		if file, err = sender.attachment(message.File.Stored); err != nil {
+			return err
+		}
+		limit = fileTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	body, err := mailBody(config, message)
+	body, err := mailBody(config, message, file)
 	if err != nil {
 		return err
 	}
@@ -109,7 +146,7 @@ func mailText(message Message) string {
 	return text.String()
 }
 
-func mailBody(config Config, message Message) ([]byte, error) {
+func mailBody(config Config, message Message, file []byte) ([]byte, error) {
 	var page, output bytes.Buffer
 	var findings []mailFinding
 	for _, finding := range message.Findings {
@@ -118,16 +155,27 @@ func mailBody(config Config, message Message) ([]byte, error) {
 	if err := mailPage.Execute(&page, map[string]any{"Title": message.Title(), "Summary": message.Summary, "Note": message.Note, "Findings": findings, "Rest": message.rest(), "List": message.List, "URL": message.URL}); err != nil {
 		return nil, err
 	}
+	// With a file, the two texts are the first part of a larger message.
+	outer := multipart.NewWriter(&output)
 	parts := multipart.NewWriter(&output)
+	contentType := "multipart/alternative; boundary=" + parts.Boundary()
+	if message.File != nil {
+		contentType = "multipart/mixed; boundary=" + outer.Boundary()
+	}
 	_, domain, _ := strings.Cut(config.From, "@")
 	for _, header := range [][2]string{
 		{"From", config.From}, {"To", strings.Join(config.To, ", ")}, {"Subject", mime.QEncoding.Encode("utf-8", shorten(message.Title(), 200))}, {"Date", message.At.UTC().Format(time.RFC1123Z)},
 		// The same ID for every attempt lets the reader drop a repetition.
-		{"Message-ID", "<" + message.ID + "@" + domain + ">"}, {"Auto-Submitted", "auto-generated"}, {"MIME-Version", "1.0"}, {"Content-Type", "multipart/alternative; boundary=" + parts.Boundary()},
+		{"Message-ID", "<" + message.ID + "@" + domain + ">"}, {"Auto-Submitted", "auto-generated"}, {"MIME-Version", "1.0"}, {"Content-Type", contentType},
 	} {
 		fmt.Fprintf(&output, "%s: %s\r\n", header[0], header[1])
 	}
 	output.WriteString("\r\n")
+	if message.File != nil {
+		if _, err := outer.CreatePart(textproto.MIMEHeader{"Content-Type": {"multipart/alternative; boundary=" + parts.Boundary()}}); err != nil {
+			return nil, err
+		}
+	}
 	for _, item := range []struct{ kind, text string }{{"text/plain", mailText(message)}, {"text/html", page.String()}} {
 		part, err := parts.CreatePart(textproto.MIMEHeader{"Content-Type": {item.kind + "; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"}})
 		if err != nil {
@@ -141,5 +189,19 @@ func mailBody(config Config, message Message) ([]byte, error) {
 			return nil, err
 		}
 	}
-	return output.Bytes(), parts.Close()
+	if err := parts.Close(); err != nil || message.File == nil {
+		return output.Bytes(), err
+	}
+	name := map[string]string{"filename": message.File.Name}
+	part, err := outer.CreatePart(textproto.MIMEHeader{"Content-Type": {message.File.Type}, "Content-Disposition": {mime.FormatMediaType("attachment", name)}, "Content-Transfer-Encoding": {"base64"}})
+	if err != nil {
+		return nil, err
+	}
+	for chunk := range slices.Chunk(file, mailLine) {
+		if _, err := io.WriteString(part, base64.StdEncoding.EncodeToString(chunk)+"\r\n"); err != nil {
+			return nil, err
+		}
+	}
+	err = outer.Close()
+	return output.Bytes(), err
 }

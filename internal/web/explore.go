@@ -1,8 +1,6 @@
 package web
 
 import (
-	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -19,15 +17,12 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/history"
 	"github.com/sametsenturka/kubehunt/internal/query"
-	"github.com/sametsenturka/kubehunt/internal/report/machine"
 	"github.com/sametsenturka/kubehunt/internal/store"
 	"github.com/sametsenturka/kubehunt/internal/work"
 )
 
 const (
 	facetLimit    = 10
-	exportLimit   = 50000
-	exportPage    = 1000
 	relatedLimit  = 5
 	exploreHeight = 420
 )
@@ -168,11 +163,13 @@ type findingsView struct {
 	Widget   string
 	Boards   []store.Dashboard
 
-	Saved  []savedView
-	Export string
-	CSV    string
-	Open   *findingDetail
-	Close  string
+	Saved []savedView
+	// Exports are the files and the report of the list.
+	Exports  []sortLink
+	Limited  string
+	Schedule string
+	Open     *findingDetail
+	Close    string
 }
 
 type chip struct{ Text, URL string }
@@ -576,10 +573,14 @@ func (explorer explorer) list(view *findingsView) error {
 	for _, name := range []string{"open", "page", "as", "by", "measure", "range"} {
 		export.values.Del(name)
 	}
-	export.path = "/findings.json"
-	view.Export = export.String()
-	export.path = "/findings.csv"
-	view.CSV = export.String()
+	for _, item := range []struct{ name, path string }{{"CSV", "/findings.csv"}, {"JSON", "/findings.json"}, {"SARIF", "/findings.sarif"}, {"Print or save as PDF", "/findings/report"}} {
+		export.path = item.path
+		view.Exports = append(view.Exports, sortLink{Label: item.name, URL: export.String()})
+	}
+	if view.Total > exportLimit {
+		view.Limited = "A file holds the first " + chart.Exact(exportLimit) + " findings."
+	}
+	view.Schedule = explorer.scheduleURL(store.ReportFindings, "", export)
 	return nil
 }
 
@@ -653,111 +654,6 @@ func (detail *findingDetail) decode(access store.Access) error {
 		}
 	}
 	return nil
-}
-
-// each reads all matching findings page by page.
-func (explorer explorer) each(visitor func(store.Finding) error) error {
-	page := store.Page{Sort: explorer.address.Get("sort"), Ascending: explorer.address.Get("dir") == "up", Limit: exportPage}
-	for count := 0; ; {
-		items, next, err := explorer.database.Findings(explorer.ctx(), explorer.selection(), page)
-		if err != nil {
-			return err
-		}
-		for _, item := range items {
-			if count++; count > exportLimit {
-				return refuse(http.StatusRequestEntityTooLarge, "The list has more than %s findings. Narrow the filter, or read the list through the API.", chart.Exact(exportLimit))
-			}
-			if err := visitor(item); err != nil {
-				return err
-			}
-		}
-		if next == "" {
-			return nil
-		}
-		page.After = next
-	}
-}
-
-func (visit *visit) exported(format string) error {
-	return visit.database.Audit(visit.ctx(), store.Event{Actor: visit.who.Actor, Action: "finding.export", EntityType: "finding", EntityID: "list", Outcome: store.OutcomeSuccess, Changes: store.Changes{"format": set(format), "query": set(visit.explorer().query.String())}})
-}
-
-// handleFindingsJSON writes the complete scanner results of the listed findings.
-func (visit *visit) handleFindingsJSON() error {
-	explorer := visit.explorer()
-	if explorer.problem != nil {
-		return explorer.problem
-	}
-	result, err := visit.result()
-	if err != nil {
-		return err
-	}
-	if result == nil && !visit.cluster.All {
-		return refuse(http.StatusConflict, "no completed scan")
-	}
-	export := domain.ScanResult{}
-	if result != nil {
-		export.State = domain.ClusterState{Cluster: result.State.Cluster, Gaps: result.State.Gaps}
-	}
-	if err := explorer.each(func(item store.Finding) error {
-		complete, err := visit.database.Finding(visit.ctx(), item.ID, visit.access())
-		if err != nil {
-			return err
-		}
-		detail := findingDetail{Finding: complete}
-		if err := detail.decode(visit.access()); err != nil {
-			return err
-		}
-		if detail.Posture != nil {
-			export.Findings = append(export.Findings, *detail.Posture)
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	var output bytes.Buffer
-	if err := (machine.JSON{}).Render(&output, export); err != nil {
-		return err
-	}
-	if err := visit.exported("json"); err != nil {
-		return err
-	}
-	return visit.download("kubehunt-findings.json", "application/json", output.Bytes())
-}
-
-func (visit *visit) handleFindingsCSV() error {
-	explorer := visit.explorer()
-	if explorer.problem != nil {
-		return explorer.problem
-	}
-	var output bytes.Buffer
-	writer := csv.NewWriter(&output)
-	header := []string{"id", "rule"}
-	for _, column := range findingColumns {
-		header = append(header, column.name)
-	}
-	_ = writer.Write(header)
-	if err := explorer.each(func(item store.Finding) error {
-		row := []string{item.ID, dashboard.Plain(item.Rule)}
-		for _, column := range findingColumns {
-			if column.at != nil {
-				row = append(row, column.at(item).UTC().Format(time.RFC3339))
-			} else {
-				row = append(row, dashboard.Plain(column.text(item)))
-			}
-		}
-		return writer.Write(row)
-	}); err != nil {
-		return err
-	}
-	writer.Flush()
-	if err := writer.Error(); err != nil {
-		return err
-	}
-	if err := visit.exported("csv"); err != nil {
-		return err
-	}
-	return visit.download("kubehunt-findings.csv", "text/csv; charset=utf-8", output.Bytes())
 }
 
 // handleSuggest completes the value of a field for the search box.

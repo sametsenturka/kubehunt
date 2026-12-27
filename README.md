@@ -163,6 +163,7 @@ Then open `http://127.0.0.1:8080`. The console runs the same deterministic scan 
 | Images and packages | Affected packages for each image. Requires `--images`. |
 | Code security | Issues with source context. Requires `--code PATH`. |
 | Unusual settings | Unusual workloads and identities, with the features that explain them |
+| Reports | Findings and dashboards as files that KubeHunt makes at fixed times |
 
 Press `Ctrl+K` (`Cmd+K` on macOS) to open any page, object, or finding, and `/` to search. Every chart also has a table, and works with the keyboard. The console follows the light or dark setting of your system, and the button in the top bar changes it.
 
@@ -229,6 +230,19 @@ def valid(key: bytes, header: str, body: bytes) -> bool:
     return hmac.compare_digest(expected, parts["v1"]) and abs(time.time() - int(parts["t"])) < 300
 ```
 
+### Reports
+
+The export menu of **Findings** gives the current filter as CSV, JSON, SARIF, or a printable report. A dashboard has a printable report too. A file holds at most 100,000 findings, 25,000 in SARIF, and a printable report lists the first 2,000. The file says when something is missing. Text that a spreadsheet would run as a formula stays text.
+
+A printable report is one HTML file for A4 or Letter without outside links, so it also opens without a network. Its first page names the clusters, the time of their last scans, the filter, what the person can see, and what was not assessed.
+
+**Schedule a report** in the same menus makes the file every day, week, or month, or by a cron expression, in a time zone of your choice. KubeHunt always makes it with what its owner can see at that moment. If the owner loses the account or the permission, the report stops and administrators see why.
+
+- Files stay for 30 days next to the database. The **Reports** page shows the SHA-256 checksum of each.
+- An email channel can send the file. An administrator first allows the domains of recipients in **Settings > Report delivery**. The text of the email has only totals.
+- PDF files need a Chromium or Chrome browser: `kubehunt serve --chromium /usr/bin/chromium`. It runs without network access. Without it, a PDF report arrives as an HTML file that prints the same way.
+- Every export, scheduled file, and download is in the audit trail.
+
 ### Several clusters and scheduled scans
 
 ```bash
@@ -267,7 +281,7 @@ kubehunt serve --auth --listen 0.0.0.0:8443 --tls-cert tls.crt --tls-key tls.key
 | Role | Can do |
 | --- | --- |
 | Viewer | Read findings, dashboards, and reports |
-| Analyst | Also work on findings and cases, start scans, verify paths, use AI analysis, and share dashboards |
+| Analyst | Also work on findings and cases, start scans, schedule reports, verify paths, use AI analysis, and share dashboards |
 | Admin | Also manage automation, targets, monitors, channels, users, schedules, and retention, and read the audit trail |
 
 A viewer or analyst can be limited to namespaces or teams. The rest of the cluster then does not appear in lists, counts, search, exports, or the API. Pages that only make sense for a whole cluster are closed to that person. Such a role also cannot start scans.
@@ -515,6 +529,7 @@ Namespace filtering applies to namespaced resources. Cluster-scoped resources su
 | `--oidc-groups-claim`, `--oidc-group-role`, `--oidc-name` | Where to find groups, their roles, and the label of the button. |
 | `--no-password-sign-in` | Accept only single sign-on. |
 | `--notify-internal <host or network>` | Allow notifications to a target inside your network. Repeat it for more. |
+| `--chromium <path>` | Chromium or Chrome browser that turns scheduled reports into PDF files. |
 | `--notify-secrets <path>` | Directory of the secret files that channels can name. Defaults to `/etc/kubehunt/secrets`. |
 
 ### Managed-cluster credentials

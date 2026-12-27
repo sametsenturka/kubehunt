@@ -54,7 +54,10 @@ type Options struct {
 	// NotifyInternal are the targets of notifications that may be internal.
 	NotifyInternal []string
 	// NotifySecrets is the directory of the secrets of channels.
-	NotifySecrets          string
+	NotifySecrets string
+	// Chromium is a browser that makes PDF files. Without one, reports are HTML
+	// files that a person can print.
+	Chromium               string
 	OIDC                   auth.OIDCConfig
 	OIDCGroups             map[string]store.Role
 	DisablePasswordSignIns bool
@@ -116,6 +119,12 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 	if err != nil {
 		return err
 	}
+	defer func() { err = errors.Join(err, console.shelf.close()) }()
+	if options.Chromium != "" {
+		if console.printer, err = newPrinter(options.Chromium); err != nil {
+			return fmt.Errorf("--chromium: %w", err)
+		}
+	}
 	console.zone, console.watcher.Zone = zone, zone
 	console.watcher.Address = strings.TrimSuffix(options.ExternalURL, "/")
 	if console.queue.Sender.Allowed, err = notify.ParseAllowed(options.NotifyInternal); err != nil {
@@ -167,6 +176,7 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 	console.scans.Go(func() { console.keepTargets(ctx) })
 	console.scans.Go(func() { console.watcher.Loop(ctx) })
 	console.scans.Go(func() { console.queue.Loop(ctx) })
+	console.scans.Go(func() { console.makeReports(ctx) })
 	console.firstScans()
 	serveErrors := make(chan error, 1)
 	go func() {
@@ -312,6 +322,9 @@ func (console *console) maintain(ctx context.Context) {
 		if now.Sub(expired) >= dayInterval {
 			if err := console.database.Expire(ctx); err != nil && ctx.Err() == nil {
 				slog.Error("cannot remove old records", "error", err)
+			}
+			if err := console.expireReports(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("cannot remove old reports", "error", err)
 			}
 			expired = now
 		}

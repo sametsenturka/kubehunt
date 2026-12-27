@@ -104,11 +104,11 @@ func TestSARIFResultsMatchTheirRules(t *testing.T) {
 }
 
 func TestSARIFKeepsTheMostSevereResults(t *testing.T) {
-	result := domain.ScanResult{Findings: make([]domain.Finding, maxResults+1)}
+	result := domain.ScanResult{Findings: make([]domain.Finding, MaxResults+1)}
 	for index := range result.Findings {
 		result.Findings[index] = domain.Finding{RuleID: "LOW", Severity: domain.SeverityLow}
 	}
-	result.Findings[maxResults] = domain.Finding{RuleID: "CRITICAL", Severity: domain.SeverityCritical}
+	result.Findings[MaxResults] = domain.Finding{RuleID: "CRITICAL", Severity: domain.SeverityCritical}
 	var output bytes.Buffer
 	if err := (SARIF{}).Render(&output, result); err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestSARIFKeepsTheMostSevereResults(t *testing.T) {
 	if err := json.Unmarshal(output.Bytes(), &log); err != nil {
 		t.Fatal(err)
 	}
-	if run := log.Runs[0]; len(run.Results) != maxResults || run.Results[0].RuleID != "CRITICAL" || len(run.Invocations[0].Notifications) != 1 {
+	if run := log.Runs[0]; len(run.Results) != MaxResults || run.Results[0].RuleID != "CRITICAL" || len(run.Invocations[0].Notifications) != 1 {
 		t.Errorf("results = %d, first = %s", len(run.Results), run.Results[0].RuleID)
 	}
 }

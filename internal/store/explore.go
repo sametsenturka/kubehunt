@@ -116,6 +116,8 @@ type Page struct {
 	Limit     int
 	Offset    int
 	After     string
+	// Details adds the complete scanner result to each finding.
+	Details bool
 }
 
 type cursor struct {
@@ -166,16 +168,26 @@ func (store *Store) Findings(ctx context.Context, selection FindingQuery, page P
 	}
 	where, arguments := conditions.where()
 	size := limit(page.Limit)
+	details := ""
+	if page.Details {
+		details = ", f.payload"
+	}
 	var findings []Finding
 	var last, value any
 	err := store.query(ctx, func(rows *sql.Rows) error {
-		item, err := scanFinding(rows, &value)
+		extra := []any{&value}
+		var payload []byte
+		if page.Details {
+			extra = append(extra, &payload)
+		}
+		item, err := scanFinding(rows, extra...)
+		item.Payload = payload
 		if len(findings) < size {
 			last = value
 		}
 		findings = append(findings, item)
 		return err
-	}, `SELECT `+findingColumns+`, `+column+findingTables+where+` ORDER BY `+column+direction+`, f.id`+direction+` LIMIT ? OFFSET ?`, append(arguments, size+1, page.Offset)...)
+	}, `SELECT `+findingColumns+`, `+column+details+findingTables+where+` ORDER BY `+column+direction+`, f.id`+direction+` LIMIT ? OFFSET ?`, append(arguments, size+1, page.Offset)...)
 	if err != nil || len(findings) <= size {
 		return findings, "", err
 	}

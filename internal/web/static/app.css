@@ -501,3 +501,10 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
 .strip-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; } .monitor-now { display: grid; gap: 8px; } .monitor-now > div:first-child { font-size: 16px; } .monitors-table td:nth-child(3) { width: 24%; } .monitors-table td:nth-child(2) > p { min-width: 200px; } .notice code { white-space: nowrap; } .rule-form fieldset.stack { gap: 0; }
 .kind-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; padding: 0; list-style: none; } .kind-card { display: grid; align-content: start; gap: 6px; height: 100%; color: inherit; text-decoration: none; } .kind-card:hover { border-color: var(--accent); } .kind-card span { color: var(--muted); }
 .limits { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; width: 100%; } .limits label { display: grid; gap: 4px; font-weight: 500; } .section-title { margin: 8px 0 0; } .nowrap { white-space: nowrap; } .message > p { min-width: 200px; } .preview .chart-wrap svg { height: auto; } .link-list { margin: 0; padding: 0 16px 16px 32px; } .more-options { width: 100%; } .more-options .stack { margin-top: 12px; }
+
+/* Reports. The form shows only the fields of the chosen repetition. */
+.frequency label[class] { display: none; }
+.frequency:has(option[value="weekly"]:checked) :is(.when-weekly, .when-simple), .frequency:has(option[value="monthly"]:checked) :is(.when-monthly, .when-simple), .frequency:has(option[value="daily"]:checked) .when-simple, .frequency:has(option[value="cron"]:checked) .when-cron { display: grid; }
+.checksum { display: block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule-form > fieldset.stack { gap: 14px; }
+.rule-form .inline input[name="timezone"], .rule-form .inline input[name="cron"] { width: 170px; } a[href^="/reports/files/"] { white-space: nowrap; }

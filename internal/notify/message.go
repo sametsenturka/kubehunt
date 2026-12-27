@@ -17,6 +17,7 @@ const (
 	KindRecovered = "recovered"
 	KindSummary   = "summary"
 	KindTest      = "test"
+	KindReport    = "report"
 )
 
 // Message is one event for every channel of a monitor. It never contains
@@ -39,6 +40,17 @@ type Message struct {
 	Findings []Finding `json:"findings"`
 	// List is the address of all findings behind the message.
 	List string `json:"list_url,omitempty"`
+	// To replaces the recipients of an email channel, and File goes with the
+	// message. Only email can carry a report.
+	To   []string    `json:"to,omitempty"`
+	File *Attachment `json:"file,omitempty"`
+}
+
+// Attachment names a stored file.
+type Attachment struct {
+	Stored string `json:"stored"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
 }
 
 // Finding is what a message says about a finding.
@@ -51,7 +63,7 @@ type Finding struct {
 	URL      string `json:"url,omitempty"`
 }
 
-var kindNames = map[string]string{KindAlarm: "Alarm", KindWarning: "Warning", KindNoData: "No data", KindRecovered: "Recovered", KindSummary: "First scan", KindTest: "Test"}
+var kindNames = map[string]string{KindAlarm: "Alarm", KindWarning: "Warning", KindNoData: "No data", KindRecovered: "Recovered", KindSummary: "First scan", KindTest: "Test", KindReport: "Report"}
 
 // KindName is the name of a kind for a person.
 func KindName(kind string) string { return kindNames[kind] }

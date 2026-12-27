@@ -20,7 +20,7 @@ import (
 
 // GitHub code scanning rejects or truncates files beyond these limits.
 const (
-	maxResults     = 25_000
+	MaxResults     = 25_000
 	maxTextLength  = 1024
 	informationURI = "https://github.com/sametsenturka/kubehunt"
 )
@@ -106,10 +106,16 @@ type sarifLogical struct {
 
 // SARIF writes a SARIF 2.1.0 log. Insights are not results, because a model
 // observation is not a finding.
-type SARIF struct{}
+type SARIF struct {
+	// Notices are warnings about the log itself, such as a limit.
+	Notices []string
+}
 
-func (SARIF) Render(writer io.Writer, result domain.ScanResult) error {
+func (format SARIF) Render(writer io.Writer, result domain.ScanResult) error {
 	build := sarifBuilder{index: map[string]int{}}
+	for _, notice := range format.Notices {
+		build.notify("warning", notice)
+	}
 	for _, finding := range result.Findings {
 		build.finding(finding)
 	}
@@ -127,11 +133,11 @@ func (SARIF) Render(writer io.Writer, result domain.ScanResult) error {
 	for _, gap := range result.State.Gaps {
 		build.notify("warning", fmt.Sprintf("%s were not collected (%s), so some checks did not run.", gap.Kind, gap.Reason))
 	}
-	if len(build.results) > maxResults {
+	if len(build.results) > MaxResults {
 		// Keep the most severe results.
 		slices.SortStableFunc(build.results, func(left, right sarifResult) int { return cmp.Compare(right.rank, left.rank) })
-		build.notify("warning", fmt.Sprintf("%d results are omitted because SARIF consumers accept at most %d. Use JSON for the complete report.", len(build.results)-maxResults, maxResults))
-		build.results = build.results[:maxResults]
+		build.notify("warning", fmt.Sprintf("%d results are omitted because SARIF consumers accept at most %d. Use JSON for the complete report.", len(build.results)-MaxResults, MaxResults))
+		build.results = build.results[:MaxResults]
 	}
 	run := sarifRun{Results: build.results, Invocations: []sarifInvocation{{ExecutionSuccessful: true, Notifications: build.notifications}}}
 	if run.Results == nil {

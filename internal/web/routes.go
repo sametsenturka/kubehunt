@@ -31,6 +31,8 @@ func (console *console) routeTable() []route {
 		{get, "/findings", auth.View, "", (*visit).handleFindings},
 		{get, "/findings.json", auth.View, "", (*visit).handleFindingsJSON},
 		{get, "/findings.csv", auth.View, "", (*visit).handleFindingsCSV},
+		{get, "/findings.sarif", auth.View, "", (*visit).handleFindingsSARIF},
+		{get, "/findings/report", auth.View, "", (*visit).handleFindingsReport},
 		{get, "/findings/suggest", auth.View, "", (*visit).handleSuggest},
 		{post, "/views", auth.View, "view.create", (*visit).handleSaveView},
 		{post, "/views/{id}/delete", auth.View, "view.delete", (*visit).handleDeleteView},
@@ -103,10 +105,21 @@ func (console *console) routeTable() []route {
 		{post, "/dashboards/{id}", auth.View, "dashboard.update", (*visit).handleSaveBoard},
 		{get, "/dashboards/{id}/edit", auth.View, "", (*visit).handleEditor},
 		{get, "/dashboards/{id}/export", auth.View, "", (*visit).handleExportBoard},
+		{get, "/dashboards/{id}/report", auth.View, "", (*visit).handleBoardReport},
 		{get, "/dashboards/{id}/widgets/{widget}", auth.View, "", (*visit).handleWidget},
 		{post, "/dashboards/{id}/restore", auth.View, "dashboard.restore", (*visit).handleRestoreBoard},
 		{post, "/dashboards/{id}/favorite", auth.View, "dashboard.favorite", (*visit).handleFavorite},
 		{post, "/dashboards/{id}/delete", auth.View, "dashboard.delete", (*visit).handleDeleteBoard},
+
+		{get, "/reports", auth.Report, "", (*visit).handleReports},
+		{post, "/reports", auth.Report, "report.create", (*visit).handleSaveReport},
+		{get, "/reports/new", auth.Report, "", (*visit).handleReportForm},
+		{get, "/reports/{id}", auth.Report, "", (*visit).handleReportForm},
+		{post, "/reports/{id}", auth.Report, "report.update", (*visit).handleSaveReport},
+		{post, "/reports/{id}/enable", auth.Report, "report.update", (*visit).handleEnableReport},
+		{post, "/reports/{id}/run", auth.Report, "report.start", (*visit).handleRunReport},
+		{post, "/reports/{id}/delete", auth.Report, "report.delete", (*visit).handleDeleteReport},
+		{get, "/reports/files/{id}", auth.Report, "", (*visit).handleReportFile},
 
 		{get, "/changes", auth.View, "", (*visit).handleChanges},
 		{get, "/scans", auth.View, "", (*visit).handleScans},
@@ -135,6 +148,8 @@ func (console *console) routeTable() []route {
 		{post, "/settings/channels/{id}", auth.Administer, "channel.update", (*visit).handleSaveChannel},
 		{post, "/settings/channels/{id}/test", auth.Administer, "channel.test", (*visit).handleTestChannel},
 		{post, "/settings/channels/{id}/delete", auth.Administer, "channel.delete", (*visit).handleDeleteChannel},
+		{get, "/settings/reports", auth.Administer, "", (*visit).handleDelivery},
+		{post, "/settings/reports", auth.Administer, "report.delivery", (*visit).handleSaveDelivery},
 		{get, "/settings/users", auth.Administer, "", (*visit).handleUsers},
 		{post, "/settings/users", auth.Administer, "user.create", (*visit).handleCreateUser},
 		{post, "/settings/users/{id}", auth.Administer, "user.update", (*visit).handleUpdateUser},
@@ -158,7 +173,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

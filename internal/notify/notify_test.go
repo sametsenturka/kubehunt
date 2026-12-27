@@ -2,19 +2,24 @@ package notify
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -262,7 +267,7 @@ func TestChannelBodies(t *testing.T) {
 			t.Errorf("Teams misses %q: %s", want, teams)
 		}
 	}
-	mail, err := mailBody(Config{From: "kubehunt@example.com", To: []string{"team@example.com"}}, Message{ID: "1", Kind: KindAlarm, Monitor: "a\r\nBcc: x@example.com", At: at})
+	mail, err := mailBody(Config{From: "kubehunt@example.com", To: []string{"team@example.com"}}, Message{ID: "1", Kind: KindAlarm, Monitor: "a\r\nBcc: x@example.com", At: at}, nil)
 	if err != nil || strings.Contains(string(mail), "\r\nBcc:") || !strings.Contains(string(mail), "Message-ID: <1@example.com>") {
 		t.Errorf("mail %s: %v", mail, err)
 	}
@@ -515,5 +520,51 @@ func TestQueueSurvivesARestart(t *testing.T) {
 	queue, _ = newQueue(t, target, directory)
 	if _, err := queue.Tick(t.Context()); err != nil || len(target.got()) != 1 || queue.list(t)[0].Attempts != 1 {
 		t.Fatalf("%v, %+v", err, queue.list(t))
+	}
+}
+
+func TestMailCarriesAReport(t *testing.T) {
+	content := bytes.Repeat([]byte("0123456789"), 40)
+	sender := &Sender{Open: func(name string) (io.ReadCloser, error) {
+		if name != "stored" {
+			return nil, errors.New("missing")
+		}
+		return io.NopCloser(bytes.NewReader(content)), nil
+	}}
+	file, err := sender.attachment("stored")
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := Message{ID: "1", Kind: KindReport, Monitor: "Weekly", Summary: "Open findings: 4.", At: at, File: &Attachment{Stored: "stored", Name: "weekly.html", Type: "text/html"}}
+	body, err := mailBody(Config{From: "kubehunt@example.com", To: []string{"team@example.com"}}, message, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	received, err := mail.ReadMessage(bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, parameters, err := mime.ParseMediaType(received.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := multipart.NewReader(received.Body, parameters["boundary"])
+	texts, err := parts.NextPart()
+	if err != nil || !strings.HasPrefix(texts.Header.Get("Content-Type"), "multipart/alternative") {
+		t.Fatal(texts, err)
+	}
+	attached, err := parts.NextPart()
+	if err != nil || attached.FileName() != "weekly.html" {
+		t.Fatal(attached, err)
+	}
+	if data, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, attached)); err != nil || !bytes.Equal(data, content) {
+		t.Errorf("the file changed on its way: %d bytes, %v", len(data), err)
+	}
+	content = make([]byte, MaxAttachment+1)
+	if _, err := sender.attachment("stored"); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("a file that no server accepts: %v", err)
+	}
+	if err := sender.Send(t.Context(), Slack, Config{URL: "env:KUBEHUNT_SLACK"}, message); err == nil {
+		t.Error("a chat got a report")
 	}
 }

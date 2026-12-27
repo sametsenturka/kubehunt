@@ -25,6 +25,7 @@ var everyone = map[string]store.Binding{
 var allowed = map[auth.Permission][]string{
 	auth.View:       {"admin", "analyst", "viewer", "scoped"},
 	auth.Triage:     {"admin", "analyst", "scoped"},
+	auth.Report:     {"admin", "analyst", "scoped"},
 	auth.Scan:       {"admin", "analyst"},
 	auth.Configure:  {"admin"},
 	auth.Administer: {"admin"},
@@ -138,7 +139,7 @@ func TestScopedPersonSeesOnlyTheirNamespace(t *testing.T) {
 		if parsed, err := url.Parse(path); err == nil {
 			for _, values := range parsed.Query() {
 				for _, value := range values {
-					for _, form := range []string{value, url.QueryEscape(value), url.PathEscape(value)} {
+					for _, form := range []string{value, url.QueryEscape(url.QueryEscape(value)), url.QueryEscape(value), url.PathEscape(value)} {
 						if len(form) > 3 {
 							body = strings.ReplaceAll(body, form, "")
 						}

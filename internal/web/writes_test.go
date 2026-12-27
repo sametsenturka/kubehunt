@@ -77,6 +77,8 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 	}
 	channel := url.Values{"kind": {"webhook"}, "name": {"Hook"}, "url": {"https://example.com/hook"}, "secret": {"env:KUBEHUNT_HOOK"}, "version": {"1"}}
 	watch := url.Values{"kind": {"threshold"}, "name": {"Open"}, "metric": {"open"}, "alarm": {"5"}, "max_age": {"7"}, "channel": {"2"}, "message": {secret}, "version": {"1"}}
+	weekly := url.Values{"name": {"Weekly"}, "source": {"findings"}, "query": {"q=severity:critical"}, "format": {"csv"}, "frequency": {"weekly"}, "weekday": {"1"}, "time": {"08:00"}, "version": {"1"}}
+	plan := `{"name":"Daily","source":"findings","format":"json","expression":"0 8 * * *"}`
 	settings := `"config":{"metric":"open","alarm":5}`
 	hook := `"config":{"url":"https://example.com/api","secret":"env:KUBEHUNT_HOOK"}`
 	soon, later := time.Now().UTC().Add(time.Hour), time.Now().UTC().Add(2*time.Hour)
@@ -104,6 +106,17 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 		{route: apiPrefix + "downtimes", json: `{"name":"Work","scope":"all","starts_at":"` + soon.Format(time.RFC3339) + `","ends_at":"` + later.Format(time.RFC3339) + `"}`},
 		{route: "DELETE " + apiPrefix + "downtimes/{id}", path: apiPrefix + "downtimes/2", json: "{}"},
 		{route: "/settings/channels/{id}/delete", path: "/settings/channels/2/delete"},
+		{route: "/settings/reports", form: url.Values{"domains": {"example.com\n@Example.org"}}},
+		{route: "PUT " + apiPrefix + "reports/delivery", path: apiPrefix + "reports/delivery", json: `{"domains":["example.com"]}`},
+		{route: "/reports", form: weekly},
+		{route: "/reports/{id}", path: "/reports/1", form: weekly},
+		{route: "/reports/{id}/run", path: "/reports/1/run"},
+		{route: "/reports/{id}/enable", path: "/reports/1/enable", form: url.Values{"enabled": {"no"}}},
+		{route: "/reports/{id}/delete", path: "/reports/1/delete"},
+		{route: apiPrefix + "reports", json: plan},
+		{route: "PUT " + apiPrefix + "reports/{id}", path: apiPrefix + "reports/2", json: plan, headers: []string{"If-Match", `"1"`}},
+		{route: apiPrefix + "reports/{id}/run", path: apiPrefix + "reports/2/run", json: "{}"},
+		{route: "DELETE " + apiPrefix + "reports/{id}", path: apiPrefix + "reports/2", json: "{}", headers: []string{"If-Match", `"2"`}},
 		{route: "/findings/triage", form: url.Values{"id": {finding}, "status": {"fixing"}, "note": {secret}}},
 		{route: "/findings/undo/{id}", path: "/findings/undo/1"},
 		{route: "PATCH " + apiPrefix + "findings/{id}", path: apiPrefix + "findings/" + finding, json: `{"status":"fixing"}`, headers: []string{"If-Match", "VERSION"}},

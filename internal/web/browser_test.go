@@ -40,6 +40,13 @@ func TestBrowserFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("console at http://%s", address)
+	if path := os.Getenv("KUBEHUNT_CHROMIUM"); path != "" {
+		if console.printer, err = newPrinter(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer console.shelf.close()
+	go console.makeReports(t.Context())
 	server := &http.Server{Handler: console.handler, ReadHeaderTimeout: time.Second}
 	time.AfterFunc(55*time.Minute, func() { _ = server.Close() })
 	_ = server.Serve(listener)

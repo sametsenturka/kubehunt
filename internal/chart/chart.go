@@ -500,10 +500,14 @@ func Spark(points []*float64, width, height int) template.HTML {
 
 var anchors = regexp.MustCompile(`</?a\b[^>]*>`)
 
-// Standalone turns a chart into a file of its own. The links are left out,
-// because they only work inside the console.
+// Plain leaves out the links, because they only work inside the console.
+func Plain(chart template.HTML) template.HTML {
+	return template.HTML(anchors.ReplaceAllString(string(chart), ""))
+}
+
+// Standalone turns a chart into a file of its own.
 func Standalone(chart template.HTML, style string) []byte {
-	drawn := anchors.ReplaceAllString(string(chart), "")
+	drawn := string(Plain(chart))
 	drawn = strings.Replace(drawn, "<svg ", `<svg xmlns="http://www.w3.org/2000/svg" `, 1)
 	end := strings.Index(drawn, ">") + 1
 	return []byte(drawn[:end] + "<style><![CDATA[" + style + "]]></style>" + drawn[end:] + "\n")

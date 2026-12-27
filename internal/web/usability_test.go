@@ -33,7 +33,7 @@ func TestTriageControlsAndEscapedFilterMetadata(t *testing.T) {
 		ids := []string{"skip-link", "interaction-status"}
 		switch route {
 		case "/findings":
-			ids = append(ids, "page-search", "Severity", "Namespace", "Cluster", "query-suggestions", "export-findings")
+			ids = append(ids, "page-search", "Severity", "Namespace", "Cluster", "query-suggestions", "export-menu")
 		case "/attack-paths":
 			ids = append(ids, "path-search", "path-source", "path-verification", "provider-setup", "up to 12 KiB")
 		case "/terminal":
@@ -91,7 +91,8 @@ func TestEveryPageRendersWithAndWithoutOptionalModules(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
 		}
-		if strings.Contains(w.Body.String(), "style=") || strings.Contains(w.Body.String(), "<script>") {
+		// A report is one file, so its policy allows its own script by hash.
+		if strings.Contains(w.Body.String(), "style=") || strings.Contains(w.Body.String(), "<script>") && !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'sha256-") {
 			t.Errorf("%s has inline code that the content security policy blocks", path)
 		}
 		return w.Body.String()

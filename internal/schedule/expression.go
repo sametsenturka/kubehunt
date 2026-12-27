@@ -80,6 +80,9 @@ func Parse(text, timezone string) (Expression, error) {
 	return expression, nil
 }
 
+// Location is the zone in which the fields count.
+func (expression Expression) Location() *time.Location { return expression.location }
+
 func shortDuration(value time.Duration) string {
 	return strings.TrimSuffix(strings.TrimSuffix(value.String(), "0s"), "0m")
 }

@@ -1,0 +1,53 @@
+{{define "report-files"}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">File</th><th scope="col">Made</th><th scope="col" class="number">Size</th><th scope="col">SHA-256</th></tr></thead><tbody>{{range .}}<tr><td class="message">{{if .File}}<a class="row-link" href="/reports/files/{{.ID}}" download>{{text .Name}}</a>{{else}}{{text .Name}} <span class="badge badge-error">Failed</span>{{end}}{{if .Note}}<p class="hint">{{text .Note}}</p>{{end}}</td><td>{{moment .Created}}</td><td class="number">{{if .File}}{{.Length}}{{end}}</td><td><code class="checksum" title="{{.SHA256}}">{{.SHA256}}</code></td></tr>{{end}}</tbody></table></div>{{end}}
+
+{{define "reports"}}
+<div class="toolbar"><a class="secondary-button" href="/reports/new">New findings report</a><p class="hint">For a dashboard, open it and choose “Schedule a report” in its menu.</p></div>
+<section class="panel list"><h2 class="list-title">Scheduled reports</h2>
+  {{if .Rows}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Report</th><th scope="col">Shows</th><th scope="col">When</th><th scope="col">Next</th><th scope="col">Format</th><th scope="col">Goes to</th>{{if .All}}<th scope="col">Owner</th>{{end}}<th scope="col">Latest file</th></tr></thead><tbody>{{range .Rows}}<tr>
+    <td><a class="row-link" href="/reports/{{.ID}}">{{text .Name}}</a>{{if .Problem}}<p class="hint">{{text .Problem}}</p>{{end}}</td><td><a href="{{.Address}}">{{text .What}}</a></td><td>{{if eq .When.Frequency "cron"}}<span class="mono">{{text .When.Text}}</span>{{else}}{{.When.Text}}{{end}}<p class="hint">{{.Timezone}}</p></td>
+    <td>{{if .Enabled}}{{moment .NextRun}}{{else}}<span class="badge badge-warning">Off</span>{{end}}</td><td>{{formatName .Format}}</td><td>{{if .Recipients}}{{text (join .Recipients ", ")}}{{else}}Stays in KubeHunt{{end}}</td>{{if $.All}}<td>{{text .Owner}}</td>{{end}}
+    <td>{{with .Last}}{{if .File}}<a href="/reports/files/{{.ID}}" download>{{moment .Created}}</a>{{else}}<span class="badge badge-error">Failed</span>{{end}}{{else}}None yet{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<div class="empty"><h2>No scheduled report yet</h2><p>A report sends a list of findings or a dashboard as a file, for example every Monday morning.</p><p class="actions centered"><a class="secondary-button" href="/reports/new">New findings report</a></p></div>{{end}}
+</section>
+{{if .Files}}<section class="panel list"><h2 class="list-title">Files</h2>{{template "report-files" .Files}}</section><p class="hint">Files are kept for {{.Days}} days. The checksum shows whether a copy is unchanged.</p>{{end}}
+{{end}}
+
+{{define "report-form"}}
+{{$own := or (not .Item.ID) (eq .Item.Owner .Frame.Person)}}
+<div class="toolbar"><a class="secondary-button" href="/reports">All reports</a>{{if .Item.ID}}{{if and $own .Item.Enabled}}<form method="post" action="/reports/{{.Item.ID}}/run" class="push">{{template "token" .Frame}}<button type="submit" class="secondary-button">Make it now</button></form>{{end}}{{if or $own .Item.Enabled}}<form method="post" action="/reports/{{.Item.ID}}/enable" class="{{if not (and $own .Item.Enabled)}}push{{end}}">{{template "token" .Frame}}<input type="hidden" name="enabled" value="{{if .Item.Enabled}}no{{else}}yes{{end}}"><button type="submit" class="secondary-button">{{if .Item.Enabled}}Turn off{{else}}Turn on{{end}}</button></form>{{end}}{{end}}</div>
+{{if .Problem}}<p class="notice notice-error" role="alert">{{text .Problem}}</p>{{end}}
+{{if .Item.Problem}}<p class="notice notice-warning"><strong>KubeHunt turned this report off.</strong> {{text .Item.Problem}}</p>{{end}}
+{{if not $own}}<p class="notice">This report belongs to {{text .Item.Owner}}. Only they can change it, but you can turn it off or delete it.</p>{{end}}
+<form method="post" action="{{if .Item.ID}}/reports/{{.Item.ID}}{{else}}/reports{{end}}" class="panel stack rule-form">{{template "token" .Frame}}<input type="hidden" name="source" value="{{.Item.Source}}"><input type="hidden" name="dashboard" value="{{.Item.Dashboard}}"><input type="hidden" name="query" value="{{.Item.Query}}">{{if .Item.ID}}<input type="hidden" name="version" value="{{.Item.Version}}">{{end}}
+  <fieldset class="stack" {{if not $own}}disabled{{end}}><legend class="visually-hidden">Report</legend>
+  <div class="report-source"><strong>{{if eq .Item.Source "dashboard"}}Dashboard: {{end}}{{text .What}}</strong> <a href="{{.Address}}">Open</a><p class="hint">{{if .Condition}}Filter: <span class="mono">{{text .Condition}}</span>{{else}}No filter{{end}}{{if not .Item.ID}}. To change it, change the filter there, and choose “Schedule a report” again.{{end}}</p></div>
+  <label>Name<input name="name" maxlength="100" value="{{.Item.Name}}" required></label>
+  <fieldset class="inline frequency"><legend>When</legend>
+    <label>Repeat<select name="frequency"><option value="daily" {{if eq .When.Frequency "daily"}}selected{{end}}>Every day</option><option value="weekly" {{if eq .When.Frequency "weekly"}}selected{{end}}>Every week</option><option value="monthly" {{if eq .When.Frequency "monthly"}}selected{{end}}>Every month</option><option value="cron" {{if eq .When.Frequency "cron"}}selected{{end}}>Cron expression</option></select></label>
+    <label class="when-weekly">Day<select name="weekday">{{range .When.Weekdays}}<option value="{{.Value}}" {{if .Active}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <label class="when-monthly">Day of the month<input type="number" name="day" min="1" max="28" value="{{.When.Day}}"></label>
+    <label class="when-simple">Time<input type="time" name="time" value="{{.When.Time}}"></label>
+    <label class="when-cron">Cron expression<input name="cron" class="mono" value="{{.When.Cron}}" placeholder="0 8 * * 1-5" spellcheck="false"></label>
+    <label>Time zone<input name="timezone" value="{{.Item.Timezone}}" spellcheck="false" required></label>
+  </fieldset>
+  <label>Format<select name="format">{{range .Formats}}<option value="{{.Value}}" {{if .Active}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  {{if not .Printer}}<p class="hint">This console has no browser for PDF files. A PDF report arrives as an HTML file that prints the same way.</p>{{end}}
+  <label>Paper<select name="paper">{{range .Papers}}<option value="{{.Value}}" {{if .Active}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  {{if and .Channels .Domains}}<label>Send by email through<select name="channel"><option value="">Nobody, keep it in KubeHunt</option>{{range .Channels}}<option value="{{.ID}}" {{if eq .ID $.Item.Channel}}selected{{end}}>{{text .Name}}{{if not .Enabled}} (off){{end}}</option>{{end}}</select></label>
+  <label>Recipients<textarea name="recipients" rows="2" placeholder="security@{{index .Domains 0}}">{{join .Item.Recipients ", "}}</textarea></label><p class="hint">Allowed domains: {{join .Domains ", "}}. Recipients see everything in the file, also without an account. The text of the email has only the totals.</p>
+  {{else}}<p class="hint">The files stay in KubeHunt. {{if .Frame.Can "administer"}}To send them by email, <a href="/settings/channels">add an email channel</a> and <a href="/settings/reports">allow the domains of the recipients</a>.{{else}}To send them by email, an administrator must add an email channel and allow the domains of the recipients.{{end}}</p>{{end}}
+  <div class="actions"><button type="submit">Save report</button></div></fieldset>
+</form>
+{{if .Item.ID}}<section class="panel list" id="files"><h2 class="list-title">Files</h2>{{if .Files}}{{template "report-files" .Files}}{{else}}<div class="empty"><p>{{if .Item.Enabled}}The first file is made {{moment .Item.NextRun}}.{{else}}No file was made yet.{{end}}</p></div>{{end}}</section>
+<form method="post" action="/reports/{{.Item.ID}}/delete" class="panel stack">{{template "token" .Frame}}<h2>Delete this report</h2><p>Its files stay for up to {{.Days}} days.</p><button type="submit" class="danger-button">Delete report</button></form>{{end}}
+{{end}}
+
+{{define "delivery"}}
+<section class="panel narrow"><form method="post" action="/settings/reports" class="stack">{{template "token" .Frame}}
+  <label>Allowed domains of recipients<textarea name="domains" rows="4" class="mono" spellcheck="false" placeholder="example.com">{{join .Domains "\n"}}</textarea></label><p class="hint">One for each line, without subdomains. An empty list keeps every report inside KubeHunt. A shorter list also stops reports that already have a recipient there.</p>
+  <button type="submit">Save</button></form></section>
+<section class="panel narrow stack"><h2>How reports are made</h2>
+  <p><strong>PDF files:</strong> {{if .Printer}}made with <code>{{.Printer}}</code>.{{else}}not available. A PDF report arrives as an HTML file that prints the same way. Start KubeHunt with <code>--chromium</code> and the path of a Chromium browser to change that.{{end}}</p>
+  <p><strong>Email:</strong> {{if .Channels}}{{plural .Channels "email channel"}} can send reports.{{else}}there is no email channel yet. <a href="/settings/channels">Add one</a>.{{end}}</p>
+  <p><strong>Storage:</strong> every file stays for {{.Days}} days next to the database.</p></section>
+{{end}}
