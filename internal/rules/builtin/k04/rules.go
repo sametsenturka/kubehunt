@@ -8,6 +8,7 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/rules"
+	"github.com/sametsenturka/kubehunt/internal/rules/population"
 )
 
 const psaEnforceLabel = "pod-security.kubernetes.io/enforce"
@@ -16,10 +17,13 @@ var category = domain.OWASPCategory{ID: "K04", Version: "2025", Title: "Lack Of 
 
 type stateRule struct {
 	metadata rules.Metadata
+	checked  population.Count
 	evaluate func(context.Context, domain.ClusterState) []domain.Finding
 }
 
 func (rule stateRule) Metadata() rules.Metadata { return rule.metadata }
+
+func (rule stateRule) Checked(state domain.ClusterState) int { return rule.checked(state) }
 
 func (rule stateRule) Evaluate(ctx context.Context, state domain.ClusterState) ([]domain.Finding, error) {
 	if err := ctx.Err(); err != nil {
@@ -42,6 +46,7 @@ func Rules() []rules.Rule {
 			"Namespace",
 			domain.CapabilityNamespacesList,
 			"Set pod-security.kubernetes.io/enforce to baseline or restricted after validating workload compatibility, and pin an appropriate policy version.",
+			func(state domain.ClusterState) int { return len(state.Namespaces) },
 			evaluatePrivilegedPSA,
 		),
 		newRule(
@@ -52,6 +57,7 @@ func Rules() []rules.Rule {
 			"ValidatingAdmissionPolicyBinding",
 			domain.CapabilityValidatingAdmissionBindingsList,
 			"After a safe audit rollout, add Deny to validationActions for controls that must be enforced and verify the binding's match scope and exclusions.",
+			func(state domain.ClusterState) int { return len(state.ValidatingAdmissionPolicyBindings) },
 			evaluateNonEnforcingBindings,
 		),
 		newRule(
@@ -62,6 +68,7 @@ func Rules() []rules.Rule {
 			"ValidatingAdmissionPolicy",
 			domain.CapabilityValidatingAdmissionPoliciesList,
 			"Set failurePolicy to Fail after validating the policy and its parameters, and monitor admission failures during rollout.",
+			func(state domain.ClusterState) int { return len(state.ValidatingAdmissionPolicies) },
 			evaluateFailOpenPolicies,
 		),
 		newRule(
@@ -72,12 +79,13 @@ func Rules() []rules.Rule {
 			"ValidatingWebhookConfiguration",
 			domain.CapabilityValidatingWebhookConfigurationsList,
 			"After validating webhook availability and recovery procedures, set failurePolicy to Fail for security controls that must block non-compliant resources.",
+			func(state domain.ClusterState) int { return len(state.ValidatingWebhookConfigurations) },
 			evaluateFailOpenWebhooks,
 		),
 	}
 }
 
-func newRule(id, title, description string, severity domain.Severity, affected string, capability domain.CapabilityID, remediation string, evaluate func(context.Context, domain.ClusterState) []domain.Finding) rules.Rule {
+func newRule(id, title, description string, severity domain.Severity, affected string, capability domain.CapabilityID, remediation string, checked population.Count, evaluate func(context.Context, domain.ClusterState) []domain.Finding) rules.Rule {
 	return stateRule{
 		metadata: rules.Metadata{
 			ID:                    id,
@@ -95,6 +103,7 @@ func newRule(id, title, description string, severity domain.Severity, affected s
 				Rationale:  "The rule identifies explicit policy configuration that does not reject matching security-policy failures.",
 			}},
 		},
+		checked:  checked,
 		evaluate: evaluate,
 	}
 }

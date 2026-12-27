@@ -8,6 +8,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/rbac"
 	"github.com/sametsenturka/kubehunt/internal/rules"
+	"github.com/sametsenturka/kubehunt/internal/rules/population"
 	workloadtarget "github.com/sametsenturka/kubehunt/internal/rules/workload"
 )
 
@@ -20,10 +21,13 @@ var (
 
 type stateRule struct {
 	metadata rules.Metadata
+	checked  population.Count
 	evaluate func(context.Context, domain.ClusterState) []domain.Finding
 }
 
 func (rule stateRule) Metadata() rules.Metadata { return rule.metadata }
+
+func (rule stateRule) Checked(state domain.ClusterState) int { return rule.checked(state) }
 
 func (rule stateRule) Evaluate(ctx context.Context, state domain.ClusterState) ([]domain.Finding, error) {
 	if err := ctx.Err(); err != nil {
@@ -48,6 +52,7 @@ func Rules() []rules.Rule {
 			"Remove the anonymous subject from the binding. If unauthenticated health checks are operationally required, grant only reviewed GET access to the minimum health endpoints and constrain anonymous authentication at the API server.",
 			categoryK02,
 			"Native RBAC is the authorization mechanism that makes the anonymous identity's access effective.",
+			population.Bindings,
 			evaluateAnonymousRBAC,
 		),
 		newRule(
@@ -60,6 +65,7 @@ func Rules() []rules.Rule {
 			"Set automountServiceAccountToken to false for workloads that do not call the Kubernetes API. When API access is required, use a dedicated least-privilege ServiceAccount instead of the namespace default.",
 			categoryK01,
 			"Automatic credential mounting is controlled by workload and ServiceAccount configuration.",
+			population.Workloads(nil),
 			evaluateDefaultServiceAccountAutomount,
 		),
 		newRule(
@@ -72,12 +78,13 @@ func Rules() []rules.Rule {
 			"Set kubelet anonymous-auth to false and require reviewed webhook authentication and authorization for kubelet API access.",
 			categoryK07,
 			"The authentication weakness is expressed through an explicit kubelet component configuration flag.",
+			population.Component("kubelet", "anonymous-auth"),
 			evaluateKubeletAnonymousAuthentication,
 		),
 	}
 }
 
-func newRule(id, title, description string, severity domain.Severity, affected []string, capabilities []domain.CapabilityID, remediation string, related domain.OWASPCategory, rationale string, evaluate func(context.Context, domain.ClusterState) []domain.Finding) rules.Rule {
+func newRule(id, title, description string, severity domain.Severity, affected []string, capabilities []domain.CapabilityID, remediation string, related domain.OWASPCategory, rationale string, checked population.Count, evaluate func(context.Context, domain.ClusterState) []domain.Finding) rules.Rule {
 	return stateRule{
 		metadata: rules.Metadata{
 			ID:                    id,
@@ -93,6 +100,7 @@ func newRule(id, title, description string, severity domain.Severity, affected [
 				{TaxonomyID: rules.OWASPTaxonomyID, Category: related, Type: rules.MappingRelated, Rationale: rationale},
 			},
 		},
+		checked:  checked,
 		evaluate: evaluate,
 	}
 }

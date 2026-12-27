@@ -20,8 +20,8 @@ func TestEveryK02RuleHasCompleteMetadata(t *testing.T) {
 	t.Parallel()
 
 	registered := k02.Rules()
-	if len(registered) != 11 {
-		t.Fatalf("Rules() count = %d, want 11", len(registered))
+	if len(registered) != 16 {
+		t.Fatalf("Rules() count = %d, want 16", len(registered))
 	}
 	for _, rule := range registered {
 		metadata := rule.Metadata()
@@ -67,6 +67,10 @@ func TestK02RulesPositiveAndNegative(t *testing.T) {
 		{"KSCAN-K02-009", "custom", policy([]string{"rbac.authorization.k8s.io"}, []string{"roles"}, []string{"escalate"}), policy([]string{"rbac.authorization.k8s.io"}, []string{"roles"}, []string{"get"})},
 		{"KSCAN-K02-010", "custom", policy([]string{""}, []string{"users"}, []string{"impersonate"}), policy([]string{""}, []string{"users"}, []string{"get"})},
 		{"KSCAN-K02-011", "custom", policy([]string{"rbac.authorization.k8s.io"}, []string{"rolebindings"}, []string{"patch"}), policy([]string{"rbac.authorization.k8s.io"}, []string{"rolebindings"}, []string{"get"})},
+		{"KSCAN-K02-013", "custom", policy([]string{""}, []string{"persistentvolumes"}, []string{"create"}), policy([]string{""}, []string{"persistentvolumeclaims"}, []string{"create"})},
+		{"KSCAN-K02-014", "custom", policy([]string{""}, []string{"nodes/proxy"}, []string{"get"}), policy([]string{""}, []string{"nodes/metrics"}, []string{"get"})},
+		{"KSCAN-K02-015", "custom", policy([]string{"certificates.k8s.io"}, []string{"certificatesigningrequests/approval"}, []string{"update"}), policy([]string{"certificates.k8s.io"}, []string{"certificatesigningrequests"}, []string{"create"})},
+		{"KSCAN-K02-016", "custom", policy([]string{"admissionregistration.k8s.io"}, []string{"mutatingwebhookconfigurations"}, []string{"patch"}), policy([]string{"admissionregistration.k8s.io"}, []string{"mutatingwebhookconfigurations"}, []string{"get"})},
 	}
 
 	for _, test := range tests {
@@ -82,6 +86,21 @@ func TestK02RulesPositiveAndNegative(t *testing.T) {
 				t.Errorf("negative findings = %#v, want none", findings)
 			}
 		})
+	}
+}
+
+func TestMastersGroupIsOnlyExpectedInTheBuiltInBinding(t *testing.T) {
+	t.Parallel()
+
+	everything := policy([]string{"*"}, []string{"*"}, []string{"*"})
+	own := clusterState(t, clusterGrant("view", group("system:masters"), policy([]string{""}, []string{"pods"}, []string{"get"}))...)
+	if findings := evaluateRule(t, "KSCAN-K02-012", own); len(findings) != 1 || findings[0].Resource.Name != "view-binding" {
+		t.Errorf("findings = %#v", findings)
+	}
+	builtin := clusterState(t, clusterGrant("cluster-admin", group("system:masters"), everything)...)
+	builtin.ClusterRoleBindings[0].Metadata.Name = "cluster-admin"
+	if findings := evaluateRule(t, "KSCAN-K02-012", builtin); len(findings) != 0 {
+		t.Errorf("the binding of Kubernetes itself is a finding: %#v", findings)
 	}
 }
 

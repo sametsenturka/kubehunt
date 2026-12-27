@@ -10,6 +10,7 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	rulecatalog "github.com/sametsenturka/kubehunt/internal/rules/catalog"
 )
 
 // raceDetector is set in race_test.go.
@@ -46,10 +47,15 @@ func TestPagesAreFastWithALargeHistory(t *testing.T) {
 		SELECT cluster_id, target, scope, modules, status, trigger, actor, version, started_at + n * 7200000, ended_at + n * 7200000, rules, score, open, critical, high FROM scans, step`); err != nil {
 		t.Fatal(err)
 	}
+	for _, rule := range rulecatalog.Rules() {
+		if _, err := direct.Exec(`INSERT INTO scan_checks (scan_id, rule, severity, status, reason, checked, failed, excepted) SELECT id, ?, 'high', 'evaluated', '', 500, id % 2, 0 FROM scans`, rule.Metadata().ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	now = end
 	admin := people["admin"]
 	admin.enter(t)
-	for _, path := range []string{"/", "/findings", "/findings?q=severity:critical", "/findings?as=table&by=namespace", "/dashboards/executive", "/scans", "/changes", apiPrefix + "findings?limit=1000"} {
+	for _, path := range []string{"/", "/findings", "/findings?q=severity:critical", "/findings?as=table&by=namespace", "/dashboards/executive", "/compliance", "/compliance/owasp-k8s-2025?days=365", "/scans", "/changes", apiPrefix + "findings?limit=1000"} {
 		var times []time.Duration
 		for range 3 {
 			start := time.Now()

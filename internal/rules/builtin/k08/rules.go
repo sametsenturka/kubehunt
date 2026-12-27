@@ -9,6 +9,7 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/rules"
+	"github.com/sametsenturka/kubehunt/internal/rules/population"
 	workloadtarget "github.com/sametsenturka/kubehunt/internal/rules/workload"
 )
 
@@ -21,10 +22,13 @@ var (
 
 type stateRule struct {
 	metadata rules.Metadata
+	checked  population.Count
 	evaluate func(context.Context, domain.ClusterState) []domain.Finding
 }
 
 func (rule stateRule) Metadata() rules.Metadata { return rule.metadata }
+
+func (rule stateRule) Checked(state domain.ClusterState) int { return rule.checked(state) }
 
 func (rule stateRule) Evaluate(ctx context.Context, state domain.ClusterState) ([]domain.Finding, error) {
 	if err := ctx.Err(); err != nil {
@@ -39,14 +43,14 @@ func (rule stateRule) Evaluate(ctx context.Context, state domain.ClusterState) (
 
 func Rules() []rules.Rule {
 	return []rules.Rule{
-		newRule("KSCAN-K08-001", "Workload uses a cloud-mapped ServiceAccount", "A workload uses a ServiceAccount carrying a recognized cloud workload-identity annotation. This inventories a cluster-to-cloud trust relationship without evaluating cloud IAM permissions.", domain.SeverityInfo, []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}, []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList, domain.CapabilityServiceAccountsList}, "Review the external workload-identity binding and ensure the cloud role grants only the APIs and resources required by this workload.", nil, evaluateCloudMappedWorkloads),
-		newRule("KSCAN-K08-002", "NetworkPolicy permits cloud metadata endpoint egress", "An egress NetworkPolicy rule explicitly permits TCP port 80 to all destinations or an IP range containing a known cloud instance-metadata address without excluding it.", domain.SeverityMedium, []string{"NetworkPolicy"}, []domain.CapabilityID{domain.CapabilityNetworkPoliciesList}, "Block Pod access to provider metadata endpoints with an egress policy and provider controls, while allowing only explicitly required destinations.", &categoryK05, evaluateMetadataEgress),
-		newRule("KSCAN-K08-003", "Host-network workload uses a cloud-mapped ServiceAccount", "A host-network workload uses a ServiceAccount with a recognized cloud workload-identity annotation, combining node-network access with a cluster-to-cloud trust relationship.", domain.SeverityMedium, []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}, []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList, domain.CapabilityServiceAccountsList}, "Disable hostNetwork unless strictly required, review the cloud identity's least privilege, and restrict node metadata access with provider and network controls.", &categoryK01, evaluateHostNetworkCloudIdentity),
-		newRule("KSCAN-K08-004", "Cloud credential Secret injected into environment", "A cloud credential-shaped environment variable is sourced from a Kubernetes Secret. The scanner does not inspect the credential value or lifetime.", domain.SeverityMedium, []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}, []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList}, "Replace static cloud credentials with a workload-specific short-lived cloud identity and remove the credential from process environment state.", &categoryK03, evaluateCloudCredentialEnvironment),
+		newRule("KSCAN-K08-001", "Workload uses a cloud-mapped ServiceAccount", "A workload uses a ServiceAccount carrying a recognized cloud workload-identity annotation. This inventories a cluster-to-cloud trust relationship without evaluating cloud IAM permissions.", domain.SeverityInfo, []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}, []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList, domain.CapabilityServiceAccountsList}, "Review the external workload-identity binding and ensure the cloud role grants only the APIs and resources required by this workload.", nil, population.Workloads(nil), evaluateCloudMappedWorkloads),
+		newRule("KSCAN-K08-002", "NetworkPolicy permits cloud metadata endpoint egress", "An egress NetworkPolicy rule explicitly permits TCP port 80 to all destinations or an IP range containing a known cloud instance-metadata address without excluding it.", domain.SeverityMedium, []string{"NetworkPolicy"}, []domain.CapabilityID{domain.CapabilityNetworkPoliciesList}, "Block Pod access to provider metadata endpoints with an egress policy and provider controls, while allowing only explicitly required destinations.", &categoryK05, countPolicies, evaluateMetadataEgress),
+		newRule("KSCAN-K08-003", "Host-network workload uses a cloud-mapped ServiceAccount", "A host-network workload uses a ServiceAccount with a recognized cloud workload-identity annotation, combining node-network access with a cluster-to-cloud trust relationship.", domain.SeverityMedium, []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}, []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList, domain.CapabilityServiceAccountsList}, "Disable hostNetwork unless strictly required, review the cloud identity's least privilege, and restrict node metadata access with provider and network controls.", &categoryK01, population.Workloads(nil), evaluateHostNetworkCloudIdentity),
+		newRule("KSCAN-K08-004", "Cloud credential Secret injected into environment", "A cloud credential-shaped environment variable is sourced from a Kubernetes Secret. The scanner does not inspect the credential value or lifetime.", domain.SeverityMedium, []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"}, []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList}, "Replace static cloud credentials with a workload-specific short-lived cloud identity and remove the credential from process environment state.", &categoryK03, population.Workloads(nil), evaluateCloudCredentialEnvironment),
 	}
 }
 
-func newRule(id, title, description string, severity domain.Severity, affected []string, capabilities []domain.CapabilityID, remediation string, related *domain.OWASPCategory, evaluate func(context.Context, domain.ClusterState) []domain.Finding) rules.Rule {
+func newRule(id, title, description string, severity domain.Severity, affected []string, capabilities []domain.CapabilityID, remediation string, related *domain.OWASPCategory, checked population.Count, evaluate func(context.Context, domain.ClusterState) []domain.Finding) rules.Rule {
 	mappings := []rules.OWASPMapping{{
 		TaxonomyID: rules.OWASPTaxonomyID,
 		Category:   categoryK08,
@@ -56,7 +60,7 @@ func newRule(id, title, description string, severity domain.Severity, affected [
 	if related != nil {
 		mappings = append(mappings, rules.OWASPMapping{TaxonomyID: rules.OWASPTaxonomyID, Category: *related, Type: rules.MappingRelated, Rationale: relatedRationale(related.ID)})
 	}
-	return stateRule{metadata: rules.Metadata{ID: id, Version: "1.0.0", Title: title, Description: description, DefaultSeverity: severity, AffectedResourceTypes: affected, RequiredCapabilities: capabilities, Remediation: remediation, OWASPMappings: mappings}, evaluate: evaluate}
+	return stateRule{metadata: rules.Metadata{ID: id, Version: "1.0.0", Title: title, Description: description, DefaultSeverity: severity, AffectedResourceTypes: affected, RequiredCapabilities: capabilities, Remediation: remediation, OWASPMappings: mappings}, checked: checked, evaluate: evaluate}
 }
 
 func relatedRationale(category string) string {
@@ -140,6 +144,10 @@ func cloudMappings(metadata domain.Metadata) []cloudIdentityMapping {
 var metadataAddresses = []netip.Addr{
 	netip.MustParseAddr("169.254.169.254"),
 	netip.MustParseAddr("fd00:ec2::254"),
+}
+
+func countPolicies(state domain.ClusterState) int {
+	return population.Of(func(state domain.ClusterState) []domain.NetworkPolicy { return state.NetworkPolicies }, effectiveEgress)(state)
 }
 
 func evaluateMetadataEgress(ctx context.Context, state domain.ClusterState) []domain.Finding {

@@ -1,0 +1,261 @@
+{
+  "id": "nsa-cisa",
+  "name": "NSA and CISA Kubernetes Hardening Guide",
+  "version": "1.2",
+  "url": "https://media.defense.gov/2022/Aug/29/2003066362/-1/-1/0/CTR_KUBERNETES_HARDENING_GUIDANCE_1.2_20220829.PDF",
+  "description": "Advice of the US agencies NSA and CISA for Pods, networks, identities, and logs.",
+  "scope": "The guide has no control numbers, so the numbers are from KubeHunt. Advice about hosts and processes of an organization is left out.",
+  "sections": [
+    {
+      "id": "1",
+      "title": "Pod security",
+      "controls": [
+        {
+          "id": "1.1",
+          "title": "Containers run as a user other than root",
+          "partial": [
+            "KSCAN-K01-002"
+          ],
+          "note": "Containers that ask for user 0 are found. An image can also start as root without saying so in its Pod."
+        },
+        {
+          "id": "1.2",
+          "title": "Containers cannot change their file system",
+          "rules": [
+            "KSCAN-K01-010"
+          ]
+        },
+        {
+          "id": "1.3",
+          "title": "No privileged containers",
+          "rules": [
+            "KSCAN-K01-001"
+          ]
+        },
+        {
+          "id": "1.4",
+          "title": "No access to the namespaces of the host",
+          "rules": [
+            "KSCAN-K01-005",
+            "KSCAN-K01-006",
+            "KSCAN-K01-007"
+          ]
+        },
+        {
+          "id": "1.5",
+          "title": "Containers cannot gain more privileges",
+          "rules": [
+            "KSCAN-K01-003"
+          ]
+        },
+        {
+          "id": "1.6",
+          "title": "No sensitive paths of the host",
+          "rules": [
+            "KSCAN-K01-008"
+          ]
+        },
+        {
+          "id": "1.7",
+          "title": "Hardening such as seccomp stays on",
+          "partial": [
+            "KSCAN-K01-009"
+          ],
+          "note": "Seccomp is checked. AppArmor and SELinux are not."
+        },
+        {
+          "id": "1.8",
+          "title": "Pods without API access get no token",
+          "partial": [
+            "KSCAN-K09-002"
+          ],
+          "note": "Only Pods with the default service account are checked."
+        },
+        {
+          "id": "1.9",
+          "title": "Admission control enforces Pod security",
+          "partial": [
+            "KSCAN-K04-001",
+            "KSCAN-K04-002",
+            "KSCAN-K04-003",
+            "KSCAN-K04-004"
+          ],
+          "note": "Weak settings of existing policies are checked. Confirm that a policy covers every namespace."
+        },
+        {
+          "id": "1.10",
+          "title": "Images are built and scanned with care",
+          "note": "Start scans with --images to look for known vulnerabilities, and review how images are built."
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Network separation",
+      "controls": [
+        {
+          "id": "2.1",
+          "title": "Pods accept only expected connections",
+          "rules": [
+            "KSCAN-K05-001"
+          ]
+        },
+        {
+          "id": "2.2",
+          "title": "Pods open only expected connections",
+          "rules": [
+            "KSCAN-K05-002"
+          ]
+        },
+        {
+          "id": "2.3",
+          "title": "Policies name their sources and targets",
+          "rules": [
+            "KSCAN-K05-003",
+            "KSCAN-K05-004"
+          ]
+        },
+        {
+          "id": "2.4",
+          "title": "The API server is not public",
+          "partial": [
+            "KSCAN-K06-005"
+          ],
+          "note": "Only an API server with a literal address is judged. Check the firewall in front of it."
+        },
+        {
+          "id": "2.5",
+          "title": "Services do not open ports by accident",
+          "partial": [
+            "KSCAN-K06-001",
+            "KSCAN-K06-002",
+            "KSCAN-K06-003",
+            "KSCAN-K06-004"
+          ],
+          "note": "Every exposed Service is listed. Whether it is meant to be public is for its owner to say."
+        },
+        {
+          "id": "2.6",
+          "title": "Clients of etcd need a certificate",
+          "rules": [
+            "KSCAN-K07-005"
+          ],
+          "component": true
+        },
+        {
+          "id": "2.7",
+          "title": "Secrets stay out of environment variables",
+          "rules": [
+            "KSCAN-K03-001",
+            "KSCAN-K03-002"
+          ]
+        },
+        {
+          "id": "2.8",
+          "title": "Secrets are encrypted at rest",
+          "note": "Check the encryption configuration of the API server, or the documentation of your provider."
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Authentication and authorization",
+      "controls": [
+        {
+          "id": "3.1",
+          "title": "Anonymous requests are off",
+          "rules": [
+            "KSCAN-K07-002"
+          ],
+          "component": true
+        },
+        {
+          "id": "3.2",
+          "title": "Anonymous users have no permissions",
+          "rules": [
+            "KSCAN-K09-001"
+          ]
+        },
+        {
+          "id": "3.3",
+          "title": "Requests are authorized",
+          "rules": [
+            "KSCAN-K07-001"
+          ],
+          "component": true
+        },
+        {
+          "id": "3.4",
+          "title": "Roles hold only necessary permissions",
+          "rules": [
+            "KSCAN-K02-001",
+            "KSCAN-K02-002",
+            "KSCAN-K02-003",
+            "KSCAN-K02-011"
+          ]
+        },
+        {
+          "id": "3.5",
+          "title": "Few identities can take over others",
+          "rules": [
+            "KSCAN-K02-007",
+            "KSCAN-K02-008",
+            "KSCAN-K02-009",
+            "KSCAN-K02-010"
+          ]
+        },
+        {
+          "id": "3.6",
+          "title": "Few identities can open a shell in Pods",
+          "rules": [
+            "KSCAN-K02-004",
+            "KSCAN-K02-005"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "title": "Audit logging and threat detection",
+      "controls": [
+        {
+          "id": "4.1",
+          "title": "The API server has an audit policy",
+          "rules": [
+            "KSCAN-K10-001"
+          ],
+          "component": true
+        },
+        {
+          "id": "4.2",
+          "title": "Audit records are written",
+          "rules": [
+            "KSCAN-K10-002"
+          ],
+          "component": true
+        },
+        {
+          "id": "4.3",
+          "title": "Logs reach a store outside the cluster",
+          "note": "Check that audit, application, and host logs are kept outside the cluster, and that somebody gets the alerts."
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "title": "Upgrades and applications",
+      "controls": [
+        {
+          "id": "5.1",
+          "title": "The cluster and its add-ons get updates",
+          "note": "Compare the Kubernetes version of the cluster with the supported versions."
+        },
+        {
+          "id": "5.2",
+          "title": "Unused components are removed",
+          "note": "Review the inventory for workloads that nobody needs."
+        }
+      ]
+    }
+  ]
+}

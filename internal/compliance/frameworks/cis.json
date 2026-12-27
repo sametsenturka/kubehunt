@@ -1,0 +1,377 @@
+{
+  "id": "cis",
+  "name": "CIS Kubernetes Benchmark",
+  "version": "",
+  "url": "https://www.cisecurity.org/benchmark/kubernetes",
+  "description": "Settings of the control plane, permissions, and workloads that the Center for Internet Security recommends.",
+  "scope": "Only controls that the Kubernetes API can show. Files on nodes and the other settings of components (most of sections 1 to 4) need a tool that runs on the node.",
+  "sections": [
+    {
+      "id": "1.2",
+      "title": "API server",
+      "controls": [
+        {
+          "id": "1.2.1",
+          "title": "Anonymous requests to the API server are off",
+          "rules": [
+            "KSCAN-K07-002"
+          ],
+          "component": true
+        },
+        {
+          "id": "1.2.6",
+          "title": "The API server never allows every request",
+          "rules": [
+            "KSCAN-K07-001"
+          ],
+          "component": true
+        },
+        {
+          "id": "1.2.16",
+          "title": "The API server writes an audit log",
+          "rules": [
+            "KSCAN-K10-002"
+          ],
+          "component": true
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "etcd",
+      "controls": [
+        {
+          "id": "2.2",
+          "title": "etcd asks clients for a certificate",
+          "rules": [
+            "KSCAN-K07-005"
+          ],
+          "component": true
+        }
+      ]
+    },
+    {
+      "id": "3.2",
+      "title": "Audit logging",
+      "controls": [
+        {
+          "id": "3.2.1",
+          "title": "The API server has an audit policy",
+          "rules": [
+            "KSCAN-K10-001"
+          ],
+          "component": true
+        }
+      ]
+    },
+    {
+      "id": "4.2",
+      "title": "Kubelet",
+      "controls": [
+        {
+          "id": "4.2.1",
+          "title": "Anonymous requests to the kubelet are off",
+          "rules": [
+            "KSCAN-K09-003"
+          ],
+          "component": true
+        },
+        {
+          "id": "4.2.2",
+          "title": "The kubelet never allows every request",
+          "rules": [
+            "KSCAN-K07-003"
+          ],
+          "component": true
+        },
+        {
+          "id": "4.2.4",
+          "title": "The read-only port of the kubelet is off",
+          "rules": [
+            "KSCAN-K07-004"
+          ],
+          "component": true
+        }
+      ]
+    },
+    {
+      "id": "5.1",
+      "title": "Permissions and service accounts",
+      "controls": [
+        {
+          "id": "5.1.1",
+          "title": "cluster-admin is only used where it is necessary",
+          "rules": [
+            "KSCAN-K02-001"
+          ]
+        },
+        {
+          "id": "5.1.2",
+          "title": "Few identities can read Secrets",
+          "rules": [
+            "KSCAN-K02-003"
+          ]
+        },
+        {
+          "id": "5.1.3",
+          "title": "Roles name their resources and verbs",
+          "rules": [
+            "KSCAN-K02-002"
+          ]
+        },
+        {
+          "id": "5.1.4",
+          "title": "Few identities can create Pods",
+          "rules": [
+            "KSCAN-K02-006"
+          ]
+        },
+        {
+          "id": "5.1.5",
+          "title": "Default service accounts are not used",
+          "rules": [
+            "KSCAN-K09-002"
+          ]
+        },
+        {
+          "id": "5.1.6",
+          "title": "Pods get an API token only when they need one",
+          "partial": [
+            "KSCAN-K09-002"
+          ],
+          "note": "Only Pods with the default service account are checked. Whether the others need their token is for their owner to say."
+        },
+        {
+          "id": "5.1.7",
+          "title": "Nobody uses the group system:masters",
+          "partial": [
+            "KSCAN-K02-012"
+          ],
+          "note": "Bindings are checked. Client certificates that name the group are not visible to a scan."
+        },
+        {
+          "id": "5.1.8",
+          "title": "Few identities can bind, escalate, or impersonate",
+          "rules": [
+            "KSCAN-K02-008",
+            "KSCAN-K02-009",
+            "KSCAN-K02-010"
+          ]
+        },
+        {
+          "id": "5.1.9",
+          "title": "Few identities can create PersistentVolumes",
+          "rules": [
+            "KSCAN-K02-013"
+          ]
+        },
+        {
+          "id": "5.1.10",
+          "title": "Few identities can use the proxy of nodes",
+          "rules": [
+            "KSCAN-K02-014"
+          ]
+        },
+        {
+          "id": "5.1.11",
+          "title": "Few identities can approve certificates",
+          "rules": [
+            "KSCAN-K02-015"
+          ]
+        },
+        {
+          "id": "5.1.12",
+          "title": "Few identities can change admission webhooks",
+          "rules": [
+            "KSCAN-K02-016"
+          ]
+        },
+        {
+          "id": "5.1.13",
+          "title": "Few identities can create service account tokens",
+          "rules": [
+            "KSCAN-K02-007"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5.2",
+      "title": "Pod security",
+      "controls": [
+        {
+          "id": "5.2.1",
+          "title": "A policy mechanism is active",
+          "partial": [
+            "KSCAN-K04-001",
+            "KSCAN-K04-002",
+            "KSCAN-K04-003"
+          ],
+          "note": "Weak settings of existing policies are checked. Confirm that a policy covers every namespace."
+        },
+        {
+          "id": "5.2.2",
+          "title": "No privileged containers",
+          "rules": [
+            "KSCAN-K01-001"
+          ]
+        },
+        {
+          "id": "5.2.3",
+          "title": "No access to the processes of the host",
+          "rules": [
+            "KSCAN-K01-005"
+          ]
+        },
+        {
+          "id": "5.2.4",
+          "title": "No access to the shared memory of the host",
+          "rules": [
+            "KSCAN-K01-006"
+          ]
+        },
+        {
+          "id": "5.2.5",
+          "title": "No access to the network of the host",
+          "rules": [
+            "KSCAN-K01-007"
+          ]
+        },
+        {
+          "id": "5.2.6",
+          "title": "Containers cannot gain more privileges",
+          "rules": [
+            "KSCAN-K01-003"
+          ]
+        },
+        {
+          "id": "5.2.7",
+          "title": "Containers do not run as root",
+          "partial": [
+            "KSCAN-K01-002"
+          ],
+          "note": "Containers that ask for user 0 are found. An image can also start as root without saying so in its Pod."
+        },
+        {
+          "id": "5.2.8",
+          "title": "Containers drop NET_RAW",
+          "rules": [
+            "KSCAN-K01-011"
+          ]
+        },
+        {
+          "id": "5.2.9",
+          "title": "Containers have no added capabilities",
+          "partial": [
+            "KSCAN-K01-004"
+          ],
+          "note": "Dangerous capabilities are found. Review the harmless ones by hand."
+        },
+        {
+          "id": "5.2.10",
+          "title": "No Windows HostProcess containers",
+          "rules": [
+            "KSCAN-K01-012"
+          ]
+        },
+        {
+          "id": "5.2.11",
+          "title": "No hostPath volumes",
+          "partial": [
+            "KSCAN-K01-008"
+          ],
+          "note": "Sensitive paths are found. Other hostPath volumes need a review."
+        },
+        {
+          "id": "5.2.12",
+          "title": "No host ports",
+          "rules": [
+            "KSCAN-K01-013"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5.3",
+      "title": "Network policies",
+      "controls": [
+        {
+          "id": "5.3.1",
+          "title": "The network plugin supports NetworkPolicies",
+          "note": "A scan cannot see whether the plugin enforces policies. Check its documentation or run the policy verification."
+        },
+        {
+          "id": "5.3.2",
+          "title": "Every namespace has NetworkPolicies",
+          "partial": [
+            "KSCAN-K05-001",
+            "KSCAN-K05-002"
+          ],
+          "note": "Pods without isolation are found. A namespace without Pods is not checked."
+        }
+      ]
+    },
+    {
+      "id": "5.4",
+      "title": "Secrets",
+      "controls": [
+        {
+          "id": "5.4.1",
+          "title": "Secrets are files, not environment variables",
+          "rules": [
+            "KSCAN-K03-001",
+            "KSCAN-K03-002"
+          ]
+        },
+        {
+          "id": "5.4.2",
+          "title": "External storage for Secrets was considered",
+          "note": "Decide whether an external secret store fits your organization, and write the decision down."
+        }
+      ]
+    },
+    {
+      "id": "5.5",
+      "title": "Image provenance",
+      "controls": [
+        {
+          "id": "5.5.1",
+          "title": "Only images from a known origin can run",
+          "note": "Check that admission control verifies the registry or the signature of images."
+        }
+      ]
+    },
+    {
+      "id": "5.6",
+      "title": "General policies",
+      "controls": [
+        {
+          "id": "5.6.1",
+          "title": "Namespaces separate teams and applications",
+          "note": "Compare the list of namespaces with your teams and applications."
+        },
+        {
+          "id": "5.6.2",
+          "title": "A seccomp profile is set",
+          "partial": [
+            "KSCAN-K01-009"
+          ],
+          "note": "Containers that turn seccomp off are found. A container without a profile depends on the settings of its node."
+        },
+        {
+          "id": "5.6.3",
+          "title": "Pods and containers have a security context",
+          "note": "KubeHunt checks single settings in section 5.2. Review whether the rest of the security context fits your applications."
+        },
+        {
+          "id": "5.6.4",
+          "title": "The default namespace is empty",
+          "partial": [
+            "KSCAN-K01-014"
+          ],
+          "note": "Workloads are checked. Other kinds of objects in the namespace need a look by hand."
+        }
+      ]
+    }
+  ]
+}

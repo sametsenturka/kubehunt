@@ -15,19 +15,20 @@
   <h1>{{text .Title}}</h1>
   {{if .Description}}<p>{{text .Description}}</p>{{end}}
   <dl class="facts">
-    <dt>Clusters</dt><dd><ul>{{range .Clusters}}<li>{{text .Cluster}}, scanned {{moment .EndedAt}}</li>{{else}}<li>No scan yet</li>{{end}}</ul></dd>
+    <dt>Clusters</dt><dd><ul>{{range .Clusters}}<li>{{text .Cluster}}, scan {{.ID}}, ended {{moment .EndedAt}}{{if .Kubernetes}}, Kubernetes {{text .Kubernetes}}{{end}}</li>{{else}}<li>No scan yet</li>{{end}}</ul></dd>
     <dt>Scope</dt><dd>{{if .Access}}Only {{text .Access}}{{else}}All namespaces and teams{{end}}</dd>
     {{if .Range}}<dt>Period</dt><dd>{{.Range}}</dd>{{end}}
-    <dt>Filter</dt><dd>{{if .Filter}}<span class="mono">{{text .Filter}}</span>{{else}}None{{end}}</dd>
+    {{if not .Framework}}<dt>Filter</dt><dd>{{if .Filter}}<span class="mono">{{text .Filter}}</span>{{else}}None{{end}}</dd>{{end}}
     <dt>Created</dt><dd>{{moment .Created}}{{if .Person}} for {{text .Person}}{{end}}. Times are in {{.Zone}}.</dd>
     <dt>Version</dt><dd>KubeHunt {{.Version}}</dd>
   </dl>
 </header>
-<section>
+{{if or .Gaps (not .Framework)}}<section>
   <h2>Not assessed</h2>
   {{if .Gaps}}<p class="hint">The last scans could not check these areas. Problems there are not in this report.</p><ul class="gaps">{{range .Gaps}}<li><strong>{{text .Area}}</strong><span>{{text .Reason}} <span class="hint">{{text .Cluster}}</span></span></li>{{end}}</ul>
   {{else if .Clusters}}<p>The last scans checked every area.</p>{{else}}<p>Nothing was assessed yet, because no scan has finished.</p>{{end}}
-</section>
+</section>{{end}}
+{{with .Framework}}{{template "sheet-framework" .}}{{end}}
 {{if .Numbers}}<ul class="numbers" aria-label="Totals">{{range .Numbers}}<li><strong>{{exact .Count}}</strong><span class="{{.Class}}">{{.Label}}</span></li>{{end}}</ul>{{end}}
 {{range .Rows}}<div class="{{if .Heading}}group{{end}}">{{if .Heading}}<h2>{{text .Heading}}</h2>{{if .Text}}<p class="hint">{{text .Text}}</p>{{end}}{{end}}
 <div class="row {{range .Widgets}}{{if .Visible}}long{{end}}{{end}}">{{range .Widgets}}{{template "sheet-widget" .}}{{end}}</div></div>{{end}}
@@ -39,6 +40,15 @@
 </body>
 </html>
 {{end}}
+
+{{define "sheet-framework"}}<section><h2>Result</h2>
+<p class="notice"><strong>This result does not replace a certificate or an official audit.</strong> It shows what a scan of the cluster could see.</p>
+<div class="result"><ul class="numbers" aria-label="Totals"><li><strong>{{.State.ScoreText}}</strong><span>Score of 100{{with .State.ExceptionsText}}, {{.}} with exceptions{{end}}</span></li><li><strong>{{.State.Coverage}}%</strong><span>Coverage, {{.State.Assessed}} of {{plural .State.Total "control"}}</span></li></ul>{{.Donut}}</div>
+{{if .Limits}}<ul class="limits">{{range .Limits}}<li>{{text .}}</li>{{end}}</ul>{{end}}
+<p class="hint">{{template "score-help"}}{{with .State.URL}} The framework: <span class="mono">{{text .}}</span>{{end}}</p></section>
+{{range .Sections}}<section class="list"><h2>{{text .ID}} {{text .Title}}</h2><table class="controls"><thead><tr><th scope="col">Control</th><th scope="col">Result</th><th scope="col">Severity</th><th scope="col" class="number">Checked</th><th scope="col" class="number">Failing</th></tr></thead><tbody>
+{{range .Controls}}<tr><td class="long"><strong>{{text .ID}}</strong> {{text .Title}}{{if and .Reason (ne .Result "failed") (ne .Result "passed")}}<div class="hint">{{text .Reason}}</div>{{end}}</td><td class="fixed">{{result .Result}}{{if .Excepted}} (exception){{end}}</td><td class="fixed">{{if and .Severity (or (eq .Result "failed") (eq .Result "passed"))}}{{template "mark" .Severity}}{{end}}</td><td class="number">{{if .Checks}}{{exact .Checked}}{{end}}</td><td class="number">{{if .Checks}}{{exact .Failing}}{{end}}</td></tr>
+{{if .Objects}}<tr class="objects"><td colspan="5"><ul>{{range .Objects}}<li><span class="mono">{{text .Object}}</span> <span class="hint">{{text .Rule}}, since {{moment .FirstSeen}}{{if .Muted}}. Exception: {{label "mute_reason" .MuteReason}}{{with .MuteNote}}, {{text .}}{{end}}{{end}}</span></li>{{end}}{{if .More}}<li class="hint">{{plural .More "more finding"}}. The findings list in KubeHunt has all of them.</li>{{end}}</ul></td></tr>{{end}}{{end}}</tbody></table></section>{{end}}{{end}}
 
 {{define "sheet-table"}}<table><thead><tr>{{range $index, $name := .Columns}}<th scope="col" class="{{if and $index (index (index $.Rows 0) $index).Number}}number{{end}}">{{text $name}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range $index, $cell := .}}{{if $index}}<td class="{{if .Number}}number{{end}} {{if .Heat}}heat-{{.Heat}}{{end}}">{{else}}<th scope="row">{{end}}{{if .Severity}}{{template "mark" .Severity}}{{else}}{{text .Text}}{{end}}{{if $index}}</td>{{else}}</th>{{end}}{{end}}</tr>{{end}}</tbody></table>{{end}}
 

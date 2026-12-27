@@ -19,6 +19,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/apimachinery/pkg/version"
+	fakediscovery "k8s.io/client-go/discovery/fake"
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/sametsenturka/kubehunt/internal/ai"
@@ -104,7 +106,9 @@ func (shop *shop) Connect(context.Context, kubeclient.Options) (kubeclient.Conne
 	if shop.work != nil {
 		shop.work()
 	}
-	return kubeclient.Connection{Client: fake.NewClientset(shop.objects()...), ContextName: shop.name, ClusterName: shop.name, Server: "https://" + shop.name + ".invalid"}, nil
+	client := fake.NewClientset(shop.objects()...)
+	client.Discovery().(*fakediscovery.FakeDiscovery).FakedServerVersion = &version.Info{GitVersion: map[bool]string{true: "v1.33.4", false: "v1.35.1"}[shop.name == "staging"]}
+	return kubeclient.Connection{Client: client, ContextName: shop.name, ClusterName: shop.name, Server: "https://" + shop.name + ".invalid"}, nil
 }
 
 func (shop *shop) scanner() *app.Scanner {

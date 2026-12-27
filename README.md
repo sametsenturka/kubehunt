@@ -37,6 +37,7 @@ Current capabilities include:
 - A transparent context score that orders findings and lists every point.
 - Local anomaly detection for unusual workloads and identities, kept apart from findings.
 - Coverage per OWASP category: evaluated, partial, or not assessed.
+- Compliance reports for the CIS Kubernetes Benchmark, the NSA/CISA hardening guide, the Pod Security Standards, and your own frameworks.
 - Terminal, versioned JSON, and SARIF 2.1.0 reports, and a severity threshold for CI.
 - A web console with the history of every finding, dashboards, search, scheduled scans of several clusters, roles, single sign-on, an audit trail, and a REST API.
 - Namespace and kubeconfig-context selection.
@@ -160,6 +161,7 @@ Then open `http://127.0.0.1:8080`. The console runs the same deterministic scan 
 | Scans | Every scan with its duration and result, and a comparison of any two |
 | Inventory | Every object that the scan read |
 | Coverage | What each OWASP category evaluated and which resource kinds could not be read |
+| Compliance | The controls of security frameworks, with a score, its trend, and evidence for auditors |
 | Images and packages | Affected packages for each image. Requires `--images`. |
 | Code security | Issues with source context. Requires `--code PATH`. |
 | Unusual settings | Unusual workloads and identities, with the features that explain them |
@@ -242,6 +244,31 @@ A printable report is one HTML file for A4 or Letter without outside links, so i
 - An email channel can send the file. An administrator first allows the domains of recipients in **Settings > Report delivery**. The text of the email has only totals.
 - PDF files need a Chromium or Chrome browser: `kubehunt serve --chromium /usr/bin/chromium`. It runs without network access. Without it, a PDF report arrives as an HTML file that prints the same way.
 - Every export, scheduled file, and download is in the audit trail.
+
+### Compliance
+
+The **Compliance** page reads the last scan of each cluster in the terms of a framework:
+
+| Framework | Version | What is checked |
+| --- | --- | --- |
+| OWASP Kubernetes Top 10 | 2025 | Every rule of KubeHunt |
+| CIS Kubernetes Benchmark | 2.0.0 for Kubernetes 1.34 and 1.35, 1.12.0 for 1.32 and 1.33 | The controls that the Kubernetes API can show, mostly section 5. Files on nodes need another tool. |
+| NSA and CISA Kubernetes Hardening Guide | 1.2 | Pods, networks, identities, and audit logs |
+| Pod Security Standards | Baseline and Restricted | Workloads that would not pass |
+
+KubeHunt chooses the version of the benchmark by the Kubernetes version of the cluster, and says so if none fits. A control has one of these results:
+
+- **Passed**: at least one object was checked, and none failed.
+- **Failed**: at least one object failed. If all of them are muted, the control is marked as an exception.
+- **Needs a person**: KubeHunt checks only a part of the control, or nothing. The note says what to look at.
+- **Not assessed**: the scan could not read what it needs, for example because of a missing permission or a managed control plane.
+- **Not applicable**: the cluster has no such object. The control does not count.
+
+The score is the weighted share of passed controls: critical 8, high 6, medium 3, low 2, info 1, where the share of critical controls is squared. Severities without a result do not count. Next to it is the coverage, which is the share of controls that passed or failed. Below 50% the score is pale, because it says little. A second score leaves out muted findings.
+
+**CSV** and **Evidence report** give auditors every control with the scan number, the time, the number of checked objects, and the failing ones with the reasons of exceptions. This result does not replace a certificate or an official audit.
+
+Administrators add their own frameworks as JSON in **Settings > Frameworks**, also starting from a copy of an existing one. A control names rules that check it completely (`rules`), rules that check a part of it (`partial`), or only a `note`. An unknown rule is refused.
 
 ### Several clusters and scheduled scans
 
@@ -571,6 +598,10 @@ K01 rules inspect Pods and the Pod templates of Deployments, StatefulSets, Daemo
 | `KSCAN-K01-008` | Sensitive hostPath mounted by a container | High |
 | `KSCAN-K01-009` | Seccomp explicitly set to `Unconfined` | Medium |
 | `KSCAN-K01-010` | Writable root filesystem, including the Kubernetes default when unset | Medium |
+| `KSCAN-K01-011` | NET_RAW capability not dropped | Low |
+| `KSCAN-K01-012` | Windows HostProcess container | High |
+| `KSCAN-K01-013` | Host port used by a container | Medium |
+| `KSCAN-K01-014` | Workload in the `default` namespace | Low |
 
 KubeHunt does not treat every missing field as insecure. A missing value is reported only where Kubernetes runtime/default semantics justify the conclusion. For example, an unset `privileged` field is not reported as privileged, while an unset `readOnlyRootFilesystem` field results in a writable root filesystem.
 
@@ -597,6 +628,11 @@ It preserves namespace scope, resolves ClusterRole aggregation, accounts for sub
 | `KSCAN-K02-009` | RBAC `escalate` permission |
 | `KSCAN-K02-010` | Identity impersonation permission |
 | `KSCAN-K02-011` | Role, ClusterRole, RoleBinding, or ClusterRoleBinding modification |
+| `KSCAN-K02-012` | Binding for `system:masters` that Kubernetes did not create |
+| `KSCAN-K02-013` | PersistentVolume creation permission |
+| `KSCAN-K02-014` | Access to the `nodes/proxy` subresource |
+| `KSCAN-K02-015` | Approval of certificate signing requests |
+| `KSCAN-K02-016` | Modification of admission webhook configurations |
 
 K02 covers native RBAC objects visible to the scanner. It cannot determine external identity-provider group membership, webhook/ABAC authorization, cloud IAM mappings, business necessity, or time-bound access.
 

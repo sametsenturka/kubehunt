@@ -85,6 +85,10 @@ func (engine *Engine) Coverage(state domain.ClusterState) []domain.CategoryCover
 	for _, rule := range engine.rules {
 		metadata := rule.Metadata()
 		status, reason := assess(metadata, state)
+		checked := 0
+		if status != domain.CoverageNotAssessed {
+			checked = rule.Checked(state)
+		}
 		for _, mapping := range metadata.OWASPMappings {
 			if mapping.Type != rules.MappingPrimary {
 				continue
@@ -95,7 +99,7 @@ func (engine *Engine) Coverage(state domain.ClusterState) []domain.CategoryCover
 				byID[mapping.Category.ID] = category
 				order = append(order, mapping.Category.ID)
 			}
-			category.Rules = append(category.Rules, domain.RuleCoverage{RuleID: metadata.ID, Title: metadata.Title, Severity: metadata.DefaultSeverity, Status: status, Reason: reason, CrossNamespace: slices.Contains(metadata.RequiredCapabilities, domain.CapabilityRoleBindingsList)})
+			category.Rules = append(category.Rules, domain.RuleCoverage{RuleID: metadata.ID, Title: metadata.Title, Severity: metadata.DefaultSeverity, Status: status, Reason: reason, CrossNamespace: slices.Contains(metadata.RequiredCapabilities, domain.CapabilityRoleBindingsList), Checked: checked})
 		}
 	}
 	sort.Strings(order)

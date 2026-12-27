@@ -121,6 +121,10 @@ func (collector *ClusterCollector) Collect(ctx context.Context, client kubernete
 		return state, fmt.Errorf("cluster inventory is incomplete: %w", errors.Join(collectionErrors...))
 	}
 
+	// The version only selects a benchmark, so a scan goes on without it.
+	if version, err := client.Discovery().ServerVersion(); err == nil {
+		state.Cluster.Version = version.GitVersion
+	}
 	sortState(&state)
 	return state, nil
 }

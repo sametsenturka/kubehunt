@@ -1,0 +1,77 @@
+{{define "score-help"}}Each severity has a weight: critical 8, high 6, medium 3, low 2, info 1. The score is the weighted share of passed controls, and the share of critical ones is squared. Only controls that passed or failed count.{{end}}
+
+{{define "control-result"}}<span class="result result-{{.Result}}">{{result .Result}}</span>{{if .Excepted}} <span class="badge">Exception</span>{{end}}{{end}}
+
+{{define "official"}}<p class="hint">This result does not replace a certificate or an official audit.</p>{{end}}
+
+{{define "score-change"}}{{if .ChangeText}}<span class="{{if .ChangeClass}}delta {{.ChangeClass}}{{end}}">{{.ChangeText}}</span> since {{moment .Since}}{{else}}No earlier scan to compare with{{end}}{{end}}
+
+{{define "day-table"}}<details><summary>Show as a table</summary><div class="table-wrap widget-table"><table class="data compact"><thead><tr><th scope="col">Day</th>{{range .Columns}}<th scope="col" class="number">{{text .}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr><th scope="row">{{.Day.Format "2 Jan 2006"}}</th>{{range .Values}}<td class="number">{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div></details>{{end}}
+
+{{define "compliance"}}
+{{if .Rows}}
+<section class="panel list"><h2 class="list-title">Clusters and frameworks</h2><div class="table-wrap free"><table class="data matrix"><thead><tr><th scope="col">Cluster</th>{{range .Columns}}<th scope="col">{{text .}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr><th scope="row"><a class="row-link" href="{{.URL}}">{{text .Cluster}}</a><p class="hint">{{moment .Scan.EndedAt}}{{if .Scan.Kubernetes}}, Kubernetes {{text .Scan.Kubernetes}}{{end}}</p></th>
+  {{range .Cells}}<td>{{if .URL}}<a class="score-cell {{if .State.Thin}}thin{{end}}" href="{{.URL}}" aria-label="{{text .State.Name}}: score {{.Score}}, coverage {{.State.Coverage}}%, {{index .State.Counts "failed"}} failed"><strong>{{.Score}}</strong><svg aria-hidden="true" width="100%" height="6" class="color-1"><rect class="bar-track" width="100%" height="6" rx="2"></rect><rect class="fill" width="{{.Width}}%" height="6" rx="2"></rect></svg><span class="hint">{{.State.Coverage}}% covered, {{index .State.Counts "failed"}} failed</span></a>{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div></section>
+<div class="framework-cards">{{range .Sums}}<section class="panel"><h2>{{text .Name}}</h2><p class="hint">Results in all clusters together</p><div class="chart-wrap">{{.Donut}}</div></section>{{end}}</div>
+<p class="hint">A pale score covers less than half of the controls. Choose a cluster to see the trend and the failed controls.</p>
+{{else}}
+{{if .Old}}<p class="notice notice-warning">The last scan is from a version of KubeHunt that did not store the results of rules. Run a scan to fill this page.</p>{{end}}
+{{if .Trend}}<section class="panel" data-widget="trend"><h2>Score on each of the last 30 days</h2><ul class="chart-legend wrap">{{range .Legend}}<li class="{{.Color}}">{{text .Label}}</li>{{end}}</ul><div class="chart-wrap">{{.Trend}}</div>{{template "day-table" .Table}}</section>{{end}}
+<div class="framework-cards">{{range .Cards}}<section class="panel framework-card {{if .Thin}}thin{{end}}" aria-labelledby="framework-{{.ID}}">
+  <div class="panel-heading"><h2 id="framework-{{.ID}}"><a href="{{.URL}}">{{text .Name}}</a></h2><span class="badge">{{text .Version}}</span>{{if .Custom}} <span class="badge">Own</span>{{end}}</div>
+  <div class="score-line"><div class="score"><strong>{{.ScoreText}}</strong><span>of 100</span></div><div><p>{{template "score-change" .}}</p><p class="hint">{{.Coverage}}% covered: {{.Assessed}} of {{plural .Total "control"}}{{with .ExceptionsText}}. {{.}} with exceptions{{end}}</p></div>{{.Spark}}</div>
+  {{if .Thin}}<p class="notice notice-warning">Less than half of the controls could be assessed, so the score says little.</p>{{end}}
+  <div class="chart-wrap">{{.Donut}}</div>
+  {{if .Worst}}<h3>Fix first</h3><ul class="worst">{{range .Worst}}<li>{{template "mark" .Severity}} <span><strong>{{text .ID}}</strong> {{text .Title}}</span> <span class="number hint">{{exact .Failing}}</span></li>{{end}}</ul>{{else if .Assessed}}<p class="hint">No assessed control failed.</p>{{end}}
+  <p class="card-end"><a href="{{.URL}}">All controls</a>{{if .Note}} <span class="hint">{{text .Note}}</span>{{end}}</p>
+</section>{{end}}</div>
+{{end}}
+{{template "official"}}
+{{if .Frame.Can "administer"}}<p class="hint"><a href="/settings/frameworks">Add your own framework</a></p>{{end}}
+{{end}}
+
+{{define "framework"}}
+<div class="toolbar"><a class="secondary-button" href="/compliance">All frameworks</a>{{template "range" .Ranges}}<a class="secondary-button push" href="{{.CSV}}" download>CSV</a><a class="secondary-button" href="{{.Report}}">Evidence report</a></div>
+{{if .Old}}<p class="notice notice-warning">The last scan is from a version of KubeHunt that did not store the results of rules. Run a scan to fill this page.</p>{{end}}
+{{with .Limits}}<div class="notice {{if $.State.Thin}}notice-warning{{end}} limits-list">{{range .}}<p>{{text .}}</p>{{end}}</div>{{end}}
+<ul class="tiles {{if .State.Thin}}thin{{end}}" aria-label="Summary">
+  <li><div class="tile"><span class="tile-label">Score</span><strong>{{.State.ScoreText}}</strong><span class="tile-note">{{template "score-change" .State}}</span></div></li>
+  <li><div class="tile"><span class="tile-label">With exceptions</span><strong>{{if .State.ExceptionsText}}{{.State.ExceptionsText}}{{else}}{{.State.ScoreText}}{{end}}</strong><span class="tile-note">Muted findings do not count as failures here</span></div></li>
+  <li><div class="tile"><span class="tile-label">Coverage</span><strong>{{.State.Coverage}}%</strong><span class="tile-note">{{.State.Assessed}} of {{plural .State.Total "control"}} assessed</span></div></li>
+  <li><div class="tile"><span class="tile-label">Failed controls</span><strong>{{index .State.Counts "failed"}}</strong><span class="tile-note">Scan {{.State.Scan.ID}}, {{moment .State.Scan.EndedAt}}</span></div></li>
+</ul>
+<div class="framework-charts">
+  <section class="panel"><h2>Results</h2><div class="chart-wrap">{{.Donut}}</div></section>
+  <section class="panel" data-widget="trend"><h2>Score and coverage</h2>{{if .Trend}}<ul class="chart-legend"><li class="color-1">Score</li><li class="color-other">Coverage in %</li></ul><div class="chart-wrap">{{.Trend}}</div>
+    {{template "day-table" .Table}}
+    {{else}}<div class="empty"><p>The trend starts with the second day of scans.</p></div>{{end}}</section>
+</div>
+<div class="toolbar" id="controls"><h2 class="section-title">Controls</h2>{{template "range" .Filters}}</div>
+{{range .Sections}}<details class="panel list control-section" {{if .Open}}open{{end}}><summary><strong>{{text .ID}} {{text .Title}}</strong><svg class="section-bar" role="img" aria-label="{{index .Counts "passed"}} passed, {{index .Counts "failed"}} failed, {{index .Counts "manual"}} need a person, {{index .Counts "not_assessed"}} not assessed" width="160" height="8">{{range .Bar}}<rect class="fill {{.Color}}" x="{{.At}}%" width="{{.Wide}}%" height="8"></rect>{{end}}</svg><span class="hint">{{index .Counts "failed"}} failed, {{index .Counts "passed"}} passed</span></summary>
+  <div class="table-wrap free"><table class="data controls-table"><thead><tr><th scope="col">Control</th><th scope="col">Result</th><th scope="col">Severity</th><th scope="col" class="number">Failing objects</th></tr></thead><tbody>{{range .Rows}}<tr>
+    <td class="wrap"><strong>{{text .ID}}</strong> {{text .Title}}{{if and .Reason (or (eq .Result "manual") (eq .Result "not_assessed") (eq .Result "not_applicable") .Partial)}}<p class="hint">{{text .Reason}}</p>{{end}}{{if .Used}}<ul class="used">{{range .Used}}<li><a href="{{.URL}}" title="{{text .Title}}">{{text .Short}}</a> <span class="hint">{{if eq .Status "not_assessed"}}not assessed{{else}}{{exact .Failed}} of {{exact .Checked}}{{if .Excepted}}, {{exact .Excepted}} muted{{end}}{{end}}</span></li>{{end}}</ul>{{end}}</td>
+    <td>{{template "control-result" .}}</td><td>{{if .Severity}}{{template "mark" .Severity}}{{end}}</td>
+    <td class="number">{{if .URL}}<a href="{{.URL}}">{{exact .Failing}} of {{exact .Checked}}</a>{{else if .Checked}}0 of {{exact .Checked}}{{else}}–{{end}}</td></tr>{{end}}</tbody></table></div></details>
+{{else}}<section class="empty"><p>No control has this result.</p></section>{{end}}
+<details class="panel"><summary><strong>How the score is calculated</strong></summary><p>{{template "score-help"}}</p><p>A control passes only if at least one object was checked and none failed. A control that KubeHunt can check only in part never passes. It fails, or a person has to look at it.</p></details>
+{{template "official"}}
+{{with .State.URL}}<p class="hint"><a href="{{.}}" rel="noreferrer">Official source of the framework</a></p>{{end}}
+{{end}}
+
+{{define "frameworks"}}
+<div class="toolbar"><a class="secondary-button" href="/settings/frameworks/new">New framework</a></div>
+<section class="panel list"><h2 class="list-title">Own frameworks</h2>{{if .Added}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Framework</th><th scope="col">Version</th><th scope="col" class="number">Controls</th><th scope="col">Changed</th></tr></thead><tbody>{{range .Added}}<tr><td class="wrap"><a class="row-link" href="/settings/frameworks/{{.Stored.ID}}">{{if .Name}}{{text .Name}}{{else}}{{text .Stored.ID}}{{end}}</a>{{if .Problem}} <span class="badge badge-error">Not used</span><p class="hint">{{text .Problem}}</p>{{end}}</td><td>{{text .Version}}</td><td class="number">{{.Controls}}</td><td>{{moment .Stored.UpdatedAt}} <span class="hint">by {{text .Stored.Author}}</span></td></tr>{{end}}</tbody></table></div>
+{{else}}<div class="empty"><h2>No own framework yet</h2><p>Add the controls of your organization, and map them to the rules of KubeHunt.</p></div>{{end}}</section>
+<section class="panel list"><h2 class="list-title">Part of KubeHunt</h2><div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Framework</th><th scope="col">Version</th><th scope="col" class="number">Controls</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>{{range .Builtin}}<tr><td class="wrap">{{text .Name}}<p class="hint">{{text .Description}}</p></td><td>{{text .Version}}</td><td class="number">{{.Controls}}</td><td><a href="/settings/frameworks/new?from={{.ID}}" aria-label="Start from {{text .Name}} {{text .Version}}">Start from this one</a></td></tr>{{end}}</tbody></table></div></section>
+{{end}}
+
+{{define "framework-form"}}
+<div class="toolbar"><a class="secondary-button" href="/settings/frameworks">All frameworks</a></div>
+{{if .Problem}}<p class="notice notice-error" role="alert">{{text .Problem}}</p>{{end}}
+<form method="post" action="/settings/frameworks{{if .Item.ID}}/{{.Item.ID}}{{end}}" class="panel stack">{{template "token" .Frame}}{{if .Item.ID}}<input type="hidden" name="version" value="{{.Item.Version}}">{{end}}
+  <label>Definition in JSON<textarea name="definition" rows="28" class="mono" spellcheck="false" required>{{.Definition}}</textarea></label>
+  <div class="actions"><button type="submit">Save framework</button></div></form>
+<section class="panel stack"><h2>What a control can have</h2><dl class="fields"><dt>rules</dt><dd>These rules together check the whole control. It passes if none of them finds a problem.</dd><dt>partial</dt><dd>These rules check only a part of the control. It can fail, but it never passes. The note says what is left.</dd><dt>note</dt><dd>What a person has to look at. A control without rules needs one.</dd><dt>severity</dt><dd>critical, high, medium, low, or info. Without it, the highest severity of the rules counts.</dd></dl>
+  <details><summary>All rules</summary><div class="table-wrap"><table class="data compact"><thead><tr><th scope="col">Rule</th><th scope="col">Checks</th></tr></thead><tbody>{{range .Rules}}<tr><td class="mono">{{.ID}}</td><td class="wrap">{{text .Title}}</td></tr>{{end}}</tbody></table></div></details></section>
+{{if .Item.ID}}<form method="post" action="/settings/frameworks/{{.Item.ID}}/delete" class="panel stack">{{template "token" .Frame}}<h2>Delete this framework</h2><p>Its pages go away. The results of the rules stay, so that you can add it again without losing the trend.</p><button type="submit" class="danger-button">Delete framework</button></form>{{end}}
+{{end}}

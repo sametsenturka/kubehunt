@@ -1,0 +1,124 @@
+{
+  "id": "pod-security",
+  "name": "Pod Security Standards",
+  "version": "1.35",
+  "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+  "description": "The Baseline and Restricted levels of the Kubernetes project, checked on the workloads that exist now.",
+  "scope": "The levels themselves are enforced by Pod Security Admission. Here you see which workloads would not pass.",
+  "sections": [
+    {
+      "id": "baseline",
+      "title": "Baseline",
+      "controls": [
+        {
+          "id": "B1",
+          "title": "HostProcess",
+          "rules": [
+            "KSCAN-K01-012"
+          ]
+        },
+        {
+          "id": "B2",
+          "title": "Host namespaces",
+          "rules": [
+            "KSCAN-K01-005",
+            "KSCAN-K01-006",
+            "KSCAN-K01-007"
+          ]
+        },
+        {
+          "id": "B3",
+          "title": "Privileged containers",
+          "rules": [
+            "KSCAN-K01-001"
+          ]
+        },
+        {
+          "id": "B4",
+          "title": "Capabilities",
+          "partial": [
+            "KSCAN-K01-004"
+          ],
+          "note": "Dangerous capabilities are found. The level also refuses some others."
+        },
+        {
+          "id": "B5",
+          "title": "hostPath volumes",
+          "partial": [
+            "KSCAN-K01-008"
+          ],
+          "note": "Sensitive paths are found. The level refuses every hostPath volume."
+        },
+        {
+          "id": "B6",
+          "title": "Host ports",
+          "rules": [
+            "KSCAN-K01-013"
+          ]
+        },
+        {
+          "id": "B7",
+          "title": "AppArmor, SELinux, and proc mount",
+          "note": "KubeHunt does not collect these fields. Use a dry run of Pod Security Admission."
+        },
+        {
+          "id": "B8",
+          "title": "Seccomp is not turned off",
+          "rules": [
+            "KSCAN-K01-009"
+          ]
+        },
+        {
+          "id": "B9",
+          "title": "Sysctls and host probes",
+          "note": "KubeHunt does not collect these fields. Use a dry run of Pod Security Admission."
+        }
+      ]
+    },
+    {
+      "id": "restricted",
+      "title": "Restricted",
+      "controls": [
+        {
+          "id": "R1",
+          "title": "Volume types",
+          "partial": [
+            "KSCAN-K01-008"
+          ],
+          "note": "Only hostPath volumes are checked."
+        },
+        {
+          "id": "R2",
+          "title": "Privilege escalation",
+          "rules": [
+            "KSCAN-K01-003"
+          ]
+        },
+        {
+          "id": "R3",
+          "title": "Running as non-root",
+          "partial": [
+            "KSCAN-K01-002"
+          ],
+          "note": "Containers that ask for user 0 are found. The level also wants runAsNonRoot to be set."
+        },
+        {
+          "id": "R4",
+          "title": "Seccomp profile is set",
+          "partial": [
+            "KSCAN-K01-009"
+          ],
+          "note": "Containers that turn seccomp off are found. The level also wants a profile to be named."
+        },
+        {
+          "id": "R5",
+          "title": "All capabilities are dropped",
+          "partial": [
+            "KSCAN-K01-011"
+          ],
+          "note": "NET_RAW stands for the others. The level wants ALL to be dropped."
+        }
+      ]
+    }
+  ]
+}

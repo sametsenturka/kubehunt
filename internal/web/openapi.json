@@ -2866,6 +2866,379 @@
         }
       }
     },
+    "/compliance": {
+      "get": {
+        "operationId": "listCompliance",
+        "summary": "Scores of every framework",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FrameworkResult"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/compliance/{id}": {
+      "get": {
+        "operationId": "getCompliance",
+        "summary": "The controls of one framework",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster. With more than one cluster, name one.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/frameworks": {
+      "get": {
+        "operationId": "listFrameworks",
+        "summary": "Added frameworks",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Framework"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createFramework",
+        "summary": "Add a framework",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrameworkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Framework"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/frameworks/{id}": {
+      "get": {
+        "operationId": "getFramework",
+        "summary": "One added framework",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Framework"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateFramework",
+        "summary": "Replace a framework",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrameworkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Framework"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFramework",
+        "summary": "Delete a framework",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
     "/targets": {
       "get": {
         "operationId": "getTargets",
@@ -5100,6 +5473,426 @@
           "enabled": {
             "type": "boolean",
             "default": true
+          }
+        }
+      },
+      "FrameworkResult": {
+        "type": "object",
+        "description": "What the last scan of a cluster says about a framework. It does not replace a certificate or an official audit.",
+        "required": [
+          "framework",
+          "name",
+          "version",
+          "custom",
+          "cluster_id",
+          "cluster",
+          "kubernetes_version",
+          "scan_id",
+          "scan_ended_at",
+          "score",
+          "score_with_exceptions",
+          "coverage",
+          "controls",
+          "results",
+          "limits"
+        ],
+        "properties": {
+          "framework": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "custom": {
+            "type": "boolean",
+            "description": "An administrator added it."
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "kubernetes_version": {
+            "type": "string"
+          },
+          "scan_id": {
+            "type": "integer"
+          },
+          "scan_ended_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "score": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Null if no control passed or failed."
+          },
+          "score_with_exceptions": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Muted findings do not count as failures."
+          },
+          "coverage": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "The percentage of controls that passed or failed. Below 50, the score says little."
+          },
+          "change": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The difference to the first score of the last 30 days."
+          },
+          "controls": {
+            "type": "integer",
+            "description": "Controls that apply to the cluster."
+          },
+          "results": {
+            "type": "object",
+            "description": "Controls by result.",
+            "required": [
+              "passed",
+              "failed",
+              "manual",
+              "not_assessed",
+              "not_applicable"
+            ],
+            "properties": {
+              "passed": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "manual": {
+                "type": "integer"
+              },
+              "not_assessed": {
+                "type": "integer"
+              },
+              "not_applicable": {
+                "type": "integer"
+              }
+            }
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to know before you use the score."
+          }
+        }
+      },
+      "FrameworkDetail": {
+        "type": "object",
+        "description": "The same with the result of every control.",
+        "required": [
+          "framework",
+          "name",
+          "version",
+          "custom",
+          "cluster_id",
+          "cluster",
+          "kubernetes_version",
+          "scan_id",
+          "scan_ended_at",
+          "score",
+          "score_with_exceptions",
+          "coverage",
+          "controls",
+          "results",
+          "limits",
+          "control_results"
+        ],
+        "properties": {
+          "framework": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "custom": {
+            "type": "boolean",
+            "description": "An administrator added it."
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "kubernetes_version": {
+            "type": "string"
+          },
+          "scan_id": {
+            "type": "integer"
+          },
+          "scan_ended_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "score": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Null if no control passed or failed."
+          },
+          "score_with_exceptions": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Muted findings do not count as failures."
+          },
+          "coverage": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "The percentage of controls that passed or failed. Below 50, the score says little."
+          },
+          "change": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The difference to the first score of the last 30 days."
+          },
+          "controls": {
+            "type": "integer",
+            "description": "Controls that apply to the cluster."
+          },
+          "results": {
+            "type": "object",
+            "description": "Controls by result.",
+            "required": [
+              "passed",
+              "failed",
+              "manual",
+              "not_assessed",
+              "not_applicable"
+            ],
+            "properties": {
+              "passed": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "manual": {
+                "type": "integer"
+              },
+              "not_assessed": {
+                "type": "integer"
+              },
+              "not_applicable": {
+                "type": "integer"
+              }
+            }
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to know before you use the score."
+          },
+          "control_results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One control.",
+              "required": [
+                "section",
+                "id",
+                "title",
+                "result",
+                "excepted",
+                "checked",
+                "failing"
+              ],
+              "properties": {
+                "section": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "info"
+                  ]
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Rules that check the whole control."
+                },
+                "partial": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Rules that check a part of it, so it never passes."
+                },
+                "note": {
+                  "type": "string"
+                },
+                "component": {
+                  "type": "boolean",
+                  "description": "A scan sees the setting only if the component runs as a Pod."
+                },
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "manual",
+                    "not_assessed",
+                    "not_applicable"
+                  ]
+                },
+                "excepted": {
+                  "type": "boolean",
+                  "description": "It fails only because of muted findings."
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "checks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "What one rule found.",
+                    "required": [
+                      "rule",
+                      "severity",
+                      "status",
+                      "checked",
+                      "failed",
+                      "excepted"
+                    ],
+                    "properties": {
+                      "rule": {
+                        "type": "string"
+                      },
+                      "severity": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "evaluated",
+                          "partial",
+                          "not_assessed"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "checked": {
+                        "type": "integer",
+                        "description": "Objects that the rule applies to."
+                      },
+                      "failed": {
+                        "type": "integer"
+                      },
+                      "excepted": {
+                        "type": "integer",
+                        "description": "Failed objects where every finding is muted."
+                      }
+                    }
+                  }
+                },
+                "checked": {
+                  "type": "integer"
+                },
+                "failing": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Framework": {
+        "type": "object",
+        "description": "A framework that an administrator added.",
+        "required": [
+          "id",
+          "definition",
+          "author",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "object",
+            "description": "The framework: id, name, version, and sections with controls. A control has rules, partial rules, or only a note. An unknown rule is refused."
+          },
+          "author": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FrameworkInput": {
+        "type": "object",
+        "description": "What to store.",
+        "required": [
+          "definition"
+        ],
+        "properties": {
+          "definition": {
+            "type": "object",
+            "description": "The framework: id, name, version, and sections with controls. A control has rules, partial rules, or only a note. An unknown rule is refused."
           }
         }
       },
@@ -7465,6 +8258,10 @@
           },
           "kubehunt_version": {
             "type": "string"
+          },
+          "kubernetes_version": {
+            "type": "string",
+            "description": "Empty if the cluster did not say it."
           },
           "started_at": {
             "type": "string",

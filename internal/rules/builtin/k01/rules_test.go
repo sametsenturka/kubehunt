@@ -15,8 +15,8 @@ func TestEveryK01RuleHasCompleteMetadata(t *testing.T) {
 	t.Parallel()
 
 	registered := k01.Rules()
-	if len(registered) != 10 {
-		t.Fatalf("Rules() count = %d, want 10", len(registered))
+	if len(registered) != 14 {
+		t.Fatalf("Rules() count = %d, want 14", len(registered))
 	}
 	for _, rule := range registered {
 		metadata := rule.Metadata()
@@ -178,6 +178,60 @@ func TestMissingValueSemantics(t *testing.T) {
 	}
 	if findings := evaluateRule(t, "KSCAN-K01-010", stateWithPod(spec)); len(findings) != 1 || findings[0].Evidence[0].Value != "<unset>" {
 		t.Errorf("unset readOnlyRootFilesystem findings = %#v", findings)
+	}
+}
+
+func TestNodeAccessRules(t *testing.T) {
+	t.Parallel()
+
+	yes, no := true, false
+	tests := []struct {
+		id    string
+		spec  domain.PodSpec
+		count int
+	}{
+		{"KSCAN-K01-011", podSpec(domain.Container{Name: "app"}), 1},
+		{"KSCAN-K01-011", podSpec(domain.Container{Name: "app", SecurityContext: domain.ContainerSecurityContext{DroppedCapabilities: []string{"all"}}}), 0},
+		{"KSCAN-K01-011", podSpec(domain.Container{Name: "app", SecurityContext: domain.ContainerSecurityContext{DroppedCapabilities: []string{"CAP_NET_RAW"}}}), 0},
+		{"KSCAN-K01-011", podSpec(domain.Container{Name: "app", SecurityContext: domain.ContainerSecurityContext{DroppedCapabilities: []string{"ALL"}, AddedCapabilities: []string{"NET_RAW"}}}), 1},
+		{"KSCAN-K01-011", domain.PodSpec{OSName: "windows", Containers: []domain.Container{{Name: "app"}}}, 0},
+		{"KSCAN-K01-012", podSpec(domain.Container{Name: "app", SecurityContext: domain.ContainerSecurityContext{HostProcess: &yes}}), 1},
+		{"KSCAN-K01-012", domain.PodSpec{SecurityContext: domain.PodSecurityContext{HostProcess: &yes}, Containers: []domain.Container{{Name: "app"}, {Name: "other", SecurityContext: domain.ContainerSecurityContext{HostProcess: &no}}}}, 1},
+		{"KSCAN-K01-012", podSpec(domain.Container{Name: "app"}), 0},
+		{"KSCAN-K01-013", podSpec(domain.Container{Name: "app", Ports: []domain.ContainerPort{{Port: 80, HostPort: 8080, Protocol: "TCP"}, {Port: 81, Protocol: "TCP"}}}), 1},
+		{"KSCAN-K01-013", domain.PodSpec{HostNetwork: true, Containers: []domain.Container{{Name: "app", Ports: []domain.ContainerPort{{Port: 80, HostPort: 80}}}}}, 0},
+	}
+	for _, test := range tests {
+		if findings := evaluateRule(t, test.id, stateWithPod(test.spec)); len(findings) != test.count {
+			t.Errorf("%s has %d findings for %+v, want %d", test.id, len(findings), test.spec, test.count)
+		}
+	}
+	for namespace, count := range map[string]int{"default": 1, "shop": 0} {
+		state := domain.ClusterState{Pods: []domain.Pod{{Metadata: domain.Metadata{Name: "web", Namespace: namespace}, Spec: podSpec(domain.Container{Name: "app"})}}}
+		if findings := evaluateRule(t, "KSCAN-K01-014", state); len(findings) != count {
+			t.Errorf("a workload in %s has %d findings", namespace, len(findings))
+		}
+	}
+}
+
+// TestCheckedCountsWhatARuleAppliesTo makes sure that a rule without anything to
+// check does not look like one that passed.
+func TestCheckedCountsWhatARuleAppliesTo(t *testing.T) {
+	t.Parallel()
+
+	state := domain.ClusterState{Pods: []domain.Pod{
+		{Metadata: domain.Metadata{Name: "linux", Namespace: "shop"}, Spec: domain.PodSpec{OSName: "linux"}},
+		{Metadata: domain.Metadata{Name: "windows", Namespace: "shop"}, Spec: domain.PodSpec{OSName: "windows"}},
+		{Metadata: domain.Metadata{Name: "unknown", Namespace: "shop"}},
+	}}
+	want := map[string]int{"KSCAN-K01-001": 2, "KSCAN-K01-005": 3, "KSCAN-K01-011": 2, "KSCAN-K01-012": 2, "KSCAN-K01-013": 3}
+	for _, rule := range k01.Rules() {
+		if rule.Checked(domain.ClusterState{}) != 0 {
+			t.Errorf("%s counts objects of an empty cluster", rule.Metadata().ID)
+		}
+		if count, named := want[rule.Metadata().ID]; named && rule.Checked(state) != count {
+			t.Errorf("%s applies to %d Pods, want %d", rule.Metadata().ID, rule.Checked(state), count)
+		}
 	}
 }
 

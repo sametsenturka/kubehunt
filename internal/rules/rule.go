@@ -37,4 +37,6 @@ type Metadata struct {
 type Rule interface {
 	Metadata() Metadata
 	Evaluate(context.Context, domain.ClusterState) ([]domain.Finding, error)
+	// Checked returns how many objects the rule applies to.
+	Checked(domain.ClusterState) int
 }
