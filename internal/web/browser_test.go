@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -10,9 +11,11 @@ import (
 	"time"
 
 	"github.com/sametsenturka/kubehunt/internal/ai"
+	"github.com/sametsenturka/kubehunt/internal/connect"
 	"github.com/sametsenturka/kubehunt/internal/custom"
 	"github.com/sametsenturka/kubehunt/internal/monitor"
 	"github.com/sametsenturka/kubehunt/internal/notify"
+	"github.com/sametsenturka/kubehunt/internal/query"
 	"github.com/sametsenturka/kubehunt/internal/store"
 )
 
@@ -36,6 +39,7 @@ func TestBrowserFixture(t *testing.T) {
 	console.exampleRules(t)
 	console.history(t, 60, &shop{name: "production", seed: 1}, &shop{name: "staging", seed: 40})
 	console.deliver(t)
+	console.exampleConnections(t)
 	database.Now = time.Now
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
@@ -52,6 +56,72 @@ func TestBrowserFixture(t *testing.T) {
 	server := &http.Server{Handler: console.handler, ReadHeaderTimeout: time.Second}
 	time.AfterFunc(55*time.Minute, func() { _ = server.Close() })
 	_ = server.Serve(listener)
+}
+
+// exampleConnections has a system for events that works, one that does not, and
+// one with tickets in every state.
+func (console *console) exampleConnections(t testing.TB) {
+	t.Helper()
+	console.connections.Exports = t.TempDir()
+	open, err := query.Parse(store.FindingSchema, "state:open severity:critical")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := console.database.Findings(t.Context(), store.FindingQuery{Query: open, Access: store.Everything, Now: console.now()}, store.Page{Sort: "risk", Limit: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := console.database.Write(t.Context(), func(tx *store.Tx) error {
+		now := tx.Now
+		add := func(name, kind, config string) (int64, error) {
+			id, err := tx.CreateConnection(store.Connection{Name: name, Kind: kind, Config: json.RawMessage(config), CreatedBy: "admin"})
+			if err != nil {
+				return 0, err
+			}
+			for day := 29; day >= 0; day-- {
+				tx.Now = now.AddDate(0, 0, -day)
+				if err := tx.Delivered(id, (day*37+int(id)*11)%19+3); err != nil {
+					return 0, err
+				}
+			}
+			return id, tx.TurnConnection(id, true, 1)
+		}
+		splunk, err := add("Splunk Cloud", connect.Splunk, `{"url":"https://http-inputs-example.splunkcloud.com","secret":"env:KUBEHUNT_SPLUNK_TOKEN","index":"security"}`)
+		if err != nil {
+			return err
+		}
+		lake, err := add("Data lake", connect.HTTP, `{"url":"https://lake.example.com/kubehunt","secret":"env:KUBEHUNT_LAKE_TOKEN"}`)
+		if err != nil {
+			return err
+		}
+		if err := tx.ConnectionFailed(lake, "the target answered with status 503", now.Add(time.Minute)); err != nil {
+			return err
+		}
+		desk, err := add("Security project", connect.Jira, `{"url":"https://example.atlassian.net","username":"kubehunt@example.com","secret":"env:KUBEHUNT_JIRA_TOKEN","project":"SEC","issue_type":"Task","ticket_per":"cause","automatic":true,"daily_limit":20,"close":true}`)
+		if err != nil {
+			return err
+		}
+		for index, item := range items {
+			ticket, err := tx.WantTicket(store.Ticket{ConnectionID: desk, Key: item.ID, Title: "[" + item.Severity + "] " + item.Title + ": " + item.Object, OpenedBy: "KubeHunt"}, []string{item.ID})
+			if err != nil {
+				return err
+			}
+			state, remote := store.TicketOpen, "In progress"
+			switch {
+			case index >= 10:
+				continue
+			case index >= 6:
+				state, remote = store.TicketDone, "Done"
+			}
+			ref := fmt.Sprint("SEC-", 41+index)
+			if err := tx.SaveTicket(store.Ticket{ID: ticket, State: state, Ref: ref, URL: "https://example.atlassian.net/browse/" + ref, Remote: remote, Told: store.ToldOpen}); err != nil {
+				return err
+			}
+		}
+		return tx.Delivered(splunk, 1)
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // exampleMonitors has a monitor of each kind, and one that nobody hears.

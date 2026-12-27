@@ -64,6 +64,10 @@ func labels(item store.Finding) []string {
 	return result
 }
 
+// Cause returns the key of the root cause of a finding, and what selects the
+// other findings with the same one in its cluster.
+func Cause(item store.Finding) (string, query.Query) { return cause(item) }
+
 // cause names what has to change to fix the finding: a package in an image, a
 // place in the code, or a setting that a namespace repeats.
 func cause(item store.Finding) (string, query.Query) {

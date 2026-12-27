@@ -581,3 +581,5 @@ li.key { display: inline-flex; align-items: center; } .asset-pairs { display: gr
 .side-by-side { table-layout: fixed; } table.data.side-by-side th:nth-child(odd) { width: 44px; } table.data.side-by-side td { height: auto; padding-block: 1px; border: 0; vertical-align: top; } table.data.side-by-side td.mono { white-space: pre-wrap; overflow-wrap: anywhere; } .side-by-side .number { color: var(--muted); } table.data.side-by-side .changed { background: var(--accent-soft); } .side-by-side del { text-decoration: none; } td > .actions { align-items: baseline; }
 @media (max-width: 1100px) { .rule-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .menu-details { position: static; } .toolbar:has(> .menu-details) { position: relative; } .trial-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); } .side-by-side { min-width: 640px; } .menu-details > form { right: 0; left: 0; width: auto; } }
+
+.stack-wide { display: grid; gap: 16px; } .stack-wide > * { min-width: 0; } .case-links form { display: inline-block; }

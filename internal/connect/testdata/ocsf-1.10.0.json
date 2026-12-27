@@ -1,0 +1,970 @@
+{
+ "classes": {
+  "2002": {
+   "attributes": {
+    "activity_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      99
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "activity_name": {
+     "type": "string_t"
+    },
+    "category_name": {
+     "type": "string_t"
+    },
+    "category_uid": {
+     "enum": [
+      2
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "class_name": {
+     "type": "string_t"
+    },
+    "class_uid": {
+     "enum": [
+      2002
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "finding_info": {
+     "object": "finding_info",
+     "required": true
+    },
+    "message": {
+     "type": "string_t"
+    },
+    "metadata": {
+     "object": "metadata",
+     "required": true
+    },
+    "resources": {
+     "list": true,
+     "object": "resource_details"
+    },
+    "risk_score": {
+     "type": "integer_t"
+    },
+    "severity": {
+     "type": "string_t"
+    },
+    "severity_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      99
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "status": {
+     "type": "string_t"
+    },
+    "status_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      99
+     ],
+     "type": "integer_t"
+    },
+    "time": {
+     "required": true,
+     "type": "long_t"
+    },
+    "type_name": {
+     "type": "string_t"
+    },
+    "type_uid": {
+     "required": true,
+     "type": "long_t"
+    },
+    "unmapped": {
+     "object": "object"
+    },
+    "vulnerabilities": {
+     "list": true,
+     "object": "vulnerability",
+     "required": true
+    }
+   }
+  },
+  "2003": {
+   "attributes": {
+    "activity_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      99
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "activity_name": {
+     "type": "string_t"
+    },
+    "category_name": {
+     "type": "string_t"
+    },
+    "category_uid": {
+     "enum": [
+      2
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "class_name": {
+     "type": "string_t"
+    },
+    "class_uid": {
+     "enum": [
+      2003
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "compliance": {
+     "object": "compliance",
+     "required": true
+    },
+    "evidences": {
+     "list": true,
+     "object": "evidences"
+    },
+    "finding_info": {
+     "object": "finding_info",
+     "required": true
+    },
+    "message": {
+     "type": "string_t"
+    },
+    "metadata": {
+     "object": "metadata",
+     "required": true
+    },
+    "remediation": {
+     "object": "remediation"
+    },
+    "resources": {
+     "list": true,
+     "object": "resource_details"
+    },
+    "risk_score": {
+     "type": "integer_t"
+    },
+    "severity": {
+     "type": "string_t"
+    },
+    "severity_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      99
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "status": {
+     "type": "string_t"
+    },
+    "status_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      99
+     ],
+     "type": "integer_t"
+    },
+    "time": {
+     "required": true,
+     "type": "long_t"
+    },
+    "type_name": {
+     "type": "string_t"
+    },
+    "type_uid": {
+     "required": true,
+     "type": "long_t"
+    },
+    "unmapped": {
+     "object": "object"
+    }
+   }
+  },
+  "2004": {
+   "attributes": {
+    "activity_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      99
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "activity_name": {
+     "type": "string_t"
+    },
+    "category_name": {
+     "type": "string_t"
+    },
+    "category_uid": {
+     "enum": [
+      2
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "class_name": {
+     "type": "string_t"
+    },
+    "class_uid": {
+     "enum": [
+      2004
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "evidences": {
+     "list": true,
+     "object": "evidences"
+    },
+    "finding_info": {
+     "object": "finding_info",
+     "required": true
+    },
+    "message": {
+     "type": "string_t"
+    },
+    "metadata": {
+     "object": "metadata",
+     "required": true
+    },
+    "remediation": {
+     "object": "remediation"
+    },
+    "resources": {
+     "list": true,
+     "object": "resource_details"
+    },
+    "risk_score": {
+     "type": "integer_t"
+    },
+    "severity": {
+     "type": "string_t"
+    },
+    "severity_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      99
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "status": {
+     "type": "string_t"
+    },
+    "status_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      99
+     ],
+     "type": "integer_t"
+    },
+    "time": {
+     "required": true,
+     "type": "long_t"
+    },
+    "type_name": {
+     "type": "string_t"
+    },
+    "type_uid": {
+     "required": true,
+     "type": "long_t"
+    },
+    "unmapped": {
+     "object": "object"
+    },
+    "vulnerabilities": {
+     "list": true,
+     "object": "vulnerability"
+    }
+   }
+  }
+ },
+ "objects": {
+  "advisory": {
+   "attributes": {
+    "created_time": {
+     "type": "long_t"
+    },
+    "desc": {
+     "type": "string_t"
+    },
+    "modified_time": {
+     "type": "long_t"
+    },
+    "product": {
+     "object": "product"
+    },
+    "references": {
+     "list": true,
+     "type": "string_t"
+    },
+    "src_url": {
+     "type": "string_t"
+    },
+    "title": {
+     "type": "string_t"
+    },
+    "uid": {
+     "required": true,
+     "type": "string_t"
+    }
+   }
+  },
+  "affected_code": {
+   "attributes": {
+    "end_line": {
+     "type": "integer_t"
+    },
+    "file": {
+     "object": "file",
+     "required": true
+    },
+    "remediation": {
+     "object": "remediation"
+    },
+    "start_line": {
+     "type": "integer_t"
+    }
+   }
+  },
+  "affected_package": {
+   "attributes": {
+    "fixed_in_version": {
+     "type": "string_t"
+    },
+    "name": {
+     "required": true,
+     "type": "string_t"
+    },
+    "path": {
+     "type": "string_t"
+    },
+    "remediation": {
+     "object": "remediation"
+    },
+    "src_url": {
+     "type": "string_t"
+    },
+    "type": {
+     "type": "string_t"
+    },
+    "uid": {
+     "type": "string_t"
+    },
+    "vendor_name": {
+     "type": "string_t"
+    },
+    "version": {
+     "required": true,
+     "type": "string_t"
+    }
+   }
+  },
+  "analytic": {
+   "attributes": {
+    "desc": {
+     "type": "string_t"
+    },
+    "name": {
+     "type": "string_t"
+    },
+    "type": {
+     "type": "string_t"
+    },
+    "type_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      99
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "uid": {
+     "type": "string_t"
+    },
+    "version": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "name",
+     "uid"
+    ]
+   }
+  },
+  "check": {
+   "attributes": {
+    "desc": {
+     "type": "string_t"
+    },
+    "name": {
+     "type": "string_t"
+    },
+    "severity": {
+     "type": "string_t"
+    },
+    "severity_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      99
+     ],
+     "type": "integer_t"
+    },
+    "standards": {
+     "list": true,
+     "type": "string_t"
+    },
+    "status": {
+     "type": "string_t"
+    },
+    "status_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      99
+     ],
+     "type": "integer_t"
+    },
+    "uid": {
+     "type": "string_t"
+    },
+    "version": {
+     "type": "string_t"
+    }
+   }
+  },
+  "compliance": {
+   "attributes": {
+    "checks": {
+     "list": true,
+     "object": "check"
+    },
+    "control": {
+     "type": "string_t"
+    },
+    "desc": {
+     "type": "string_t"
+    },
+    "standards": {
+     "list": true,
+     "type": "string_t"
+    },
+    "status": {
+     "type": "string_t"
+    },
+    "status_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      99
+     ],
+     "type": "integer_t"
+    }
+   }
+  },
+  "cve": {
+   "attributes": {
+    "created_time": {
+     "type": "long_t"
+    },
+    "cvss": {
+     "list": true,
+     "object": "cvss"
+    },
+    "cwe": {
+     "deprecated": true,
+     "object": "cwe"
+    },
+    "desc": {
+     "type": "string_t"
+    },
+    "epss": {
+     "object": "epss"
+    },
+    "modified_time": {
+     "type": "long_t"
+    },
+    "product": {
+     "object": "product"
+    },
+    "references": {
+     "list": true,
+     "type": "string_t"
+    },
+    "title": {
+     "type": "string_t"
+    },
+    "type": {
+     "type": "string_t"
+    },
+    "uid": {
+     "required": true,
+     "type": "string_t"
+    }
+   }
+  },
+  "cvss": {
+   "attributes": {
+    "base_score": {
+     "required": true,
+     "type": "float_t"
+    },
+    "severity": {
+     "type": "string_t"
+    },
+    "src_url": {
+     "type": "string_t"
+    },
+    "vector_string": {
+     "type": "string_t"
+    },
+    "vendor_name": {
+     "type": "string_t"
+    },
+    "version": {
+     "required": true,
+     "type": "string_t"
+    }
+   }
+  },
+  "cwe": {
+   "attributes": {
+    "src_url": {
+     "type": "string_t"
+    },
+    "uid": {
+     "required": true,
+     "type": "string_t"
+    }
+   }
+  },
+  "epss": {
+   "attributes": {
+    "created_time": {
+     "type": "long_t"
+    },
+    "score": {
+     "required": true,
+     "type": "string_t"
+    },
+    "version": {
+     "type": "string_t"
+    }
+   }
+  },
+  "evidences": {
+   "attributes": {
+    "data": {
+     "type": "json_t"
+    },
+    "file": {
+     "object": "file"
+    },
+    "name": {
+     "type": "string_t"
+    },
+    "resources": {
+     "list": true,
+     "object": "resource_details"
+    },
+    "uid": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "actor",
+     "ai_agent",
+     "api",
+     "connection_info",
+     "data",
+     "database",
+     "databucket",
+     "device",
+     "dst_endpoint",
+     "email",
+     "file",
+     "process",
+     "query",
+     "resources",
+     "src_endpoint",
+     "url",
+     "user",
+     "job",
+     "script"
+    ]
+   }
+  },
+  "file": {
+   "attributes": {
+    "created_time": {
+     "type": "long_t"
+    },
+    "desc": {
+     "type": "string_t"
+    },
+    "modified_time": {
+     "type": "long_t"
+    },
+    "name": {
+     "required": true,
+     "type": "string_t"
+    },
+    "path": {
+     "type": "string_t"
+    },
+    "product": {
+     "object": "product"
+    },
+    "type": {
+     "type": "string_t"
+    },
+    "type_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      99
+     ],
+     "required": true,
+     "type": "integer_t"
+    },
+    "uid": {
+     "type": "string_t"
+    },
+    "version": {
+     "type": "string_t"
+    }
+   }
+  },
+  "finding_info": {
+   "attributes": {
+    "analytic": {
+     "object": "analytic"
+    },
+    "created_time": {
+     "type": "long_t"
+    },
+    "desc": {
+     "type": "string_t"
+    },
+    "first_seen_time": {
+     "type": "long_t"
+    },
+    "last_seen_time": {
+     "type": "long_t"
+    },
+    "modified_time": {
+     "type": "long_t"
+    },
+    "product": {
+     "object": "product"
+    },
+    "resolved_time": {
+     "type": "long_t"
+    },
+    "src_url": {
+     "type": "string_t"
+    },
+    "title": {
+     "type": "string_t"
+    },
+    "uid": {
+     "required": true,
+     "type": "string_t"
+    }
+   }
+  },
+  "group": {
+   "attributes": {
+    "desc": {
+     "type": "string_t"
+    },
+    "name": {
+     "type": "string_t"
+    },
+    "type": {
+     "type": "string_t"
+    },
+    "uid": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "name",
+     "uid"
+    ]
+   }
+  },
+  "metadata": {
+   "attributes": {
+    "labels": {
+     "list": true,
+     "type": "string_t"
+    },
+    "modified_time": {
+     "type": "long_t"
+    },
+    "product": {
+     "object": "product",
+     "required": true
+    },
+    "type": {
+     "type": "string_t"
+    },
+    "uid": {
+     "type": "string_t"
+    },
+    "version": {
+     "required": true,
+     "type": "string_t"
+    }
+   }
+  },
+  "object": {
+   "any": true
+  },
+  "product": {
+   "attributes": {
+    "name": {
+     "type": "string_t"
+    },
+    "path": {
+     "type": "string_t"
+    },
+    "uid": {
+     "type": "string_t"
+    },
+    "vendor_name": {
+     "type": "string_t"
+    },
+    "version": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "name",
+     "uid"
+    ]
+   }
+  },
+  "remediation": {
+   "attributes": {
+    "desc": {
+     "required": true,
+     "type": "string_t"
+    },
+    "references": {
+     "list": true,
+     "type": "string_t"
+    }
+   }
+  },
+  "resource_details": {
+   "attributes": {
+    "created_time": {
+     "type": "long_t"
+    },
+    "criticality": {
+     "type": "string_t"
+    },
+    "data": {
+     "type": "json_t"
+    },
+    "group": {
+     "object": "group"
+    },
+    "labels": {
+     "list": true,
+     "type": "string_t"
+    },
+    "modified_time": {
+     "type": "long_t"
+    },
+    "name": {
+     "type": "string_t"
+    },
+    "namespace": {
+     "type": "string_t"
+    },
+    "role": {
+     "type": "string_t"
+    },
+    "role_id": {
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      99
+     ],
+     "type": "integer_t"
+    },
+    "type": {
+     "type": "string_t"
+    },
+    "uid": {
+     "type": "string_t"
+    },
+    "version": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "name",
+     "uid"
+    ]
+   }
+  },
+  "vulnerability": {
+   "attributes": {
+    "advisory": {
+     "object": "advisory"
+    },
+    "affected_code": {
+     "list": true,
+     "object": "affected_code"
+    },
+    "affected_packages": {
+     "list": true,
+     "object": "affected_package"
+    },
+    "cve": {
+     "object": "cve"
+    },
+    "cwe": {
+     "object": "cwe"
+    },
+    "desc": {
+     "type": "string_t"
+    },
+    "first_seen_time": {
+     "type": "long_t"
+    },
+    "is_exploit_available": {
+     "type": "boolean_t"
+    },
+    "is_fix_available": {
+     "type": "boolean_t"
+    },
+    "last_seen_time": {
+     "type": "long_t"
+    },
+    "references": {
+     "list": true,
+     "type": "string_t"
+    },
+    "remediation": {
+     "object": "remediation"
+    },
+    "severity": {
+     "type": "string_t"
+    },
+    "title": {
+     "type": "string_t"
+    },
+    "vendor_name": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "just_one": [
+     "advisory",
+     "cve",
+     "cwe"
+    ]
+   }
+  }
+ },
+ "version": "1.10.0"
+}

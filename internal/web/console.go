@@ -23,6 +23,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/auth"
 	"github.com/sametsenturka/kubehunt/internal/compliance"
+	"github.com/sametsenturka/kubehunt/internal/connect"
 	"github.com/sametsenturka/kubehunt/internal/custom"
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/monitor"
@@ -44,14 +45,15 @@ const (
 
 // console serves every cluster, page, and API route of one KubeHunt process.
 type console struct {
-	root      context.Context
-	database  *store.Store
-	analyzer  ai.Analyzer
-	template  *template.Template
-	static    fs.FS
-	scheduler *schedule.Scheduler
-	watcher   *monitor.Watcher
-	queue     *notify.Queue
+	root        context.Context
+	database    *store.Store
+	analyzer    ai.Analyzer
+	template    *template.Template
+	static      fs.FS
+	scheduler   *schedule.Scheduler
+	watcher     *monitor.Watcher
+	queue       *notify.Queue
+	connections *connect.Service
 	// printer is nil without a browser for PDF files.
 	printer *printer
 	shelf   shelf
@@ -158,6 +160,7 @@ func newConsole(ctx context.Context, database *store.Store, analyzer ai.Analyzer
 	}
 	console.scheduler = schedule.New(database, console.runSchedule)
 	console.queue = notify.NewQueue(database, &notify.Sender{Secrets: notify.Secrets{Directory: notify.DefaultSecrets}, Now: database.Now, Open: console.openReport})
+	console.connections = connect.New(database, console.queue.Sender)
 	console.watcher = monitor.NewWatcher(database)
 	console.watcher.Queued = console.queue.Wake
 	console.watcher.Targets = func() []string {

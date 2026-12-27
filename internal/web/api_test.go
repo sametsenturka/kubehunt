@@ -178,7 +178,7 @@ func (contract contract) answer(method, path string, answer *httptest.ResponseRe
 func TestAPIDocumentListsEveryRoute(t *testing.T) {
 	contract := readContract(t)
 	routes := map[string]bool{}
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes) {
 		operation := contract.operation(route.method, "/"+route.pattern)
 		if operation == nil {
 			t.Errorf("%s %s is not in the document", route.method, route.pattern)
@@ -207,12 +207,12 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Helper()
 		address, _, _ := strings.Cut(path, "?")
 		pattern := address
-		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/", "/asset-risk/", "/assets/", "/rules/"} {
+		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/", "/asset-risk/", "/assets/", "/rules/", "/connections/"} {
 			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" && address != "/monitors/preview" && address != "/rules/try" && address != "/rules/import" {
 				pattern = resource + "{id}"
 			}
 		}
-		if parts := strings.Split(address, "/"); (parts[1] == "cases" || parts[1] == "asset-risk" || parts[1] == "assets") && len(parts) > 3 {
+		if parts := strings.Split(address, "/"); (parts[1] == "cases" || parts[1] == "asset-risk" || parts[1] == "assets" || parts[1] == "connections" || parts[1] == "findings" && parts[len(parts)-1] == "tickets") && len(parts) > 3 {
 			parts[2] = "{id}"
 			if len(parts) > 4 {
 				parts[4] = "{task}"
@@ -301,6 +301,33 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Errorf("a lost change = %v", value)
 	}
 	ask(http.MethodPatch, path, `{"status":"new"}`)
+	console.connections.Exports = t.TempDir()
+	lake, _ := ask(http.MethodPost, "/connections", `{"name":"Lake","kind":"file","query":"severity:critical","config":{"file":"lake.jsonl","snapshot":true}}`).(object)
+	if lake["health"] != "off" {
+		t.Errorf("a new connection = %v", lake)
+	}
+	ask(http.MethodPost, "/connections", `{"name":"Bad","kind":"file","config":{"file":"../lake.jsonl"}}`)
+	link := fmt.Sprint("/connections/", lake["id"])
+	read(link)
+	ask(http.MethodPut, link, `{"name":"Lake 2","config":{"file":"lake.jsonl"}}`, "If-Match", `"1"`)
+	ask(http.MethodPost, link+"/state", `{"enabled":true}`, "If-Match", `"2"`)
+	if value, _ := ask(http.MethodPost, link+"/test", "{}").(object); value["works"] != true {
+		t.Errorf("test = %v", value)
+	}
+	ask(http.MethodPost, link+"/retry", "{}")
+	first(read("/connections"))
+	ask(http.MethodDelete, link, "", "If-Match", `"1"`)
+	ask(http.MethodDelete, link, "", "If-Match", `"3"`)
+	desk, _ := ask(http.MethodPost, "/connections", `{"name":"Issues","kind":"github","config":{"repository":"acme/ops","secret":"env:KUBEHUNT_GITHUB_TOKEN"}}`).(object)
+	wish := fmt.Sprintf(`{"connection_id":%v}`, desk["id"])
+	if value, _ := ask(http.MethodPost, path+"/tickets", wish).(object); value["status"] != 409.0 {
+		t.Errorf("a ticket where the connection is off = %v", value)
+	}
+	ask(http.MethodPost, fmt.Sprint("/connections/", desk["id"], "/state"), `{"enabled":true}`, "If-Match", `"1"`)
+	ask(http.MethodPost, path+"/tickets", wish)
+	first(read(path + "/tickets"))
+	first(read("/tickets?state=waiting"))
+
 	bulk, _ := ask(http.MethodPost, "/findings/changes", `{"ids":["`+finding["id"].(string)+`"],"change":{"unmute":true,"due":"policy"}}`).(object)
 	undo := fmt.Sprint(apiPrefix, "findings/changes/", bulk["id"], "/undo")
 	if value, _ := contract.answer(http.MethodPost, "/findings/changes/{id}/undo", client.json(http.MethodPost, undo, "")).(object); value["undone"] != 1.0 {
@@ -490,7 +517,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 func TestAPIDocumentNamesEveryParameter(t *testing.T) {
 	_, people := newAccounts(t, everyone)
 	contract := readContract(t)
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes) {
 		if route.method != http.MethodGet || route.pattern == "openapi.json" {
 			continue
 		}

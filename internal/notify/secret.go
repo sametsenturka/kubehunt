@@ -49,6 +49,12 @@ func (secrets Secrets) name(reference string) (kind, name string, err error) {
 	return "", "", errSecret
 }
 
+// Check explains what is wrong with a reference, without reading it.
+func (secrets Secrets) Check(reference string) error {
+	_, _, err := secrets.name(reference)
+	return err
+}
+
 // Read returns a secret. Its errors never contain the value.
 func (secrets Secrets) Read(reference string) (string, error) {
 	kind, name, err := secrets.name(reference)

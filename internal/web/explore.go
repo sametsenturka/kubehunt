@@ -208,6 +208,9 @@ type findingDetail struct {
 	// Cases are the ones that the person can see, and NewCase opens another one.
 	Cases   []store.Case
 	NewCase string
+	// Tickets are in other systems, and Desks can open another one.
+	Tickets []store.Ticket
+	Desks   []store.Connection
 }
 
 // CategoryTitle returns the full name of the OWASP category.
@@ -582,6 +585,9 @@ func (explorer explorer) detail(id string) (*findingDetail, error) {
 	detail.NewCase = caseURL(id)
 	if item.Source == store.SourcePath && detail.Posture != nil {
 		detail.NewCase = caseURL(history.PathIDs(item.ClusterID, *detail.Posture)...)
+	}
+	if detail.Tickets, detail.Desks, err = explorer.ticketsOf(item); err != nil {
+		return nil, err
 	}
 	if err := explorer.triage(detail); err != nil {
 		return nil, err

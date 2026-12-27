@@ -37,6 +37,7 @@
   <symbol id="targets" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/><path d="M8 .8v2.4M8 12.8v2.4M.8 8h2.4M12.8 8h2.4"/></symbol>
   <symbol id="cases" viewBox="0 0 16 16"><path d="M2 5h12v8.5H2zM5.5 5V2.8h5V5M2 9h12"/></symbol>
   <symbol id="monitors" viewBox="0 0 16 16"><path d="M8 2a4 4 0 00-4 4v3l-1.5 2.5h11L12 9V6a4 4 0 00-4-4zM6.5 13.5a1.6 1.6 0 003 0"/></symbol>
+  <symbol id="integrations" viewBox="0 0 16 16"><path d="M5.5 2v3M10.5 2v3M3.5 5h9v2.5a4.5 4.5 0 0 1-9 0zM8 12v2.5"/></symbol>
   <symbol id="channels" viewBox="0 0 16 16"><path d="M14 2 7.2 8.8M14 2 9.7 14 7.2 8.8 2 6.3z"/></symbol>
   <symbol id="compliance" viewBox="0 0 16 16"><path d="M5.5 2.8h-2v11h9v-11h-2M5.5 1.7h5v2.4h-5zM5.6 9l1.7 1.7 3.1-3.3"/></symbol>
   <symbol id="attack" viewBox="0 0 16 16"><path d="M2 2.5h3.2v3H2zM6.4 2.5h3.2v3H6.4zM10.8 2.5H14v3h-3.2zM2 6.6h3.2v3H2zM6.4 6.6h3.2v3H6.4zM2 10.7h3.2v3H2z"/></symbol>
