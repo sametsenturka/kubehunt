@@ -29,6 +29,7 @@ func TestDefinitionsAreChecked(t *testing.T) {
 		fmt.Sprintf(widget, `{"type":"value","x":0,"y":0,"width":3,"height":1,"metrics":["x"]}`):                                   "no metric",
 		fmt.Sprintf(widget, `{"type":"value","x":0,"y":0,"width":3,"height":1,"metrics":["open"],"query":"sevrity:high"}`):         "severity",
 		fmt.Sprintf(widget, `{"type":"treemap","x":0,"y":0,"width":3,"height":1,"metrics":["age_median"],"groups":["namespace"]}`): "no parts",
+		fmt.Sprintf(widget, `{"type":"donut","x":0,"y":0,"width":3,"height":1,"metrics":["objects"],"groups":["namespace"]}`):      "no parts",
 		fmt.Sprintf(widget, `{"type":"timeseries","x":0,"y":0,"width":3,"height":1,"metrics":["score"],"groups":["namespace"]}`):   "cannot be grouped",
 		fmt.Sprintf(widget, `{"id":"A b","type":"note","x":0,"y":0,"width":3,"height":1}`):                                         "ID",
 		fmt.Sprintf(widget, strings.TrimSuffix(strings.Repeat(`{"type":"note","x":0,"y":0,"width":3,"height":1},`, 51), ",")):      "50 widgets",
@@ -205,6 +206,9 @@ func TestEveryWidgetTypeWorks(t *testing.T) {
 		view := page.Render(t.Context(), widget, 600, 300)
 		if view.State == Failed {
 			t.Errorf("%s: %s", kind.Type, view.Message)
+		}
+		if kind.Type == TypeFindings && (len(view.Table.Rows) == 0 || !view.Visible) {
+			t.Error("the list of findings is hidden")
 		}
 		if _, err := json.Marshal(view.Table); err != nil {
 			t.Error(err)

@@ -4061,6 +4061,7 @@
               "timeseries",
               "toplist",
               "table",
+              "donut",
               "treemap",
               "heatmap",
               "sankey",

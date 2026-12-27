@@ -56,6 +56,7 @@ type overviewScreen struct {
 	Headlines []headline
 	Trend     boardWidget
 	Goal      boardWidget
+	Donuts    []boardWidget
 	Attention []attention
 	Missing   int
 	Clusters  []clusterRow
@@ -157,6 +158,9 @@ func (visit *visit) headlines(view *overviewScreen) error {
 var overviewCharts = dashboard.Definition{Title: "Overview", Range: "30d", Widgets: []dashboard.Widget{
 	{ID: "trend", Type: dashboard.TypeTime, Title: "Open findings by severity", Width: 8, Height: 5, Metrics: []string{"open"}, Groups: []string{"severity"}, Display: "area", Changes: true},
 	{ID: "goal", Type: dashboard.TypeForecast, Title: "When could critical findings reach zero?", Width: 6, Height: 5, Query: "severity:critical"},
+	{ID: "severities", Type: dashboard.TypeDonut, Title: "Open findings by severity", Width: 4, Height: 4, Metrics: []string{"open"}, Groups: []string{"severity"}, Query: "-muted:yes"},
+	{ID: "sources", Type: dashboard.TypeDonut, Title: "Open findings by source", Width: 4, Height: 4, Metrics: []string{"open"}, Groups: []string{"source"}, Query: "-muted:yes"},
+	{ID: "namespaces", Type: dashboard.TypeDonut, Title: "Risk by namespace", Width: 4, Height: 4, Metrics: []string{"risk"}, Groups: []string{"namespace"}, Query: "-muted:yes"},
 }}
 
 func (visit *visit) handleOverviewWidget() error { return visit.sendWidget(overviewCharts, "/") }
@@ -174,6 +178,9 @@ func (visit *visit) handleOverview() error {
 	content := visit.contentWidth()
 	view.Trend = visit.boardWidget(renderer, overviewCharts.Widgets[0], frame, content)
 	view.Goal = visit.boardWidget(renderer, overviewCharts.Widgets[1], frame, content)
+	for _, widget := range overviewCharts.Widgets[2:] {
+		view.Donuts = append(view.Donuts, visit.boardWidget(renderer, widget, frame, content))
+	}
 	watched, err := renderer.Engine.Watch(visit.ctx())
 	if err != nil {
 		return err

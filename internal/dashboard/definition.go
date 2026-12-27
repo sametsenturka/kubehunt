@@ -36,6 +36,7 @@ const (
 	TypeTime         = "timeseries"
 	TypeTop          = "toplist"
 	TypeTable        = "table"
+	TypeDonut        = "donut"
 	TypeTreemap      = "treemap"
 	TypeHeatmap      = "heatmap"
 	TypeSankey       = "sankey"
@@ -73,6 +74,7 @@ var Kinds = []Kind{
 	{TypeTime, "Time series", "Change over time, as lines, areas, or bars.", 1, [2]int{0, 1}, 6, 5, true},
 	{TypeTop, "Top list", "Groups in order of their value.", 1, [2]int{1, 1}, 4, 5, true},
 	{TypeTable, "Table", "Several metrics for each group.", 6, [2]int{1, 2}, 6, 5, true},
+	{TypeDonut, "Donut", "Parts of a whole with a few groups, and the total.", 1, [2]int{1, 1}, 4, 4, true},
 	{TypeTreemap, "Treemap", "Parts of a whole with many groups.", 1, [2]int{1, 1}, 6, 5, true},
 	{TypeHeatmap, "Heatmap", "Two groups against each other, or one group over time.", 1, [2]int{1, 2}, 6, 5, true},
 	{TypeSankey, "Flow", "How findings divide over two to four fields.", 1, [2]int{2, 4}, 8, 6, true},
@@ -229,6 +231,8 @@ func (widget *Widget) check() error {
 		case widget.Type == TypeGauge && metric.Unit != analytics.UnitPercent:
 			return fmt.Errorf("a gauge needs a percentage")
 		case (widget.Type == TypeTreemap || widget.Type == TypeSankey) && metric.Unit != analytics.UnitCount && metric.Unit != analytics.UnitPoints:
+			return fmt.Errorf("the metric %q has no parts to add up", name)
+		case widget.Type == TypeDonut && !metric.Additive():
 			return fmt.Errorf("the metric %q has no parts to add up", name)
 		}
 	}

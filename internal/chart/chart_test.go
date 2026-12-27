@@ -96,6 +96,11 @@ func TestChartsAreValidForAnyData(t *testing.T) {
 	parts := []Part{{hostile, 40, "color-1", "/findings?q=a&b"}, {"b", 30, "color-2", ""}, {"c", 1, "color-3", ""}, {"d", 0, "color-4", ""}}
 	elements(t, Treemap(400, 200, hostile, parts))
 	elements(t, Treemap(400, 200, "nothing", nil))
+	for _, size := range [][2]int{{120, 60}, {240, 300}, {346, 200}, {1100, 420}} {
+		elements(t, Donut(size[0], size[1], hostile, hostile, parts))
+		elements(t, Donut(size[0], size[1], "one part", "findings", parts[:1]))
+		elements(t, Donut(size[0], size[1], "nothing", "findings", nil))
+	}
 	elements(t, Sankey(500, 200, hostile, []string{"A", "B", "C"}, []Flow{{0, hostile, "y", 3, "/a"}, {1, "y", "z", 2, ""}, {1, "y", "w", 1, ""}}, func(_ int, name string, position int) string { return Color(name, position) }))
 	elements(t, Sankey(500, 200, "nothing", []string{"A", "B"}, nil, nil))
 	elements(t, Scatter(400, 200, hostile, "Findings", "Risk", []Dot{{hostile, 3, 4, "/a?b&c"}, {"b", 0, 0, "/"}}))
@@ -141,5 +146,22 @@ func TestNumbers(t *testing.T) {
 	}
 	if Clip("namespace-one", 60) != "namespac…" || Clip("abcdef", 10) != "" || Clip("ab", 13) != "ab" {
 		t.Errorf("clip = %q, %q", Clip("namespace-one", 60), Clip("abcdef", 10))
+	}
+}
+
+func TestDonutNamesEveryPart(t *testing.T) {
+	parts := []Part{{"critical", 1, "color-critical", "/a"}, {"high", 499, "color-high", "/b"}, {"low", 500, "color-low", ""}}
+	for _, width := range []int{240, 346, 1100} {
+		drawing := string(Donut(width, 208, "Open findings by severity", "findings", parts))
+		for _, want := range []string{">1,000<", ">critical<", ">499<", "&lt;1%", "critical: 1, &lt;1%", `href="/b"`} {
+			if !strings.Contains(drawing, want) {
+				t.Errorf("%d px: %q is missing in %s", width, want, drawing)
+			}
+		}
+	}
+	for share, want := range map[float64]string{0: "0%", 0.001: "<1%", 0.5: "50%", 0.999: ">99%", 1: "100%"} {
+		if got := percent(share); got != want {
+			t.Errorf("%v = %s, want %s", share, got, want)
+		}
 	}
 }

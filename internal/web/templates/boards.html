@@ -49,7 +49,7 @@
   <tbody>{{range .Table.Rows}}<tr>{{range $index, $cell := .}}{{if $index}}<td class="{{if .Number}}number{{end}} {{if .Heat}}heat-{{.Heat}}{{end}}">{{else}}<th scope="row">{{end}}{{if .Severity}}{{template "mark" .Severity}}{{else if .Link}}<a href="{{.Link}}">{{text .Text}}</a>{{else}}{{text .Text}}{{end}}{{if $index}}</td>{{else}}</th>{{end}}{{end}}</tr>{{end}}</tbody>
 </table></div>
 {{end}}
-{{if .Findings}}{{/* The table already lists them. */}}{{end}}
+{{if .More}}<p class="widget-more"><a href="{{.More}}">All of these findings</a></p>{{end}}
 {{if .Unusual}}<ul class="feed">{{range .Unusual}}<li><strong>{{text .Label}}</strong> <span>{{exact (round .Value)}} on {{.Day.Format "2 January"}}. Usual: {{exact (round .Expected.Low)}} to {{exact (round .Expected.High)}}.{{if .CoverageNew}} The coverage changed too.{{end}}</span></li>{{end}}</ul>{{end}}
 {{if .Recent}}<ul class="feed">{{range .Recent}}<li><span class="change-type change-{{.Type}}">{{change .Type}}</span> <span class="mono clip">{{text .Object}}</span> <span class="hint">{{range $index, $field := .Fields}}{{if $index}}, {{end}}{{text $field.Field}}{{end}}</span> <span class="change-when">{{moment .At}}</span></li>{{end}}</ul><p class="widget-more"><a href="/changes">All changes</a></p>{{end}}
 {{if .Gaps}}<ul class="feed">{{range .Gaps}}<li><strong>{{text .Area}}</strong> <span>{{text .Reason}}</span> <a href="{{.Link}}">{{text .Cluster}}</a></li>{{end}}</ul>{{end}}

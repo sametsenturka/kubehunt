@@ -83,7 +83,7 @@
     },
     {
       "id": "kinds",
-      "type": "toplist",
+      "type": "donut",
       "title": "Kinds of objects",
       "x": 8,
       "y": 2,
@@ -95,8 +95,7 @@
       "groups": [
         "kind"
       ],
-      "query": "category:(K02 OR K09)",
-      "limit": 8
+      "query": "category:(K02 OR K09)"
     },
     {
       "id": "rules",

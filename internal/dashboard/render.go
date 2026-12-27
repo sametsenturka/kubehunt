@@ -87,6 +87,8 @@ type View struct {
 	// Visible is set when the table is the widget itself.
 	Visible  bool
 	Findings []store.Finding
+	// More is the address of the whole list if the table holds only its start.
+	More     string
 	Unusual  []analytics.Unusual
 	Recent   []store.ResourceChange
 	Estimate *analytics.Goal
@@ -194,7 +196,7 @@ func (renderer *Renderer) render(ctx context.Context, view *View, width, height 
 		return renderer.gauge(ctx, view, request, width, height)
 	case TypeTime:
 		return renderer.timeline(ctx, view, request, width, height)
-	case TypeTop, TypeTreemap:
+	case TypeTop, TypeTreemap, TypeDonut:
 		return renderer.breakdown(ctx, view, request, width, height)
 	case TypeTable:
 		return renderer.table(ctx, view, request)
@@ -506,6 +508,20 @@ func (renderer *Renderer) breakdown(ctx context.Context, view *View, request ana
 	if request.Limit == 0 {
 		request.Limit = 10
 	}
+	ordered := len(store.FindingSchema.Field(request.Groups[0]).Values) > 0
+	if view.Type == TypeDonut {
+		if !request.Metric.Additive() {
+			view.State, view.Message = Empty, "The parts of this measure do not add up to a whole. Choose a count or the total risk, or another display."
+			return nil
+		}
+		// More parts are too thin to compare. Four colors and "Other" also stay
+		// apart for people with a color vision deficiency.
+		most := 5
+		if ordered {
+			most = 6
+		}
+		request.Limit = min(request.Limit, most)
+	}
 	rows, err := renderer.Engine.Breakdown(ctx, request)
 	if err != nil {
 		return err
@@ -525,7 +541,7 @@ func (renderer *Renderer) breakdown(ctx context.Context, view *View, request ana
 	for index, row := range rows {
 		name, link := renderer.name(group, row.Keys[0]), renderer.link(metric, row.List)
 		color := "color-1"
-		if values := store.FindingSchema.Field(group).Values; len(values) > 0 && view.Type == TypeTop {
+		if ordered && view.Type == TypeTop || view.Type == TypeDonut {
 			color = renderer.color(group, row.Keys[0], index)
 		}
 		if row.Keys[0] == analytics.Other {
@@ -533,7 +549,14 @@ func (renderer *Renderer) breakdown(ctx context.Context, view *View, request ana
 		}
 		view.Table.Rows = append(view.Table.Rows, []Cell{{Text: name}, {Text: format(metric, row.Value, false), Link: link, Number: true}})
 		view.Bars = append(view.Bars, Bar{Name: name, Text: format(metric, row.Value, true), Link: link, Color: color, Share: math.Round(row.Value.Number*1000/largest) / 10})
-		parts[index] = chart.Part{Name: name, Value: row.Value.Number, Link: link, Color: "heat-" + strconv.Itoa(heat(row.Value.Number, largest))}
+		parts[index] = chart.Part{Name: name, Value: row.Value.Number, Link: link, Color: color}
+		if view.Type == TypeTreemap {
+			parts[index].Color = "heat-" + strconv.Itoa(heat(row.Value.Number, largest))
+		}
+	}
+	if view.Type == TypeDonut {
+		view.Bars = nil
+		view.Chart = chart.Donut(width, height, metric.Label+" by "+strings.ToLower(view.Table.Columns[0]), map[bool]string{true: "risk points", false: "findings"}[metric.Unit == analytics.UnitPoints], parts)
 	}
 	if view.Type == TypeTreemap {
 		view.Bars = nil
@@ -894,12 +917,12 @@ func (renderer *Renderer) findings(ctx context.Context, view *View, selection qu
 		return nil
 	}
 	if next != "" {
-		view.Number = &Number{Link: renderer.Findings(request.Query.String())}
+		view.More = renderer.Findings(request.Query.String())
 	}
-	view.Findings = found
+	view.Findings, view.Visible = found, true
 	view.Table.Columns = []string{"Severity", "Finding", "Object", "Risk", "First seen"}
 	for _, item := range found {
-		view.Table.Rows = append(view.Table.Rows, []Cell{{Text: item.Severity}, {Text: item.Title}, {Text: item.Object}, {Text: strconv.Itoa(item.Risk), Number: true}, {Text: item.FirstSeen.In(renderer.Engine.Now.Location()).Format(time.DateTime)}})
+		view.Table.Rows = append(view.Table.Rows, []Cell{{Text: item.Severity, Severity: item.Severity}, {Text: item.Title}, {Text: item.Object}, {Text: strconv.Itoa(item.Risk), Number: true}, {Text: item.FirstSeen.In(renderer.Engine.Now.Location()).Format(time.DateTime)}})
 	}
 	return nil
 }

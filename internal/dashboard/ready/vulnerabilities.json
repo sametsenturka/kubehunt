@@ -98,11 +98,59 @@
       "display": "bars"
     },
     {
+      "id": "severities",
+      "type": "donut",
+      "title": "Vulnerabilities by severity",
+      "x": 0,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "severity"
+      ],
+      "query": "source:vulnerability"
+    },
+    {
+      "id": "packages",
+      "type": "donut",
+      "title": "Vulnerabilities by package",
+      "x": 4,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "package"
+      ],
+      "query": "source:vulnerability"
+    },
+    {
+      "id": "namespaces",
+      "type": "donut",
+      "title": "Vulnerability risk by namespace",
+      "x": 8,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "risk"
+      ],
+      "groups": [
+        "namespace"
+      ],
+      "query": "source:vulnerability"
+    },
+    {
       "id": "images",
       "type": "table",
       "title": "Images by the risk that a fix removes",
       "x": 0,
-      "y": 7,
+      "y": 11,
       "width": 8,
       "height": 6,
       "metrics": [
@@ -121,7 +169,7 @@
       "type": "distribution",
       "title": "Probability of exploitation (EPSS)",
       "x": 8,
-      "y": 7,
+      "y": 11,
       "width": 4,
       "height": 6,
       "groups": [
@@ -134,7 +182,7 @@
       "type": "findings",
       "title": "Fix these first",
       "x": 0,
-      "y": 13,
+      "y": 17,
       "width": 12,
       "height": 5,
       "query": "source:vulnerability fix:yes (exploited:yes OR epss:>=0.1 OR severity:critical)",

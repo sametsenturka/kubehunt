@@ -190,7 +190,7 @@ A space means AND. Use `OR`, parentheses, a minus sign to exclude, `*` for any t
 
 ### Dashboards
 
-The editor has 17 types of widgets, such as time series, top lists, heatmaps, treemaps, flows, and forecasts. Move and resize them with the mouse, or with the arrow keys and `Shift`. Each save keeps the version before for 90 days, so you can restore it. A click on a point opens the list of exactly the findings behind it. TV mode shows one dashboard or several in rotation.
+The editor has 18 types of widgets, such as time series, top lists, donuts, heatmaps, treemaps, flows, and forecasts. Move and resize them with the mouse, or with the arrow keys and `Shift`. Each save keeps the version before for 90 days, so you can restore it. A click on a point opens the list of exactly the findings behind it. TV mode shows one dashboard or several in rotation.
 
 Two kinds of statistics help you to look at the right place. They never create a finding and never change a severity:
 

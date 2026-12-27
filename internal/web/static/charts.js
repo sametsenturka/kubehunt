@@ -188,7 +188,7 @@
 
   // The server drew each chart for the last known width. Redraw it if that has
   // changed by more than text scaling can hide.
-  const widgets = [...document.querySelectorAll(".board:not(.editing) .widget[data-url]")];
+  const widgets = [...document.querySelectorAll(":is(.board:not(.editing), .overview-grid, .grid-2, .grid-3) > .widget[data-url]")];
   let timer = 0;
   const resize = new ResizeObserver((entries) => {
     for (const {target} of entries) {

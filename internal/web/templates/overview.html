@@ -11,6 +11,7 @@
     {{else}}<div class="state">{{template "icon" "coverage"}}<strong>Nothing stands out</strong><p>{{if .Missing}}KubeHunt can judge unusual numbers after {{plural .Missing "more day"}} with a scan.{{else}}No scan problem and no unusual number in the past 7 days.{{end}}</p></div>{{end}}
   </section>
 </div>
+<div class="grid-3">{{range .Donuts}}{{template "widget" .}}{{end}}</div>
 {{if .Clusters}}
 <section class="panel list"><h2 class="list-title">Clusters</h2>
   <div class="table-wrap free"><table class="data">
