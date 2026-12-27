@@ -46,3 +46,5 @@
 .gauge-goal { stroke: var(--c-text); stroke-width: 2; }
 .chart .gauge-text { fill: var(--c-text); font-size: 26px; font-weight: 600; }
 .note line { stroke: var(--c-muted); stroke-dasharray: 3 3; } .note circle { fill: var(--c-muted); }
+.relation { fill: none; stroke: var(--c-other); stroke-width: 1.5; } .relation-end { fill: var(--c-other); }
+.relation-node rect { fill: var(--c-surface); stroke: var(--c-other); } .relation-node.middle rect { stroke: var(--c1); stroke-width: 2; } a:hover .relation-node rect { stroke: var(--c1); }

@@ -11,7 +11,7 @@ import (
 // Findings returns the findings of a stored result with their lasting IDs, the
 // most severe first.
 func Findings(cluster string, result domain.ScanResult) []store.Finding {
-	found := observe(result, ownership.New(result.State))
+	found := observe(result, ownership.New(result.State, ownership.Settings{}))
 	items := make([]store.Finding, len(found))
 	for index := range items {
 		items[index] = found[index].Finding

@@ -12,7 +12,7 @@ import (
 )
 
 var changeTypes = []struct{ name, label, color string }{
-	{store.ChangeAdded, "Added", "color-3"}, {store.ChangeModified, "Changed", "color-1"}, {store.ChangeRemoved, "Removed", "color-other"},
+	{store.ChangeAdded, "Added", "color-3"}, {store.ChangeModified, "Changed", "color-1"}, {store.ChangeRemoved, "Removed", "color-other"}, {store.ChangeRecreated, "Created again", "color-5"},
 }
 
 func changeLabel(kind string) string {

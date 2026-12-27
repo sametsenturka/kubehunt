@@ -214,3 +214,16 @@ func entropy(value string) float64 {
 	}
 	return result
 }
+
+var labelSecret = regexp.MustCompile(`(?i)passw(?:or)?d|passphrase|secret|token|api[-_.]?key|access[-_.]?key|private[-_.]?key|credential`)
+
+// LooksSecret reports whether a named value is probably a credential, so that it
+// must not be stored or shown.
+func LooksSecret(name, value string) bool {
+	for _, item := range credentialPatterns {
+		if item.match.MatchString(value) {
+			return true
+		}
+	}
+	return labelSecret.MatchString(name) && !placeholder(value) && len(value) > 5
+}

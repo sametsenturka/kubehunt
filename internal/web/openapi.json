@@ -4640,6 +4640,455 @@
           }
         }
       }
+    },
+    "/assets": {
+      "get": {
+        "operationId": "listAssets",
+        "summary": "Everything that the scans found",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A query in the language of the assets page, such as team:none exposed:yes. Without it you get everything that still exists.",
+            "schema": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "A sortable field.",
+            "schema": {
+              "type": "string",
+              "default": "risk"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "The direction.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "One group of kinds.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "workloads",
+                "services",
+                "entry-points",
+                "namespaces",
+                "identities",
+                "roles",
+                "images",
+                "nodes",
+                "clusters"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AssetRisk"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/assets/{id}": {
+      "get": {
+        "operationId": "getAsset",
+        "summary": "One asset with its settings, labels, and connections",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/assets/{id}/owner": {
+      "put": {
+        "operationId": "setAssetOwner",
+        "summary": "Choose the team that owns an asset",
+        "description": "The choice wins over every label. If you cannot see the asset any more after that, the answer is 204.",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "204": {
+            "description": "The owner is set, and the asset is now outside of what you can see."
+          }
+        }
+      }
+    },
+    "/ownership": {
+      "get": {
+        "operationId": "getOwnership",
+        "summary": "Label names and ownership tables",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ownership"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/ownership/labels": {
+      "put": {
+        "operationId": "setOwnerLabels",
+        "summary": "Choose the label names that hold the team",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerLabelsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ownership"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/ownership/table": {
+      "put": {
+        "operationId": "replaceOwnershipTable",
+        "summary": "Replace the ownership table",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnershipEffect"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "A CSV file with the columns cluster, namespace, kind, name, team, environment, and criticality. If one row is wrong, nothing changes.",
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeOwnershipTable",
+        "summary": "Stop using the ownership table",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/ownership/table/preview": {
+      "post": {
+        "operationId": "previewOwnershipTable",
+        "summary": "See what an ownership table would change",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnershipEffect"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "A CSV file with the columns cluster, namespace, kind, name, team, environment, and criticality. If one row is wrong, nothing changes.",
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4756,8 +5205,18 @@
           }
         }
       },
+      "Problem415": {
+        "description": "The table is not sent as text/csv.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
       "Problem422": {
-        "description": "The Idempotency-Key belongs to a different request.",
+        "description": "The data is not valid, or the Idempotency-Key belongs to a different request.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -5755,9 +6214,9 @@
           }
         }
       },
-      "AssetRisk": {
+      "AssetDetail": {
         "type": "object",
-        "description": "An asset with the score of its open findings.",
+        "description": "An asset with its settings, labels, and connections.",
         "required": [
           "id",
           "cluster_id",
@@ -5784,7 +6243,13 @@
           "band",
           "model",
           "open_findings",
-          "muted_findings"
+          "muted_findings",
+          "team_source",
+          "environment",
+          "environment_source",
+          "criticality",
+          "criticality_source",
+          "state"
         ],
         "properties": {
           "id": {
@@ -5856,7 +6321,7 @@
           },
           "labeled_critical": {
             "type": "boolean",
-            "description": "The label kubehunt.io/criticality marks it."
+            "description": "The label kubehunt.io/criticality or the ownership table marks it."
           },
           "decision": {
             "type": "string",
@@ -5926,6 +6391,536 @@
           },
           "muted_findings": {
             "type": "integer"
+          },
+          "team_source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "workload label",
+              "namespace label",
+              "namespace owner",
+              "its workload",
+              "table",
+              "none"
+            ],
+            "description": "What decided the team."
+          },
+          "environment": {
+            "type": "string"
+          },
+          "environment_source": {
+            "type": "string"
+          },
+          "criticality": {
+            "type": "string",
+            "enum": [
+              "",
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "criticality_source": {
+            "type": "string"
+          },
+          "chosen_owner": {
+            "type": "string",
+            "description": "The team that a person chose."
+          },
+          "owner_note": {
+            "type": "string"
+          },
+          "owner_chosen_by": {
+            "type": "string"
+          },
+          "owner_chosen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recreated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a scan last saw a new object with the same name."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "present",
+              "not_observed",
+              "gone"
+            ],
+            "description": "not_observed means that the last scan could not read this kind of asset."
+          },
+          "labels": {
+            "type": "object",
+            "description": "Values that look like a secret are hidden."
+          },
+          "annotations": {
+            "type": "object",
+            "description": "Values that look like a secret are hidden."
+          },
+          "settings": {
+            "type": "object",
+            "description": "The settings that matter for security."
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A connected asset.",
+              "required": [
+                "id",
+                "object",
+                "kind",
+                "relation",
+                "outgoing"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "object": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "relation": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "outgoing": {
+                  "type": "boolean",
+                  "description": "The connection starts at the asset that you asked for."
+                }
+              }
+            }
+          }
+        }
+      },
+      "OwnerInput": {
+        "type": "object",
+        "description": "Who owns the asset.",
+        "required": [
+          "team"
+        ],
+        "properties": {
+          "team": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "An empty text leaves the decision to the labels again."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "Ownership": {
+        "type": "object",
+        "description": "What decides about owners.",
+        "required": [
+          "labels",
+          "tables"
+        ],
+        "properties": {
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Label and annotation names that can hold the team, the most important first."
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "An ownership table.",
+              "required": [
+                "id",
+                "name",
+                "status",
+                "rows",
+                "uploaded_by",
+                "uploaded_at",
+                "applied_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "replaced"
+                  ]
+                },
+                "rows": {
+                  "type": "integer"
+                },
+                "uploaded_by": {
+                  "type": "string"
+                },
+                "uploaded_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "applied_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "OwnerLabelsInput": {
+        "type": "object",
+        "description": "The names to use from the next scan on.",
+        "required": [
+          "labels"
+        ],
+        "properties": {
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "description": "An empty list brings the usual names back."
+          }
+        }
+      },
+      "OwnershipEffect": {
+        "type": "object",
+        "description": "What the table changes.",
+        "required": [
+          "rows",
+          "unused_rows",
+          "changed_owners",
+          "assets",
+          "without_owner_before",
+          "without_owner_after",
+          "first_unused_rows",
+          "first_changes"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer"
+          },
+          "unused_rows": {
+            "type": "integer",
+            "description": "Rows that fit no known asset."
+          },
+          "changed_owners": {
+            "type": "integer"
+          },
+          "assets": {
+            "type": "integer",
+            "description": "Assets that should have an owner."
+          },
+          "without_owner_before": {
+            "type": "integer"
+          },
+          "without_owner_after": {
+            "type": "integer"
+          },
+          "first_unused_rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A row.",
+              "required": [
+                "line",
+                "text"
+              ],
+              "properties": {
+                "line": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "first_changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "An asset with another owner.",
+              "required": [
+                "id",
+                "cluster",
+                "object",
+                "before",
+                "after"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "cluster": {
+                  "type": "string"
+                },
+                "object": {
+                  "type": "string"
+                },
+                "before": {
+                  "type": "string"
+                },
+                "after": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AssetRisk": {
+        "type": "object",
+        "description": "An asset with the score of its open findings.",
+        "required": [
+          "id",
+          "cluster_id",
+          "cluster",
+          "object",
+          "kind",
+          "namespace",
+          "name",
+          "team",
+          "exposed",
+          "reachable_workloads",
+          "signals",
+          "not_assessed",
+          "labeled_critical",
+          "decision",
+          "version",
+          "first_seen",
+          "last_seen",
+          "critical_asset",
+          "suggested_critical",
+          "score",
+          "score_is_minimum",
+          "score_if_not_muted",
+          "band",
+          "model",
+          "open_findings",
+          "muted_findings",
+          "team_source",
+          "environment",
+          "environment_source",
+          "criticality",
+          "criticality_source",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "exposed": {
+            "type": "boolean"
+          },
+          "reachable_workloads": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many workloads a workload can connect to. It is null for other kinds, and if the network was not assessed."
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A reason to think that the asset is critical.",
+              "required": [
+                "name",
+                "detail"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "exposed",
+                    "admin",
+                    "secrets",
+                    "dependency",
+                    "production"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "not_assessed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the last scan could not check about the asset."
+          },
+          "labeled_critical": {
+            "type": "boolean",
+            "description": "The label kubehunt.io/criticality or the ownership table marks it."
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "",
+              "critical",
+              "rejected"
+            ]
+          },
+          "decision_note": {
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag of the asset."
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "gone_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "critical_asset": {
+            "type": "boolean"
+          },
+          "suggested_critical": {
+            "type": "boolean"
+          },
+          "score": {
+            "type": "integer",
+            "description": "From 0 to 100."
+          },
+          "score_is_minimum": {
+            "type": "boolean",
+            "description": "The scan could not check everything, so the real score can be higher."
+          },
+          "score_if_not_muted": {
+            "type": "integer"
+          },
+          "band": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "open_findings": {
+            "type": "integer"
+          },
+          "muted_findings": {
+            "type": "integer"
+          },
+          "team_source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "workload label",
+              "namespace label",
+              "namespace owner",
+              "its workload",
+              "table",
+              "none"
+            ],
+            "description": "What decided the team."
+          },
+          "environment": {
+            "type": "string"
+          },
+          "environment_source": {
+            "type": "string"
+          },
+          "criticality": {
+            "type": "string",
+            "enum": [
+              "",
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "criticality_source": {
+            "type": "string"
+          },
+          "chosen_owner": {
+            "type": "string",
+            "description": "The team that a person chose."
+          },
+          "owner_note": {
+            "type": "string"
+          },
+          "owner_chosen_by": {
+            "type": "string"
+          },
+          "owner_chosen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recreated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a scan last saw a new object with the same name."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "present",
+              "not_observed",
+              "gone"
+            ],
+            "description": "not_observed means that the last scan could not read this kind of asset."
           }
         }
       },
@@ -5959,6 +6954,12 @@
           "model",
           "open_findings",
           "muted_findings",
+          "team_source",
+          "environment",
+          "environment_source",
+          "criticality",
+          "criticality_source",
+          "state",
           "critical_asset_points"
         ],
         "properties": {
@@ -6031,7 +7032,7 @@
           },
           "labeled_critical": {
             "type": "boolean",
-            "description": "The label kubehunt.io/criticality marks it."
+            "description": "The label kubehunt.io/criticality or the ownership table marks it."
           },
           "decision": {
             "type": "string",
@@ -6101,6 +7102,66 @@
           },
           "muted_findings": {
             "type": "integer"
+          },
+          "team_source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "workload label",
+              "namespace label",
+              "namespace owner",
+              "its workload",
+              "table",
+              "none"
+            ],
+            "description": "What decided the team."
+          },
+          "environment": {
+            "type": "string"
+          },
+          "environment_source": {
+            "type": "string"
+          },
+          "criticality": {
+            "type": "string",
+            "enum": [
+              "",
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "criticality_source": {
+            "type": "string"
+          },
+          "chosen_owner": {
+            "type": "string",
+            "description": "The team that a person chose."
+          },
+          "owner_note": {
+            "type": "string"
+          },
+          "owner_chosen_by": {
+            "type": "string"
+          },
+          "owner_chosen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recreated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a scan last saw a new object with the same name."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "present",
+              "not_observed",
+              "gone"
+            ],
+            "description": "not_observed means that the last scan could not read this kind of asset."
           },
           "contributions": {
             "type": "array",
@@ -9003,7 +10064,9 @@
           "opened",
           "reopened",
           "resolved",
-          "not_observed"
+          "not_observed",
+          "assets",
+          "assets_without_owner"
         ],
         "properties": {
           "id": {
@@ -9107,6 +10170,19 @@
           },
           "not_observed": {
             "type": "integer"
+          },
+          "assets": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Assets that should have an owner. Null until the scan ends."
+          },
+          "assets_without_owner": {
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         }
       },
@@ -9152,7 +10228,8 @@
             "enum": [
               "added",
               "removed",
-              "changed"
+              "changed",
+              "recreated"
             ]
           },
           "area": {

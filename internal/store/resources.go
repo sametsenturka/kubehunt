@@ -11,6 +11,8 @@ const (
 	ChangeAdded    = "added"
 	ChangeRemoved  = "removed"
 	ChangeModified = "changed"
+	// ChangeRecreated is a new object with the name of an old one.
+	ChangeRecreated = "recreated"
 )
 
 // Resource is a cluster object with its security-relevant settings. A setting
@@ -29,6 +31,8 @@ type Resource struct {
 	FirstSeen  time.Time         `json:"first_seen"`
 	LastSeen   time.Time         `json:"last_seen"`
 	GoneAt     time.Time         `json:"gone_at,omitzero"`
+	UID        string            `json:"-"`
+	Declared   string            `json:"-"`
 }
 
 // FieldChange is one setting before and after. An empty side means "not set".
@@ -63,20 +67,20 @@ func (tx *Tx) Resources(cluster string) (map[string]Resource, error) {
 	resources := map[string]Resource{}
 	err := tx.query(func(rows *sql.Rows) error {
 		var item Resource
-		if err := rows.Scan(&item.ID, &item.Object, &item.Kind, &item.Namespace, &item.Name, &item.Team, &item.TeamSource, document{&item.Settings}, instant{&item.FirstSeen}, instant{&item.LastSeen}, instant{&item.GoneAt}); err != nil {
+		if err := rows.Scan(&item.ID, &item.Object, &item.Kind, &item.Namespace, &item.Name, &item.Team, &item.TeamSource, document{&item.Settings}, instant{&item.FirstSeen}, instant{&item.LastSeen}, instant{&item.GoneAt}, &item.UID, &item.Declared); err != nil {
 			return err
 		}
 		resources[item.Object] = item
 		return nil
-	}, `SELECT id, object, kind, namespace, name, team, team_source, settings, first_seen, last_seen, gone_at FROM resources WHERE cluster_id = ?`, cluster)
+	}, `SELECT id, object, kind, namespace, name, team, team_source, settings, first_seen, last_seen, gone_at, uid, declared_team FROM resources WHERE cluster_id = ?`, cluster)
 	return resources, err
 }
 
 // SaveResource inserts or updates an object that the scan has seen.
 func (tx *Tx) SaveResource(item Resource) error {
-	return tx.exec(`INSERT INTO resources (cluster_id, object, kind, namespace, name, team, team_source, settings, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(cluster_id, object) DO UPDATE SET team = excluded.team, team_source = excluded.team_source, settings = excluded.settings, last_seen = excluded.last_seen, gone_at = NULL`,
-		item.ClusterID, item.Object, item.Kind, item.Namespace, item.Name, item.Team, item.TeamSource, encode(item.Settings), millis(tx.Now), millis(tx.Now))
+	return tx.exec(`INSERT INTO resources (cluster_id, object, kind, namespace, name, team, team_source, settings, uid, declared_team, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(cluster_id, object) DO UPDATE SET team = excluded.team, team_source = excluded.team_source, settings = excluded.settings, uid = CASE excluded.uid WHEN '' THEN resources.uid ELSE excluded.uid END, declared_team = excluded.declared_team, last_seen = excluded.last_seen, gone_at = NULL`,
+		item.ClusterID, item.Object, item.Kind, item.Namespace, item.Name, item.Team, item.TeamSource, encode(item.Settings), item.UID, item.Declared, millis(tx.Now), millis(tx.Now))
 }
 
 // SeeResource notes that an object is still there and unchanged.

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/entity"
 	"github.com/sametsenturka/kubehunt/internal/ownership"
 	"github.com/sametsenturka/kubehunt/internal/reach"
 	"github.com/sametsenturka/kubehunt/internal/store"
@@ -120,7 +121,7 @@ func observe(result domain.ScanResult, owners *ownership.Index) []observed {
 		item := store.Finding{
 			Source: store.SourcePosture, Rule: finding.RuleID, Title: finding.Title, Severity: string(finding.Severity), Category: finding.PrimaryOWASP.ID,
 			Kind: resource.Kind, Namespace: resource.Namespace, Name: resource.Name, Object: store.ObjectName(resource.Kind, resource.Namespace, resource.Name),
-			Team: owners.Of(resource).Team, Exposed: exposed[reach.NodeID(resource)], Scope: result.State.Cluster.NamespaceScope,
+			Team: owners.Of(resource).Team, Declared: owners.Declared(resource).Team, Exposed: exposed[reach.NodeID(resource)], Scope: result.State.Cluster.NamespaceScope,
 		}
 		if finding.RiskScore != nil {
 			item.Risk = finding.RiskScore.Score
@@ -187,12 +188,10 @@ func observeImages(result domain.ScanResult, owners *ownership.Index, exposed ma
 		}
 		name := domain.Repository(image.Reference)
 		for namespace, workloads := range byNamespace {
-			team, public := "", false
+			public := false
+			team := owners.OfImage(domain.ResourceReference{Kind: entity.KindImage, Namespace: namespace, Name: name}, workloads).Team
 			for _, workload := range workloads {
 				public = public || exposed[reach.NodeID(workload)]
-				if team == "" {
-					team = owners.Of(workload).Team
-				}
 			}
 			for _, item := range image.Vulnerabilities {
 				risk := item.Priority

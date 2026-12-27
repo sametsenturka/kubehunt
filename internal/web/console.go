@@ -26,6 +26,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/monitor"
 	"github.com/sametsenturka/kubehunt/internal/notify"
+	"github.com/sametsenturka/kubehunt/internal/ownership"
 	"github.com/sametsenturka/kubehunt/internal/query"
 	"github.com/sametsenturka/kubehunt/internal/rules"
 	"github.com/sametsenturka/kubehunt/internal/schedule"
@@ -66,6 +67,9 @@ type console struct {
 	signIn    *signIn
 	local     *auth.Principal
 	localOnly bool
+
+	// tables keeps the ownership table that is in use.
+	tables ownership.Tables
 
 	zone *time.Location
 	// builtin holds the frameworks that are part of the program, knownRules the
@@ -313,6 +317,12 @@ func (visit *visit) checkOrigin() error {
 			return refuse(http.StatusBadRequest, "invalid form")
 		}
 		token = visit.r.PostForm.Get("csrf_token")
+	} else if strings.HasPrefix(visit.r.Header.Get("Content-Type"), "multipart/form-data") {
+		visit.r.Body = http.MaxBytesReader(visit.w, visit.r.Body, visit.bodyLimit(maxFormBodyBytes))
+		if err := visit.r.ParseMultipartForm(memoryUpload); err != nil {
+			return refuse(http.StatusBadRequest, "The form is not valid, or its file is too large.")
+		}
+		token = visit.r.PostForm.Get("csrf_token")
 	} else {
 		visit.r.Body = http.MaxBytesReader(visit.w, visit.r.Body, visit.bodyLimit(maxJSONBodyBytes))
 	}
@@ -328,10 +338,14 @@ func (visit *visit) checkOrigin() error {
 	return nil
 }
 
-// bodyLimit makes room for a framework, whose text grows inside a form.
+// bodyLimit makes room for a framework, whose text grows inside a form, and for
+// an ownership table.
 func (visit *visit) bodyLimit(usual int64) int64 {
 	if visit.r.URL.Path == "/settings/frameworks" || strings.HasPrefix(visit.r.URL.Path, "/settings/frameworks/") || strings.HasPrefix(visit.r.URL.Path, apiPrefix+"frameworks") {
 		return 3*compliance.MaxBytes + usual
+	}
+	if visit.r.URL.Path == ownersPath || strings.HasPrefix(visit.r.URL.Path, apiPrefix+"ownership/table") {
+		return ownership.LargestTable + usual
 	}
 	return usual
 }

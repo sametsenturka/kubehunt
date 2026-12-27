@@ -37,9 +37,17 @@ func normalizeMetadata(object metav1.Object) domain.Metadata {
 		ResourceVersion: object.GetResourceVersion(),
 		Generation:      object.GetGeneration(),
 		Labels:          copyMap(object.GetLabels()),
-		Annotations:     copyMap(object.GetAnnotations()),
+		Annotations:     annotations(object.GetAnnotations()),
 		Owners:          owners,
 	}
+}
+
+// annotations leaves out the copy of the whole object that kubectl keeps. It can
+// contain values of environment variables.
+func annotations(values map[string]string) map[string]string {
+	result := copyMap(values)
+	delete(result, corev1.LastAppliedConfigAnnotation)
+	return result
 }
 
 func normalizeNamespace(namespace corev1.Namespace) domain.Namespace {
@@ -126,7 +134,7 @@ func normalizeCronJob(cronJob batchv1.CronJob) domain.Workload {
 func normalizePodTemplate(template corev1.PodTemplateSpec) domain.PodTemplate {
 	return domain.PodTemplate{
 		Labels:      copyMap(template.Labels),
-		Annotations: copyMap(template.Annotations),
+		Annotations: annotations(template.Annotations),
 		Spec:        normalizePodSpec(template.Spec),
 	}
 }

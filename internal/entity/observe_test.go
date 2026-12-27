@@ -16,7 +16,7 @@ func shopResult() domain.ScanResult {
 		State: domain.ClusterState{
 			Namespaces:      []domain.Namespace{{Metadata: domain.Metadata{Name: "shop", Labels: map[string]string{"environment": "Production", "team": "store"}}}, {Metadata: domain.Metadata{Name: "test"}}},
 			ServiceAccounts: []domain.ServiceAccount{{Metadata: domain.Metadata{Namespace: "shop", Name: "web"}}},
-			Deployments:     []domain.Workload{{Metadata: domain.Metadata{Namespace: "shop", Name: "web", Labels: map[string]string{CriticalityLabel: "high"}}, Template: domain.PodTemplate{Spec: domain.PodSpec{ServiceAccountName: "web", Containers: web.Containers}}}},
+			Deployments:     []domain.Workload{{Metadata: domain.Metadata{Namespace: "shop", Name: "web", Labels: map[string]string{ownership.CriticalityLabel: "high"}}, Template: domain.PodTemplate{Spec: domain.PodSpec{ServiceAccountName: "web", Containers: web.Containers}}}},
 			ReplicaSets:     []domain.Workload{{Metadata: domain.Metadata{Namespace: "shop", Name: "web-1", Owners: []domain.OwnerReference{{Kind: "Deployment", Name: "web", Controller: true}}}}},
 			Pods: []domain.Pod{
 				{Metadata: domain.Metadata{Namespace: "shop", Name: "web-1-a", Owners: []domain.OwnerReference{{Kind: "ReplicaSet", Name: "web-1", Controller: true}}}, Spec: web},
@@ -35,8 +35,8 @@ func shopResult() domain.ScanResult {
 func TestEntitiesOfAScan(t *testing.T) {
 	result := shopResult()
 	result.Images = &domain.ImageScan{Images: []domain.ImageReport{{Reference: "registry.test/shop/web:1.2", Error: "The registry did not answer.", Workloads: []domain.ResourceReference{{Kind: "Deployment", Namespace: "shop", Name: "web"}}}}}
-	index := New(result, ownership.New(result.State))
-	want := []string{"Deployment/shop/web", "Image/shop/registry.test/shop/web", "Namespace/shop", "Namespace/test", "Node/worker-1", "Node/worker-2", "Pod/test/tool", "ServiceAccount/shop/web", "User/dana"}
+	index := New(result, ownership.New(result.State, ownership.Settings{}))
+	want := []string{"Cluster/cluster", "ClusterRole/everything", "Deployment/shop/web", "Image/shop/registry.test/shop/web", "Namespace/shop", "Namespace/test", "Node/worker-1", "Node/worker-2", "Pod/test/tool", "ServiceAccount/shop/web", "User/dana"}
 	var objects []string
 	for object := range index.entities {
 		objects = append(objects, object)
@@ -72,7 +72,7 @@ func TestEntitiesOfAScan(t *testing.T) {
 
 func TestFindingsCountOnEveryEntityTheyConcern(t *testing.T) {
 	result := shopResult()
-	index := New(result, ownership.New(result.State))
+	index := New(result, ownership.New(result.State, ownership.Settings{}))
 	pod := domain.ResourceReference{Kind: "Pod", Namespace: "shop", Name: "web-1-a"}
 	check := func(name string, got []string, want ...string) {
 		t.Helper()

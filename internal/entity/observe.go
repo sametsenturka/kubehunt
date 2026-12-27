@@ -25,6 +25,11 @@ const (
 	KindGroup          = "Group"
 	KindImage          = "Image"
 	KindNode           = "Node"
+	KindCluster        = "Cluster"
+	KindService        = "Service"
+	KindIngress        = "Ingress"
+	KindRole           = "Role"
+	KindClusterRole    = "ClusterRole"
 )
 
 // Signals that an entity is critical.
@@ -37,9 +42,6 @@ const (
 )
 
 const (
-	// CriticalityLabel marks an entity from the cluster. KubeHunt only reads it.
-	CriticalityLabel = "kubehunt.io/criticality"
-
 	// enoughSignals is how many reasons a suggestion needs.
 	enoughSignals = 2
 	// manyClients is how many workloads can use a service that is no special one.
@@ -49,15 +51,20 @@ const (
 )
 
 var (
-	workloadKinds     = []string{"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "Pod"}
-	identityKinds     = []string{KindServiceAccount, KindUser, KindGroup}
-	environmentLabels = []string{"kubehunt.io/environment", "app.kubernetes.io/environment", "environment", "env", "stage"}
-	productionNames   = []string{"prod", "production", "prd", "live"}
+	workloadKinds   = []string{"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "Pod"}
+	identityKinds   = []string{KindServiceAccount, KindUser, KindGroup}
+	productionNames = []string{"prod", "production", "prd", "live"}
 )
 
 // Kinds lists every kind of entity.
 func Kinds() []string {
-	return slices.Concat(workloadKinds, identityKinds, []string{KindNamespace, KindImage, KindNode})
+	return slices.Concat(workloadKinds, identityKinds, []string{KindNamespace, KindImage, KindNode, KindService, KindIngress, KindRole, KindClusterRole, KindCluster})
+}
+
+// OwnedKinds lists the kinds that should have an owner. Nodes, roles, users, and
+// groups often belong to the whole cluster.
+func OwnedKinds() []string {
+	return slices.Concat(workloadKinds, []string{KindNamespace, KindService, KindIngress, KindServiceAccount, KindImage})
 }
 
 // Groups of kinds. A namespace adds up everything in it, so next to a workload
@@ -68,19 +75,26 @@ const (
 	GroupNamespaces = "namespaces"
 	GroupImages     = "images"
 	GroupNodes      = "nodes"
+	GroupServices   = "services"
+	GroupEntries    = "entry-points"
+	GroupRoles      = "roles"
+	GroupClusters   = "clusters"
 )
+
+var groupKinds = map[string][]string{
+	GroupWorkloads: workloadKinds, GroupIdentities: identityKinds, GroupNamespaces: {KindNamespace}, GroupImages: {KindImage}, GroupNodes: {KindNode},
+	GroupServices: {KindService}, GroupEntries: {KindIngress}, GroupRoles: {KindRole, KindClusterRole}, GroupClusters: {KindCluster},
+}
+
+// KindsOf returns the kinds of a group, or nil for an unknown one.
+func KindsOf(group string) []string { return groupKinds[group] }
 
 // GroupOf returns the group of a kind.
 func GroupOf(kind string) string {
-	switch {
-	case slices.Contains(identityKinds, kind):
-		return GroupIdentities
-	case kind == KindNamespace:
-		return GroupNamespaces
-	case kind == KindImage:
-		return GroupImages
-	case kind == KindNode:
-		return GroupNodes
+	for group, kinds := range groupKinds {
+		if slices.Contains(kinds, kind) {
+			return group
+		}
 	}
 	return GroupWorkloads
 }
@@ -98,6 +112,8 @@ type Index struct {
 	owners map[string]domain.ResourceReference
 	nodes  map[string][]string
 	escape map[string]bool
+	// relations connect the entities.
+	relations map[store.Relation]bool
 }
 
 func objectOf(resource domain.ResourceReference) string {
@@ -117,11 +133,13 @@ func (index *Index) get(kind, namespace, name string) *store.Entity {
 // New lists the entities of a scan.
 func New(result domain.ScanResult, owners *ownership.Index) *Index {
 	state := result.State
-	index := &Index{state: state, entities: map[string]*store.Entity{}, owners: map[string]domain.ResourceReference{}, nodes: map[string][]string{}, escape: map[string]bool{}}
-	labels := map[string]map[string]string{}
+	index := &Index{state: state, entities: map[string]*store.Entity{}, owners: map[string]domain.ResourceReference{}, nodes: map[string][]string{}, escape: map[string]bool{}, relations: map[store.Relation]bool{}}
+	known := map[string]domain.Metadata{}
 	remember := func(kind string, metadata domain.Metadata) {
-		labels[store.ObjectName(kind, metadata.Namespace, metadata.Name)] = metadata.Labels
+		metadata.Labels, metadata.Annotations = shown(metadata.Labels), shown(metadata.Annotations)
+		known[store.ObjectName(kind, metadata.Namespace, metadata.Name)] = metadata
 	}
+	index.get(KindCluster, "", cmp.Or(state.Cluster.Name, state.Cluster.Context, "cluster"))
 	for _, item := range state.Namespaces {
 		remember(KindNamespace, item.Metadata)
 		index.get(KindNamespace, "", item.Metadata.Name)
@@ -129,6 +147,20 @@ func New(result domain.ScanResult, owners *ownership.Index) *Index {
 	for _, item := range state.ServiceAccounts {
 		remember(KindServiceAccount, item.Metadata)
 		index.get(KindServiceAccount, item.Metadata.Namespace, item.Metadata.Name)
+	}
+	for _, item := range state.Services {
+		remember(KindService, item.Metadata)
+		index.get(KindService, item.Metadata.Namespace, item.Metadata.Name)
+	}
+	for _, item := range state.Ingresses {
+		remember(KindIngress, item.Metadata)
+		index.get(KindIngress, item.Metadata.Namespace, item.Metadata.Name)
+	}
+	for kind, items := range map[string][]domain.Role{KindRole: state.Roles, KindClusterRole: state.ClusterRoles} {
+		for _, item := range items {
+			remember(kind, item.Metadata)
+			index.get(kind, item.Metadata.Namespace, item.Metadata.Name)
+		}
 	}
 	for kind, items := range map[string][]domain.Workload{"Deployment": state.Deployments, "StatefulSet": state.StatefulSets, "DaemonSet": state.DaemonSets, "ReplicaSet": state.ReplicaSets, "Job": state.Jobs, "CronJob": state.CronJobs} {
 		for _, item := range items {
@@ -154,6 +186,7 @@ func New(result domain.ScanResult, owners *ownership.Index) *Index {
 		item.Signals = identitySignals(&identity)
 	}
 	served := index.served()
+	users := map[string][]domain.ResourceReference{}
 	for _, workload := range profile.Workloads(state, result.Network) {
 		item := index.get(workload.Resource.Kind, workload.Resource.Namespace, workload.Resource.Name)
 		item.Exposed = workload.Network != nil && workload.Network.PubliclyExposed()
@@ -172,32 +205,85 @@ func New(result domain.ScanResult, owners *ownership.Index) *Index {
 		for _, name := range workload.Images {
 			image := index.get(KindImage, item.Namespace, domain.Repository(name))
 			image.Exposed = image.Exposed || item.Exposed
-			image.Team = cmp.Or(image.Team, owners.Of(workload.Resource).Team)
+			users[image.Object] = append(users[image.Object], workload.Resource)
+			index.relate(item.Object, store.RelationUses, image.Object, name)
 		}
 	}
+	index.connect()
 	for object, item := range index.entities {
-		if item.Kind != KindImage {
-			item.Team = owners.Of(domain.ResourceReference{Kind: item.Kind, Namespace: item.Namespace, Name: item.Name}).Team
+		if metadata, found := known[object]; found {
+			item.UID, item.Labels, item.Annotations = metadata.UID, metadata.Labels, metadata.Annotations
 		}
-		value := strings.ToLower(labels[object][CriticalityLabel])
-		item.Labeled = value == "high" || value == "critical"
-		if name, value := environment(labels[object]); value != "" {
-			item.Signals = append(item.Signals, store.Signal{Name: SignalProduction, Detail: fmt.Sprintf("The label %s is %s.", name, value)})
-		} else if name, value := environment(labels[store.ObjectName(KindNamespace, "", item.Namespace)]); value != "" && item.Kind != KindImage {
-			item.Signals = append(item.Signals, store.Signal{Name: SignalProduction, Detail: fmt.Sprintf("The label %s of its namespace is %s.", name, value)})
-		}
+		own(item, owners, users[object])
 	}
 	index.coverage(result)
 	return index
 }
 
-func environment(labels map[string]string) (name, value string) {
-	for _, name := range environmentLabels {
-		if value := labels[name]; slices.Contains(productionNames, strings.ToLower(value)) {
-			return name, value
+// own fills in what the owners, the labels, and the ownership table say. An
+// image has no labels, so the workloads that use it stand for them.
+func own(item *store.Entity, owners *ownership.Index, users []domain.ResourceReference) {
+	resource := domain.ResourceReference{Kind: item.Kind, Namespace: item.Namespace, Name: item.Name}
+	owner := owners.Of(resource)
+	if item.Kind == KindImage {
+		owner = owners.OfImage(resource, users)
+	}
+	item.Declared = owners.Declared(resource)
+	item.Team, item.TeamSource = owner.Team, string(owner.Source)
+	environment, criticality := owners.Environment(resource), owners.Criticality(resource)
+	item.Environment, item.EnvironmentSource = environment.Text, string(environment.Source)
+	item.Criticality, item.CriticalitySource = criticality.Text, string(criticality.Source)
+	item.Labeled = slices.Contains(ownership.Criticalities[:2], criticality.Text)
+	item.Signals = slices.DeleteFunc(item.Signals, func(signal store.Signal) bool { return signal.Name == SignalProduction })
+	if slices.Contains(productionNames, strings.ToLower(environment.Text)) && item.Kind != KindImage {
+		from := map[ownership.Source]string{ownership.SourceWorkload: "A label says", ownership.SourceNamespace: "A label of its namespace says", ownership.SourceTable: "The ownership table says"}[environment.Source]
+		item.Signals = append(item.Signals, store.Signal{Name: SignalProduction, Detail: fmt.Sprintf("%s that its environment is %s.", from, environment.Text)})
+	}
+}
+
+func (index *Index) relate(from, kind, to, detail string) {
+	if index.entities[from] != nil && index.entities[to] != nil {
+		index.relations[store.Relation{From: from, Type: kind, To: to, Detail: detail}] = true
+	}
+}
+
+// connect adds the relations that do not come from the images.
+func (index *Index) connect() {
+	for _, target := range workloadtarget.Targets(index.state) {
+		object := objectOf(target.Ref)
+		index.relate(object, store.RelationRunsAs, store.ObjectName(KindServiceAccount, target.Ref.Namespace, cmp.Or(target.Spec.ServiceAccountName, "default")), "")
+		for _, node := range index.nodes[object] {
+			index.relate(object, store.RelationRunsOn, store.ObjectName(KindNode, "", node), "")
+		}
+		for _, service := range index.state.Services {
+			if selects(service, target) {
+				index.relate(store.ObjectName(KindService, service.Metadata.Namespace, service.Metadata.Name), store.RelationServes, object, "")
+			}
 		}
 	}
-	return "", ""
+	for _, item := range index.state.Ingresses {
+		from := store.ObjectName(KindIngress, item.Metadata.Namespace, item.Metadata.Name)
+		if item.DefaultBackend != nil {
+			index.relate(from, store.RelationRoutes, store.ObjectName(KindService, item.Metadata.Namespace, item.DefaultBackend.ServiceName), "")
+		}
+		for _, rule := range item.Rules {
+			for _, path := range rule.Paths {
+				index.relate(from, store.RelationRoutes, store.ObjectName(KindService, item.Metadata.Namespace, path.Backend.ServiceName), rule.Host+path.Path)
+			}
+		}
+	}
+	for kind, items := range map[string][]domain.RoleBinding{"RoleBinding": index.state.RoleBindings, "ClusterRoleBinding": index.state.ClusterRoleBindings} {
+		for _, item := range items {
+			role := store.ObjectName(item.RoleRef.Kind, map[bool]string{true: item.Metadata.Namespace}[item.RoleRef.Kind == KindRole], item.RoleRef.Name)
+			for _, subject := range item.Subjects {
+				namespace := ""
+				if subject.Kind == KindServiceAccount {
+					namespace = cmp.Or(subject.Namespace, item.Metadata.Namespace)
+				}
+				index.relate(store.ObjectName(subject.Kind, namespace, subject.Name), store.RelationGranted, role, kind+" "+item.Metadata.Name)
+			}
+		}
+	}
 }
 
 func identitySignals(identity *profile.Identity) []store.Signal {
@@ -221,15 +307,19 @@ func publicEntry(node *domain.NetworkNode) string {
 	return "an unknown entry point"
 }
 
+func selects(service domain.Service, target workloadtarget.Target) bool {
+	if service.Metadata.Namespace != target.Ref.Namespace || len(service.Selector) == 0 {
+		return false
+	}
+	return domain.LabelSelector{MatchLabels: service.Selector}.Matches(target.Labels)
+}
+
 // served returns the name of a service in front of each workload.
 func (index *Index) served() map[string]string {
 	result := map[string]string{}
 	for _, target := range workloadtarget.Targets(index.state) {
 		for _, service := range index.state.Services {
-			if service.Metadata.Namespace != target.Ref.Namespace || len(service.Selector) == 0 {
-				continue
-			}
-			if !slices.ContainsFunc(slices.Collect(maps.Keys(service.Selector)), func(name string) bool { return target.Labels[name] != service.Selector[name] }) {
+			if selects(service, target) {
 				result[objectOf(target.Ref)] = service.Metadata.Name
 				break
 			}
@@ -300,7 +390,7 @@ func concerns(kind string, rule rules.Metadata, escape bool) bool {
 	case kind == KindNode:
 		return escape && affects(workloadKinds...)
 	}
-	return false
+	return affects(kind)
 }
 
 func (index *Index) resolve(resource domain.ResourceReference) domain.ResourceReference {
@@ -407,7 +497,7 @@ func (index *Index) Save(tx *store.Tx, cluster string) (map[string]int64, error)
 			return nil, err
 		}
 	}
-	return ids, nil
+	return ids, tx.SaveRelations(cluster, ids, slices.Collect(maps.Keys(index.relations)))
 }
 
 // SaveScores stores the scores of a cluster for today.

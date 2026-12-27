@@ -88,6 +88,12 @@ func (console *console) routeTable() []route {
 		{post, "/downtimes", auth.Configure, "downtime.create", (*visit).handleSaveDowntime},
 		{post, "/downtimes/{id}/delete", auth.Configure, "downtime.delete", (*visit).handleDeleteDowntime},
 
+		{get, "/catalog", auth.View, "", (*visit).handleCatalog},
+		{get, "/catalog/suggest", auth.View, "", (*visit).handleAssetSuggest},
+		{get, "/catalog/{id}", auth.View, "", (*visit).handleAsset},
+		{post, "/catalog/{id}/owner", auth.Triage, "asset.own", (*visit).handleSetOwner},
+		{get, "/teams", auth.View, "", (*visit).handleTeams},
+		{get, "/teams/widgets/{widget}", auth.View, "", (*visit).handleTeamsWidget},
 		{get, "/asset-risk", auth.View, "", (*visit).handleAssetRisk},
 		{post, "/asset-risk/{id}/decision", auth.Triage, "asset.decide", (*visit).handleDecideAsset},
 		{get, "/attack", auth.View, "", (*visit).handleAttack},
@@ -156,6 +162,13 @@ func (console *console) routeTable() []route {
 		{post, "/settings/channels/{id}", auth.Administer, "channel.update", (*visit).handleSaveChannel},
 		{post, "/settings/channels/{id}/test", auth.Administer, "channel.test", (*visit).handleTestChannel},
 		{post, "/settings/channels/{id}/delete", auth.Administer, "channel.delete", (*visit).handleDeleteChannel},
+		{get, ownersPath, auth.Administer, "", (*visit).handleOwners},
+		{post, ownersPath, auth.Administer, "ownership.upload", (*visit).handleUploadOwners},
+		{post, ownersPath + "/labels", auth.Administer, "ownership.labels", (*visit).handleOwnerLabels},
+		{post, ownersPath + "/remove", auth.Administer, "ownership.remove", (*visit).handleRemoveOwners},
+		{get, ownersPath + "/{id}", auth.Administer, "", (*visit).handlePreviewOwners},
+		{get, ownersPath + "/{id}/file", auth.Administer, "", (*visit).handleOwnersFile},
+		{post, ownersPath + "/{id}/apply", auth.Administer, "ownership.apply", (*visit).handleApplyOwners},
 		{get, "/settings/frameworks", auth.Administer, "", (*visit).handleFrameworks},
 		{post, "/settings/frameworks", auth.Administer, "framework.create", (*visit).handleSaveFramework},
 		{get, "/settings/frameworks/new", auth.Administer, "", (*visit).handleFrameworkForm},
@@ -187,7 +200,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

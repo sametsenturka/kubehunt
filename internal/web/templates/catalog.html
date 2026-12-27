@@ -1,0 +1,163 @@
+{{define "asset-state"}}{{if eq .State "present"}}{{if not .RecreatedAt.IsZero}}<span class="badge">Created again</span>{{end}}{{else}}<span class="badge">{{.StateText}}</span>{{end}}{{end}}
+
+{{define "asset-risk-value"}}{{if .Score.Findings}}{{template "asset-score" .}}{{else if .Partial}}<span class="hint">Not fully assessed</span>{{else}}<span class="hint">No finding</span>{{end}}{{end}}
+
+{{define "owned-gauge"}}{{with .Owned}}{{if .Total}}<div class="chart-wrap">{{.Gauge}}</div><p class="center">{{if .Unowned}}<a href="{{.URL}}">{{plural .Unowned "asset"}}</a> of {{exact .Total}} {{if eq .Unowned 1}}has{{else}}have{{end}} no owner.{{else}}All {{exact .Total}} assets have an owner.{{end}}</p>{{else}}<div class="empty"><p>There is no asset that needs an owner.</p></div>{{end}}{{end}}{{end}}
+
+{{define "catalog"}}
+{{if and (not .Known) (not .Problem)}}<section class="panel"><div class="empty"><h2>No assets yet</h2><p>{{if .Frame.Can "scan"}}Run a scan to fill the catalog.{{else}}The next scan fills the catalog.{{end}}</p></div></section>{{else}}
+{{template "query-fields" .}}
+<div class="toolbar findings-toolbar">{{template "query-box" .}}</div>
+{{if .Problem}}{{template "query-problem" .}}{{else}}
+<div class="toolbar"><nav class="segments" aria-label="Kind of asset">{{range .Groups}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}} <span class="hint">{{exact .Count}}</span></a>{{end}}</nav></div>
+<ul class="chips" aria-label="Active filters">
+  {{range .Chips}}<li><a class="chip mono" href="{{.URL}}" aria-label="Remove {{.Text}}">{{.Text}} <span aria-hidden="true">×</span></a></li>{{end}}
+  {{if not .Usual}}<li><a href="{{.Clear}}">Clear all</a></li>{{end}}
+</ul>
+{{if .Unread}}<div class="notice notice-warning"><strong>The last scan could not read some kinds, so the catalog says nothing about them.</strong><ul>{{range .Unread}}<li>{{text .}}</li>{{end}}</ul></div>{{end}}
+<div class="grid-3 catalog-charts">
+  <section class="panel"><h2>Assets with an owner</h2>{{template "owned-gauge" .}}</section>
+  <section class="panel"><h2>What decided the owner</h2>{{if .Sources}}<div class="chart-wrap">{{.Sources}}</div>{{else}}<div class="empty"><p>No asset matches.</p></div>{{end}}</section>
+  <section class="panel"><h2>Assets by team</h2>{{if .Teams}}<div class="chart-wrap">{{.Teams}}</div>{{else}}<div class="empty"><p>No asset matches.</p></div>{{end}}</section>
+</div>
+<div class="list-layout">
+  {{template "query-facets" .Facets}}
+  <div class="list-main">
+    <section class="panel list" aria-label="Assets">
+      <div class="list-tools"><nav class="tabs" aria-label="Display">{{range .Displays}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav><span class="count" role="status">{{plural .Total "asset"}}</span></div>
+      {{if not .Total}}<div class="empty"><h2>No assets match</h2><p><a href="{{.Clear}}">Show all assets</a></p></div>
+      {{else if eq .Display "treemap"}}
+      <form class="chart-tools" method="get" action="/catalog" data-autosubmit>{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<label>Group by <select name="by">{{range .Choices}}<option value="{{.Value}}" {{if .Active}}selected{{end}}>{{.Label}}</option>{{end}}</select></label><button type="submit" class="secondary-button">Show</button>
+        <ul class="legend"><li class="key color-critical">Critical</li><li class="key color-high">High</li><li class="key color-medium">Medium</li><li class="key color-low">Low</li><li class="key color-other">No finding</li></ul></form>
+      <div class="explore"><div class="chart-wrap">{{.Treemap}}</div><p class="hint">The size is the number of assets. The color is the average risk score of all assets inside.</p>
+        <details><summary>Show as a table</summary><div class="table-wrap free"><table class="data compact"><thead><tr><th scope="col">Group</th><th scope="col" class="number">Assets</th><th scope="col" class="number">Without an owner</th><th scope="col" class="number">Open findings</th><th scope="col" class="number">Average score</th><th scope="col" class="number">Highest score</th></tr></thead><tbody>{{range .Parts}}<tr><td class="wrap">{{text .Name}}</td><td class="number">{{exact .Assets}}</td><td class="number">{{exact .Unowned}}</td><td class="number">{{exact .Findings}}</td><td class="number">{{round .Average}}</td><td class="number">{{.Highest}}</td></tr>{{end}}</tbody></table></div></details></div>
+      {{else}}
+      <div class="table-wrap"><table class="data">{{template "columns" .}}
+        <tbody>{{range .Rows}}<tr><td class="asset-risk-score">{{template "asset-risk-value" .}}</td><td><a class="row-link mono" href="{{.URL}}">{{text .Object}}</a>{{if .Critical}} <span class="badge">Critical asset</span>{{end}} {{template "asset-state" .}}</td>{{if $.Frame.AllClusters}}<td>{{text .Cluster}}</td>{{end}}<td class="team-cell">{{if .Team}}{{text .Team}} <span class="secondary">{{.SourceText}}</span>{{else}}<span class="hint">No team</span>{{end}}</td><td>{{if .Environment}}{{text .Environment}}{{else}}<span class="hint">Not known</span>{{end}}</td><td class="number">{{exact .Score.Findings}}</td><td>{{moment .LastSeen}}</td></tr>{{end}}</tbody>
+      </table></div>
+      <nav class="pages" aria-label="Pages"><span role="status">{{exact .From}} to {{exact .To}} of {{exact .Total}}</span>{{if .Previous}}<a class="secondary-button" href="{{.Previous}}" rel="prev">Previous</a>{{end}}{{if .Next}}<a class="secondary-button" href="{{.Next}}" rel="next">Next</a>{{end}}</nav>
+      {{end}}
+    </section>
+  </div>
+</div>
+{{end}}{{end}}
+{{end}}
+
+{{define "team-names"}}<datalist id="team-names">{{range .}}<option value="{{text .}}"></option>{{end}}</datalist>{{end}}
+
+{{define "label-table"}}<div class="table-wrap free"><table class="data compact"><thead><tr><th scope="col">Name</th><th scope="col">Value</th></tr></thead><tbody>{{range .}}<tr><td class="mono wrap">{{text .Name}}</td><td class="mono wrap">{{if .Hidden}}<span class="hint">Hidden, because it looks like a secret</span>{{else}}{{text .Value}}{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
+
+{{define "asset"}}
+{{if eq .State "gone"}}<p class="notice notice-warning">The cluster does not have this asset any more. The last scan that saw it ran on {{moment .LastSeen}}. KubeHunt keeps it for at least 90 days.</p>
+{{else if eq .State "not_observed"}}<p class="notice notice-warning">The last scan could not read this kind of asset, so it is not known if it still exists. This page shows what was true on {{moment .LastSeen}}.</p>{{end}}
+{{if not .RecreatedAt.IsZero}}<p class="notice">Someone deleted this asset and created it again. A scan noticed it on {{moment .RecreatedAt}}. Its history before that is kept.</p>{{end}}
+<div class="asset-top">
+  <section class="panel"><h2>Summary</h2>
+    <p>{{template "asset-risk-value" .}}{{if .Critical}} <span class="badge">Critical asset</span>{{end}}{{if .Exposed}} <span class="badge">Reachable from the Internet</span>{{end}}</p>
+    <dl class="facts">
+      <div><dt>Object</dt><dd class="mono">{{text .Object}}</dd></div>
+      <div><dt>Cluster</dt><dd>{{text .Cluster}}</dd></div>
+      <div><dt>State</dt><dd>{{.StateText}}</dd></div>
+      <div><dt>Environment</dt><dd>{{if .Environment}}{{text .Environment}} <span class="hint">from the {{text .EnvironmentSource}}</span>{{else}}Not known{{end}}</dd></div>
+      <div><dt>Criticality</dt><dd>{{if .Criticality}}{{title .Criticality}} <span class="hint">{{.CriticalityText}}</span>{{else}}Not set{{end}}</dd></div>
+      {{if .Reachable}}<div><dt>Can reach</dt><dd>{{plural .Reachable "workload"}}</dd></div>{{end}}
+      <div><dt>First seen</dt><dd>{{moment .FirstSeen}}</dd></div>
+      <div><dt>Last seen</dt><dd>{{moment .LastSeen}}</dd></div>
+    </dl>
+    {{if .Contained}}<p><a class="secondary-button" href="{{.Contained}}">Show the assets inside</a></p>{{end}}
+  </section>
+  <section class="panel"><h2>Owner</h2>
+    {{if .Team}}<p class="owner-name">{{template "icon" "teams"}}<strong>{{text .Team}}</strong> <span class="badge">{{.SourceText}}</span></p>{{else}}<p class="owner-name">Nobody owns this asset.</p>{{end}}
+    {{if .Owner}}<p class="hint">{{text .OwnerActor}} chose {{text .Owner}}, {{moment .OwnedAt}}.{{if .OwnerNote}} {{text .OwnerNote}}{{end}}</p>{{end}}
+    {{if .Suggestion}}<p class="hint">{{text .Reason}}</p>{{end}}
+    {{if .Decide}}<form method="post" action="/catalog/{{.ID}}/owner" class="stack">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Version}}"><input type="hidden" name="return" value="{{.Frame.Return}}">
+      <label>Team<input name="team" maxlength="128" list="team-names" value="{{text (or .Owner .Suggestion)}}" autocomplete="off" required></label><label>Note<input name="note" maxlength="500" placeholder="Why, for the next person"></label>
+      <button type="submit">Set the owner</button></form>
+      {{if .Owner}}<form method="post" action="/catalog/{{.ID}}/owner" class="after-form">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Version}}"><input type="hidden" name="return" value="{{.Frame.Return}}"><input type="hidden" name="team" value=""><button type="submit" class="secondary-button">Use the labels again</button></form>{{end}}
+      {{template "team-names" .Teams}}{{end}}
+    <details><summary>How the owner is decided</summary><ol class="steps"><li>The team that a person sets here</li><li>A label or annotation of the asset itself</li><li>The owner or a label of its namespace</li><li>The ownership table</li></ol><p class="hint">The first one that names a team wins. An image without its own owner belongs to the team of the workload that uses it.</p></details>
+  </section>
+  <section class="panel"><div class="panel-heading"><h2>Open findings</h2>{{if .Count}}<a href="{{.All}}">All {{exact .Count}}</a>{{end}}</div>{{if .Severities}}<div class="chart-wrap">{{.Severities}}</div>{{else}}<div class="empty"><p>No open finding{{if .Missing}}, but the scan could not check everything{{end}}.</p></div>{{end}}</section>
+</div>
+{{if .Missing}}<div class="notice notice-warning"><strong>The real risk can be higher, because the scan could not check everything.</strong><details><summary>{{plural (len .Missing) "reason"}}</summary><ul>{{range .Missing}}<li>{{text .}}</li>{{end}}</ul></details></div>{{end}}
+<section class="panel"><h2>Connections</h2>
+  {{if .Neighbors}}<div class="chart-wrap relation-graph">{{.Diagram}}</div>{{if .More}}<p class="hint">{{plural .More "more connection"}} {{if eq .More 1}}is{{else}}are{{end}} only in the list.</p>{{end}}
+  <details class="relation-list"><summary>{{plural (len .Neighbors) "connection"}} as a list</summary><div class="table-wrap free"><table class="data compact"><thead><tr><th scope="col">Connection</th><th scope="col">Asset</th><th scope="col">Detail</th></tr></thead><tbody>{{range .Neighbors}}<tr><td>{{.Text}}</td><td class="wrap"><a class="mono" href="{{.URL}}">{{text .Object}}</a></td><td class="wrap">{{text .Detail}}</td></tr>{{end}}</tbody></table></div></details>
+  {{else}}<div class="empty"><p>The last scan saw no connection to another asset that you can see.</p></div>{{end}}
+</section>
+{{if .Findings}}<section class="panel list"><div class="panel-heading list-title"><h2>Most severe findings</h2><a href="{{.All}}">All {{exact .Count}}</a></div><div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Due</th><th scope="col">First seen</th></tr></thead><tbody>{{range .Findings}}<tr><td>{{template "mark" .Severity}}</td><td class="wrap"><a class="row-link" href="/findings?open={{.ID}}">{{text .Title}}</a></td><td>{{template "due" (due .)}}</td><td>{{moment .FirstSeen}}</td></tr>{{end}}</tbody></table></div></section>{{end}}
+<div class="asset-pairs">
+  <section class="panel"><h2>What makes the score</h2>
+    {{if .Reasons}}<table class="factors"><tbody>{{range .Reasons}}<tr><td>{{template "mark" .Severity}} <a href="{{.URL}}">{{text .Title}}</a>{{if gt .Count 1}} <span class="hint">{{exact .Count}} findings with this cause</span>{{end}}</td><td class="number">{{points .Points}}</td></tr>{{end}}{{if .Score.Bonus}}<tr><td>It is a critical asset</td><td class="number">{{points .Score.Bonus}}</td></tr>{{end}}<tr><td><strong>Score</strong></td><td class="number"><strong>{{.Score.Value}}</strong></td></tr></tbody></table>{{else}}<div class="empty"><p>No open finding counts on this asset.</p></div>{{end}}
+  </section>
+  {{if .Trend}}<section class="panel" data-widget="score"><h2>Score in the last 30 days</h2><div class="chart-wrap">{{.Trend}}</div>{{range .Notes}}<p class="hint">{{.}}.</p>{{end}}{{template "day-table" .Table}}</section>{{end}}
+  <section class="panel"><div class="panel-heading"><h2>Vulnerabilities</h2>{{if .Known}}<a href="{{.KnownURL}}">All {{exact .Known}}</a>{{end}}</div>{{if .Exploitable}}<ul class="technique-findings">{{range .Exploitable}}<li>{{template "mark" .Severity}} <a href="/findings?open={{.ID}}">{{text .Title}}</a></li>{{end}}</ul>{{else}}<div class="empty"><p>No open vulnerability is known for this asset.</p></div>{{end}}</section>
+  <section class="panel"><div class="panel-heading"><h2>Latest changes</h2><a href="{{.History}}">All changes</a></div>{{if .Changes}}{{template "change-list" .Changes}}{{else}}<div class="empty"><p>No scan has seen a change yet.</p></div>{{end}}</section>
+</div>
+{{if .Whole}}<section class="panel list"><h2 class="list-title">Controls that fail here</h2>{{if .Controls}}{{template "asset-controls" .ShownControls}}{{if .OtherControls}}<details class="list-title"><summary>{{plural (len .OtherControls) "more control"}}</summary>{{template "asset-controls" .OtherControls}}</details>{{end}}{{else}}<div class="empty"><p>No control of a framework fails because of this asset.</p></div>{{end}}</section>{{end}}
+{{if .Settings}}<section class="panel list"><h2 class="list-title">Security settings</h2>{{template "label-table" .Settings}}</section>{{end}}
+<div class="grid-2">
+  <section class="panel list"><h2 class="list-title">Labels</h2>{{if .LabelRows}}{{template "label-table" .LabelRows}}{{else}}<div class="empty"><p>The asset has no label.</p></div>{{end}}</section>
+  <section class="panel list"><h2 class="list-title">Annotations</h2>{{if .Annotations}}{{template "label-table" .Annotations}}{{else}}<div class="empty"><p>The asset has no annotation.</p></div>{{end}}</section>
+</div>
+{{end}}
+
+{{define "asset-controls"}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Framework</th><th scope="col">Control</th><th scope="col">Severity</th></tr></thead><tbody>{{range .}}<tr><td>{{text .Framework}}</td><td class="wrap"><a href="{{.URL}}">{{text .ID}} {{text .Title}}</a></td><td>{{if .Severity}}{{template "mark" .Severity}}{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
+
+{{define "team-row"}}<td class="wrap"><a class="row-link" href="{{.URL}}">{{if .Name}}{{text .Name}}{{else}}No team{{end}}</a></td><td class="number">{{exact .Assets}}</td><td class="number">{{if .Critical}}<a href="{{.CriticalURL}}">{{exact .Critical}}</a>{{else}}0{{end}}</td><td>{{if .Score}}<span class="severity severity-{{.Highest.Name}}">{{.Highest.Label}}</span> {{.Score}}{{else}}<span class="hint">No finding</span>{{end}}</td><td class="number">{{if .Open}}<a href="{{.OpenURL}}">{{exact .Open}}</a>{{else}}0{{end}}</td><td class="bar-cell">{{if .Bar}}<svg class="section-bar" role="img" aria-label="{{range $index, $part := .Bar}}{{if $index}}, {{end}}{{$part.Count}} {{$part.Severity}}{{end}}" width="100%" height="8">{{range .Bar}}<rect class="fill color-{{.Severity}}" x="{{.At}}%" width="{{.Wide}}%" height="8"><title>{{.Count}} {{.Severity}}</title></rect>{{end}}</svg>{{end}}</td><td class="number">{{.OnTime}}</td>{{end}}
+
+{{define "teams"}}
+{{if not .Known}}<section class="panel"><div class="empty"><h2>No teams yet</h2><p>{{if .Frame.Can "scan"}}Run a scan to see who owns what.{{else}}The next scan fills this page.{{end}}</p></div></section>{{else}}
+<div class="grid-3 catalog-charts">
+  <section class="panel"><h2>Assets with an owner</h2>{{template "owned-gauge" .}}</section>
+  <section class="panel"><h2>Open findings by team</h2>{{if .Donut}}<div class="chart-wrap">{{.Donut}}</div>{{else}}<div class="empty"><p>There is no open finding.</p></div>{{end}}</section>
+  {{with .Trend}}{{template "widget" .}}{{end}}
+</div>
+<section class="panel list"><h2 class="list-title">Teams</h2>
+  {{if .Teams}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Team</th><th scope="col" class="number">Assets</th><th scope="col" class="number">Critical assets</th><th scope="col">Highest risk</th><th scope="col" class="number">Open findings</th><th scope="col">By severity</th><th scope="col" class="number">Fixed on time</th>{{if .Whole}}<th scope="col" class="number">People</th>{{end}}</tr></thead>
+  <tbody>{{range .Teams}}<tr>{{template "team-row" .}}{{if $.Whole}}<td class="number">{{if .Members}}{{.Members}}{{else}}<span class="hint">None</span>{{end}}</td>{{end}}</tr>{{end}}{{if or .Unowned.Assets .Unowned.Open}}<tr class="unowned">{{template "team-row" .Unowned}}{{if .Whole}}<td></td>{{end}}</tr>{{end}}</tbody></table></div>
+  <p class="hint list-title">Fixed on time covers the last 30 days. It has no value if nothing was due.</p>
+  {{else}}<div class="empty"><h2>No asset has an owner yet</h2><p>Add the label <code>kubehunt.io/team</code> to a namespace or a workload, or set the owner below.{{if .Frame.Can "administer"}} You can also <a href="/settings/ownership">upload a table</a>.{{end}}</p></div>{{end}}
+</section>
+<section class="panel list"><div class="panel-heading list-title"><h2>Workloads without an owner</h2>{{if .More}}<a href="{{.AllUnowned}}">{{exact .More}} more</a>{{end}}</div>
+  {{if .Candidates}}<ul class="owner-list">{{range .Candidates}}<li><div><a class="mono" href="{{.URL}}">{{text .Object}}</a>{{if $.Frame.AllClusters}} <span class="secondary">{{text .Cluster}}</span>{{end}}<p>{{template "asset-risk-value" .}}{{if .Score.Findings}} <span class="hint">{{plural .Score.Findings "open finding"}}</span>{{end}}</p>{{if .Reason}}<p class="hint">{{text .Reason}}</p>{{end}}</div>
+    {{if $.Frame.Can "triage"}}<form method="post" action="/catalog/{{.ID}}/owner" class="actions">{{template "token" $.Frame}}<input type="hidden" name="version" value="{{.Version}}"><input type="hidden" name="return" value="/teams"><input name="team" maxlength="128" list="team-names" value="{{text .Suggestion}}" placeholder="Team" autocomplete="off" aria-label="Team for {{text .Object}}" required><button type="submit" class="secondary-button">Set</button></form>{{end}}</li>{{end}}</ul>{{template "team-names" .Names}}
+  {{else}}<div class="empty"><p>Every workload has an owner.</p></div>{{end}}
+</section>
+{{end}}{{end}}
+
+{{define "ownership"}}
+{{if .Invalid}}<section class="notice notice-error" role="alert"><strong>{{text .File}} has {{plural .Invalid.Total "problem"}}, so nothing was changed.</strong>
+  <div class="table-wrap short"><table class="data compact"><thead><tr><th scope="col" class="number">Line</th><th scope="col">Problem</th></tr></thead><tbody>{{range .Invalid.Problems}}<tr><td class="number">{{.Line}}</td><td class="wrap">{{text .Text}}</td></tr>{{end}}</tbody></table></div>{{if .MoreProblems}}<p>{{plural .MoreProblems "more problem"}} {{if eq .MoreProblems 1}}is{{else}}are{{end}} not listed.</p>{{end}}</section>
+{{else if .Problem}}<p class="notice notice-error" role="alert"><strong>{{text .File}} was not used.</strong> {{text .Problem}}</p>{{end}}
+<section class="panel"><h2>Order of the sources</h2>
+  <ol class="steps"><li>The team that a person sets on the page of an asset</li><li>A label or annotation of the asset itself</li><li>The owner or a label of its namespace</li><li>The ownership table</li></ol>
+  <p class="hint">The first one that names a team wins. Every asset shows which one it was.</p></section>
+<div class="grid-2">
+  <section class="panel"><h2>Label names</h2>
+    <form method="post" action="/settings/ownership/labels" class="stack">{{template "token" .Frame}}<label>One name on each line, the most important first<textarea name="labels" rows="5" class="mono" spellcheck="false">{{text .Labels}}</textarea></label><p class="hint">KubeHunt looks at the labels and annotations with these names. An empty field brings the usual names back. A change works from the next scan on.</p><button type="submit">Save the names</button></form></section>
+  <section class="panel"><h2>Ownership table</h2>
+    {{with .Active}}<p><strong>{{text .Name}}</strong> is active, with {{plural .Rows "row"}}. <span class="hint">{{text .Actor}} uploaded it, {{moment .CreatedAt}}.</span></p>
+    <div class="actions"><a class="secondary-button" href="/settings/ownership/{{.ID}}/file">Download</a><form method="post" action="/settings/ownership/remove">{{template "token" $.Frame}}<button type="submit" class="secondary-button">Stop using it</button></form></div>{{else}}<p>No table is active.</p>{{end}}
+    <form method="post" action="/settings/ownership" enctype="multipart/form-data" class="stack">{{template "token" .Frame}}<label>CSV file<input type="file" name="file" accept=".csv,text/csv" required></label><button type="submit">Check the file</button></form>
+    <details><summary>What the file must contain</summary><p>The first line names the columns: <code>{{range $index, $name := .Columns}}{{if $index}},{{end}}{{$name}}{{end}}</code>. A row needs a team, an environment, or a criticality. An empty column matches everything, and the most specific row wins.</p><pre class="mono">cluster,namespace,kind,name,team,environment,criticality
+production,payments,,,payments,production,
+,payments,Deployment,api,payments-core,,critical</pre><p class="hint">Kinds: {{range $index, $name := .Kinds}}{{if $index}}, {{end}}{{$name}}{{end}}. At most 50,000 rows and 10 MB.</p></details></section>
+</div>
+{{if .Older}}<section class="panel list"><h2 class="list-title">Earlier tables</h2><div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Table</th><th scope="col" class="number">Rows</th><th scope="col">Used from</th><th scope="col">Uploaded by</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>{{range .Older}}<tr><td class="wrap">{{text .Name}}</td><td class="number">{{exact .Rows}}</td><td>{{moment .AppliedAt}}</td><td>{{text .Actor}}</td><td class="nowrap"><a href="/settings/ownership/{{.ID}}">Use again</a> · <a href="/settings/ownership/{{.ID}}/file">Download</a></td></tr>{{end}}</tbody></table></div></section>{{end}}
+{{end}}
+
+{{define "ownership-preview"}}
+<ul class="tiles" aria-label="Summary">
+  <li class="tile"><span class="tile-label">Rows</span><strong>{{exact .Rows}}</strong><span class="tile-note">All of them are valid</span></li>
+  <li class="tile"><span class="tile-label">Rows that fit nothing</span><strong>{{exact .Unused}}</strong><span class="tile-note">No known asset matches them</span></li>
+  <li class="tile"><span class="tile-label">Assets with another owner</span><strong>{{exact .Changes}}</strong><span class="tile-note">Compared with now</span></li>
+  <li class="tile"><span class="tile-label">Assets without an owner</span><strong>{{exact .UnownedAfter}}</strong><span class="tile-note">{{exact .UnownedBefore}} now, of {{exact .Total}}</span></li>
+</ul>
+<section class="panel"><p>{{if .Restored}}<strong>{{text .Table.Name}}</strong> was active before.{{else}}<strong>{{text .Table.Name}}</strong> is ready.{{end}} It replaces any table that is active now. Labels and the choices of people still win over it.</p>
+  <div class="actions"><form method="post" action="/settings/ownership/{{.Table.ID}}/apply">{{template "token" .Frame}}<button type="submit">Use this table</button></form><a class="secondary-button" href="/settings/ownership">Cancel</a></div></section>
+<div class="asset-pairs break-names">
+  <section class="panel list"><h2 class="list-title">Owners that change</h2>{{if .Examples}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Asset</th><th scope="col">Now</th><th scope="col">Then</th></tr></thead><tbody>{{range .Examples}}<tr><td class="wrap"><a class="mono" href="/catalog/{{.ID}}">{{text .Object}}</a> <span class="secondary">{{text .Cluster}}</span></td><td>{{if .Before}}{{text .Before}}{{else}}<span class="hint">No team</span>{{end}}</td><td>{{if .After}}{{text .After}}{{else}}<span class="hint">No team</span>{{end}}</td></tr>{{end}}</tbody></table></div>{{if gt .Changes (len .Examples)}}<p class="hint list-title">The first {{len .Examples}} are shown.</p>{{end}}{{else}}<div class="empty"><p>No owner changes.</p></div>{{end}}</section>
+  <section class="panel list"><h2 class="list-title">Rows that fit nothing</h2>{{if .UnusedRows}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col" class="number">Line</th><th scope="col">Looks for</th></tr></thead><tbody>{{range .UnusedRows}}<tr><td class="number">{{.Line}}</td><td class="wrap">{{text .Text}}</td></tr>{{end}}</tbody></table></div>{{if gt .Unused (len .UnusedRows)}}<p class="hint list-title">The first {{len .UnusedRows}} are shown.</p>{{end}}{{else}}<div class="empty"><p>Every row matches at least one asset.</p></div>{{end}}</section>
+</div>
+{{end}}

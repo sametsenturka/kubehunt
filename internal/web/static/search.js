@@ -11,7 +11,7 @@
   const valuesOf = async (field) => {
     if (field.Values?.length) return field.Values;
     if (!known.has(field.Name)) {
-      known.set(field.Name, fetch(`/findings/suggest?field=${encodeURIComponent(field.Name)}`, {headers: {"X-Kubehunt-Background": "1"}}).then((response) => response.ok ? response.json() : []).catch(() => []));
+      known.set(field.Name, fetch(`${form.dataset.suggest}?field=${encodeURIComponent(field.Name)}`, {headers: {"X-Kubehunt-Background": "1"}}).then((response) => response.ok ? response.json() : []).catch(() => []));
     }
     return known.get(field.Name);
   };

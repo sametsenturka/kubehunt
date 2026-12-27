@@ -6,13 +6,14 @@ import (
 	"slices"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/ownership"
 	"github.com/sametsenturka/kubehunt/internal/store"
 )
 
 const everywhere = "*"
 
 // Record compares a scan with what earlier scans saw and stores the changes.
-func Record(tx *store.Tx, scan int64, cluster string, state domain.ClusterState) error {
+func Record(tx *store.Tx, scan int64, cluster string, state domain.ClusterState, owners *ownership.Index) error {
 	known, err := tx.Resources(cluster)
 	if err != nil {
 		return err
@@ -28,7 +29,7 @@ func Record(tx *store.Tx, scan int64, cluster string, state domain.ClusterState)
 			Kind: item.Kind, Namespace: item.Namespace, Name: item.Name, Team: item.Team, Fields: fields,
 		})
 	}
-	current := describe(state)
+	current := describe(state, owners)
 	slices.SortFunc(current, func(left, right store.Resource) int { return cmp.Compare(left.Object, right.Object) })
 	for _, item := range current {
 		item.ClusterID = cluster
@@ -36,7 +37,8 @@ func Record(tx *store.Tx, scan int64, cluster string, state domain.ClusterState)
 		delete(known, item.Object)
 		fields := difference(before.Settings, item.Settings)
 		present := seen && before.GoneAt.IsZero()
-		if present && len(fields) == 0 && before.Team == item.Team && before.TeamSource == item.TeamSource {
+		recreated := seen && before.UID != "" && item.UID != "" && before.UID != item.UID
+		if present && !recreated && len(fields) == 0 && before.Team == item.Team && before.TeamSource == item.TeamSource && before.Declared == item.Declared && (before.UID != "" || item.UID == "") {
 			if err := tx.SeeResource(before.ID); err != nil {
 				return err
 			}
@@ -46,6 +48,8 @@ func Record(tx *store.Tx, scan int64, cluster string, state domain.ClusterState)
 			return err
 		}
 		switch {
+		case recreated:
+			err = change(store.ChangeRecreated, item, fields)
 		case present && len(fields) > 0:
 			err = change(store.ChangeModified, item, fields)
 		case !present && (seen || covers(observed[item.Kind], item.Namespace)):

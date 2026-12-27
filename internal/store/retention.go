@@ -12,6 +12,8 @@ const (
 	ephemeralSnapshots = 20
 
 	dashboardVersionDays = 90
+	// goneAssetDays is how long the catalog at least shows what is gone.
+	goneAssetDays = 90
 )
 
 // Retention is how long each kind of record is kept, in days.
@@ -71,7 +73,8 @@ func (store *Store) Expire(ctx context.Context) error {
 			{`DELETE FROM findings WHERE state = 'resolved' AND resolved_at < ?`, []any{ago(retention.Measurements)}},
 			{`DELETE FROM resource_changes WHERE at < ?`, []any{ago(retention.Measurements)}},
 			{`DELETE FROM resources WHERE gone_at < ?`, []any{ago(retention.Snapshots)}},
-			{`DELETE FROM entities WHERE gone_at < ? AND mark = ''`, []any{ago(retention.Snapshots)}},
+			{`DELETE FROM entities WHERE gone_at < ? AND mark = '' AND owner = ''`, []any{ago(max(retention.Snapshots, goneAssetDays))}},
+			{`DELETE FROM ownership_tables WHERE status = 'draft' AND created_at < ?`, []any{millis(tx.Now.Add(-24 * time.Hour))}},
 			// The newest score stays, because later days without a row repeat it.
 			{`DELETE FROM entity_scores WHERE day < ? AND day < (SELECT MAX(n.day) FROM entity_scores n WHERE n.entity_id = entity_scores.entity_id)`, []any{ago(retention.Measurements)}},
 			{`DELETE FROM dashboard_versions WHERE at < ? AND version <> (SELECT version FROM dashboards WHERE id = dashboard_id)`, []any{ago(dashboardVersionDays)}},
