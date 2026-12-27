@@ -42,11 +42,11 @@ var (
 // loadFrameworks prepares the frameworks that are part of the program.
 func (console *console) loadFrameworks() error {
 	var metadata []rules.Metadata
-	console.ruleTitles = map[string]string{}
+	console.ruleTitles, console.ruleFacts = map[string]string{}, map[string]rules.Metadata{}
 	for _, rule := range rulecatalog.Rules() {
 		item := rule.Metadata()
 		metadata = append(metadata, item)
-		console.ruleTitles[item.ID] = item.Title
+		console.ruleTitles[item.ID], console.ruleFacts[item.ID] = item.Title, item
 	}
 	console.knownRules = compliance.Known(metadata)
 	var err error

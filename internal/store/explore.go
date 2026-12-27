@@ -241,6 +241,30 @@ func (store *Store) FindingFacet(ctx context.Context, selection FindingQuery, na
 	return counts, err
 }
 
+// RuleCount is the number of findings of a rule with one severity.
+type RuleCount struct {
+	Rule      string
+	Severity  domain.Severity
+	Exploited bool
+	Count     int
+}
+
+// RuleCounts counts the findings that match by rule and severity.
+func (store *Store) RuleCounts(ctx context.Context, selection FindingQuery) ([]RuleCount, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	conditions := selection.conditions()
+	where, arguments := conditions.where()
+	var counts []RuleCount
+	err := store.query(ctx, func(rows *sql.Rows) error {
+		var item RuleCount
+		err := rows.Scan(&item.Rule, &item.Severity, &item.Exploited, &item.Count)
+		counts = append(counts, item)
+		return err
+	}, `SELECT f.rule, f.severity, f.exploited, COUNT(*)`+findingTables+where+` GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, arguments...)
+	return counts, err
+}
+
 // RuleTitles returns the title of each rule that has found something.
 func (store *Store) RuleTitles(ctx context.Context) (map[string]string, error) {
 	titles := map[string]string{}

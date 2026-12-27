@@ -27,6 +27,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/monitor"
 	"github.com/sametsenturka/kubehunt/internal/notify"
 	"github.com/sametsenturka/kubehunt/internal/query"
+	"github.com/sametsenturka/kubehunt/internal/rules"
 	"github.com/sametsenturka/kubehunt/internal/schedule"
 	"github.com/sametsenturka/kubehunt/internal/store"
 	"github.com/sametsenturka/kubehunt/internal/work"
@@ -72,6 +73,8 @@ type console struct {
 	builtin    []compliance.Framework
 	knownRules map[string]domain.Severity
 	ruleTitles map[string]string
+	// ruleFacts describes every rule.
+	ruleFacts map[string]rules.Metadata
 	// repeats runs requests with an idempotency key one after the other.
 	repeats sync.Mutex
 	// scans waits for running scans at shutdown.

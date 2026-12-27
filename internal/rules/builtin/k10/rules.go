@@ -79,6 +79,7 @@ func newRule(id, title, description string, severity domain.Severity, flag, reme
 			AffectedResourceTypes: []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"},
 			RequiredCapabilities:  []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList, domain.CapabilityClusterComponentConfigurationObserve},
 			Remediation:           remediation,
+			Techniques:            rules.Techniques(id),
 			OWASPMappings: []rules.OWASPMapping{
 				{TaxonomyID: rules.OWASPTaxonomyID, Category: categoryK10, Type: rules.MappingPrimary, Rationale: "The explicit audit configuration weakens Kubernetes API security-event recording."},
 				{TaxonomyID: rules.OWASPTaxonomyID, Category: categoryK07, Type: rules.MappingRelated, Rationale: "The logging weakness is expressed through an explicit kube-apiserver component configuration flag."},

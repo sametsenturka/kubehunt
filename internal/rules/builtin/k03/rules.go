@@ -72,6 +72,7 @@ func newRule(id, title, description string, severity domain.Severity, remediatio
 			AffectedResourceTypes: []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"},
 			RequiredCapabilities:  []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList},
 			Remediation:           remediation,
+			Techniques:            rules.Techniques(id),
 			OWASPMappings: []rules.OWASPMapping{
 				{
 					TaxonomyID: rules.OWASPTaxonomyID,

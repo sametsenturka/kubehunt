@@ -95,6 +95,7 @@ func newRule(id, title, description string, severity domain.Severity, affected [
 			AffectedResourceTypes: affected,
 			RequiredCapabilities:  capabilities,
 			Remediation:           remediation,
+			Techniques:            rules.Techniques(id),
 			OWASPMappings: []rules.OWASPMapping{
 				{TaxonomyID: rules.OWASPTaxonomyID, Category: categoryK09, Type: rules.MappingPrimary, Rationale: "The rule identifies explicit Kubernetes-side evidence of an authentication mechanism or credential exposure weakness."},
 				{TaxonomyID: rules.OWASPTaxonomyID, Category: related, Type: rules.MappingRelated, Rationale: rationale},
