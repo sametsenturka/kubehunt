@@ -176,6 +176,8 @@ type Tx struct {
 	tx  *sql.Tx
 	ctx context.Context
 	Now time.Time
+	// prepared has the statements that ran before. The transaction closes them.
+	prepared map[string]*sql.Stmt
 }
 
 // Write runs change in one transaction. An error, a panic, or a crash leaves
@@ -188,7 +190,7 @@ func (store *Store) Write(ctx context.Context, change func(*Tx) error) error {
 		return fmt.Errorf("start transaction: %w", err)
 	}
 	defer func() { _ = transaction.Rollback() }()
-	if err := change(&Tx{tx: transaction, ctx: ctx, Now: store.Now().UTC()}); err != nil {
+	if err := change(&Tx{tx: transaction, ctx: ctx, Now: store.Now().UTC(), prepared: map[string]*sql.Stmt{}}); err != nil {
 		return err
 	}
 	if err := transaction.Commit(); err != nil {
@@ -197,14 +199,42 @@ func (store *Store) Write(ctx context.Context, change func(*Tx) error) error {
 	return nil
 }
 
+// repeated returns the prepared form of a statement from its second run on, or
+// nil before that. A scan writes thousands of rows with the same few statements,
+// and SQLite takes longer to parse one than to run it.
+func (tx *Tx) repeated(statement string) (*sql.Stmt, error) {
+	known, seen := tx.prepared[statement]
+	if !seen || known != nil {
+		tx.prepared[statement] = known
+		return known, nil
+	}
+	known, err := tx.tx.PrepareContext(tx.ctx, statement)
+	if err != nil {
+		return nil, err
+	}
+	tx.prepared[statement] = known
+	return known, nil
+}
+
+func (tx *Tx) run(statement string, arguments []any) (sql.Result, error) {
+	known, err := tx.repeated(statement)
+	if err != nil {
+		return nil, err
+	}
+	if known == nil {
+		return tx.tx.ExecContext(tx.ctx, statement, arguments...)
+	}
+	return known.ExecContext(tx.ctx, arguments...)
+}
+
 func (tx *Tx) exec(statement string, arguments ...any) error {
-	_, err := tx.tx.ExecContext(tx.ctx, statement, arguments...)
+	_, err := tx.run(statement, arguments)
 	return err
 }
 
 // changed runs a statement and reports how many rows it touched.
 func (tx *Tx) changed(statement string, arguments ...any) (int64, error) {
-	result, err := tx.tx.ExecContext(tx.ctx, statement, arguments...)
+	result, err := tx.run(statement, arguments)
 	if err != nil {
 		return 0, err
 	}
@@ -212,7 +242,7 @@ func (tx *Tx) changed(statement string, arguments ...any) (int64, error) {
 }
 
 func (tx *Tx) insert(statement string, arguments ...any) (int64, error) {
-	result, err := tx.tx.ExecContext(tx.ctx, statement, arguments...)
+	result, err := tx.run(statement, arguments)
 	if err != nil {
 		return 0, err
 	}
@@ -252,7 +282,14 @@ func (store *Store) one(ctx context.Context, statement string, arguments []any, 
 }
 
 func (tx *Tx) one(statement string, arguments []any, destination ...any) error {
-	return notFound(tx.tx.QueryRowContext(tx.ctx, statement, arguments...).Scan(destination...))
+	known, err := tx.repeated(statement)
+	if err != nil {
+		return err
+	}
+	if known == nil {
+		return notFound(tx.tx.QueryRowContext(tx.ctx, statement, arguments...).Scan(destination...))
+	}
+	return notFound(known.QueryRowContext(tx.ctx, arguments...).Scan(destination...))
 }
 
 func notFound(err error) error {
