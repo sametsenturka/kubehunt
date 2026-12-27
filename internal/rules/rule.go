@@ -23,12 +23,15 @@ type OWASPMapping struct {
 }
 
 type Metadata struct {
-	ID                    string
-	Version               string
-	Title                 string
-	Description           string
-	DefaultSeverity       domain.Severity
-	OWASPMappings         []OWASPMapping
+	ID              string
+	Version         string
+	Title           string
+	Description     string
+	DefaultSeverity domain.Severity
+	OWASPMappings   []OWASPMapping
+	// Techniques are the IDs of the MITRE ATT&CK techniques that a finding of the
+	// rule makes easier.
+	Techniques            []string
 	AffectedResourceTypes []string
 	RequiredCapabilities  []domain.CapabilityID
 	Remediation           string

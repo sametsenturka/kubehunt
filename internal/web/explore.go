@@ -195,8 +195,10 @@ type findingDetail struct {
 	Changes       []changeRow
 	Object        string
 	SameRule      string
-	Close         string
-	Link          string
+	// Techniques are the ATT&CK techniques that the finding eases.
+	Techniques []techniqueLink
+	Close      string
+	Link       string
 	// Whole is set if the person can open the scan pages.
 	Whole bool
 
@@ -617,6 +619,7 @@ func (explorer explorer) detail(id string) (*findingDetail, error) {
 		return nil, err
 	}
 	detail.SameRule = explorer.with(openFindings.Where("rule", item.Rule))
+	detail.Techniques = explorer.techniques(item)
 	return detail, nil
 }
 

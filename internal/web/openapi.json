@@ -2866,6 +2866,51 @@
         }
       }
     },
+    "/attack": {
+      "get": {
+        "operationId": "getAttackMap",
+        "summary": "What eases each ATT&CK technique for containers",
+        "description": "A finding makes a technique easier. It does not mean that anyone used it. A technique includes its sub-techniques.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "namespace",
+            "in": "query",
+            "description": "Count only findings in this namespace.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttackMap"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
     "/compliance": {
       "get": {
         "operationId": "listCompliance",
@@ -5473,6 +5518,91 @@
           "enabled": {
             "type": "boolean",
             "default": true
+          }
+        }
+      },
+      "AttackMap": {
+        "type": "object",
+        "description": "The techniques of MITRE ATT&CK for containers.",
+        "required": [
+          "attack_version",
+          "techniques"
+        ],
+        "properties": {
+          "attack_version": {
+            "type": "string"
+          },
+          "techniques": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One technique or sub-technique.",
+              "required": [
+                "id",
+                "name",
+                "tactics",
+                "url",
+                "rules",
+                "state",
+                "open_findings",
+                "not_assessed"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "parent": {
+                  "type": "string",
+                  "description": "The technique of a sub-technique."
+                },
+                "tactics": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "clear",
+                    "not_assessed",
+                    "no_rule"
+                  ],
+                  "description": "A technique is clear only if every rule was assessed in every selected cluster."
+                },
+                "open_findings": {
+                  "type": "integer"
+                },
+                "highest_severity": {
+                  "type": "string"
+                },
+                "not_assessed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "What the last scans could not check."
+                },
+                "query": {
+                  "type": "string",
+                  "description": "Finds exactly the counted findings."
+                }
+              }
+            }
           }
         }
       },

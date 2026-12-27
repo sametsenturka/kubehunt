@@ -93,6 +93,7 @@
     <div><dt>First seen</dt><dd>{{moment .FirstSeen}}</dd></div>
     <div><dt>Last seen</dt><dd>{{moment .LastSeen}}{{if .Reopened}}, came back {{plural .Reopened "time"}}{{end}}</dd></div>
     <div><dt>Same rule</dt><dd><a href="{{.SameRule}}">All open findings of this rule</a></dd></div>
+    {{if .Techniques}}<div><dt>Eases ATT&amp;CK</dt><dd>{{range $index, $item := .Techniques}}{{if $index}}, {{end}}<a href="{{.URL}}">{{.Name}} ({{.ID}})</a>{{end}}</dd></div>{{end}}
   </dl>
   {{if eq .State "not_observed"}}<p class="notice notice-warning">The last scan could not check this object again, so KubeHunt does not know if the problem is still there.</p>{{end}}
   {{with .Posture}}

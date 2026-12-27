@@ -1,0 +1,46 @@
+{{define "attack-legend"}}{{if .Exposure}}<ul class="attack-legend" aria-label="Colors"><li>{{template "mark" "critical"}}</li><li>{{template "mark" "high"}}</li><li>{{template "mark" "medium"}}</li><li>{{template "mark" "low"}}</li><li>{{template "mark" "info"}}</li><li><span class="swatch technique-clear"></span>No open finding</li><li><span class="swatch technique-not_assessed"></span>Not assessed</li><li><span class="swatch technique-no_rule"></span>No rule</li></ul>
+{{else}}<ul class="attack-legend" aria-label="Colors"><li>Few rules <span class="swatch heat-1"></span><span class="swatch heat-3"></span><span class="swatch heat-5"></span><span class="swatch heat-7"></span><span class="swatch heat-9"></span> many rules</li><li><span class="swatch technique-no_rule"></span>No rule</li></ul>{{end}}{{end}}
+
+{{define "technique-number"}}{{if .Exposure}}{{if eq .Box.State "open"}}{{exact .Box.Count}}{{else if eq .Box.State "clear"}}0{{else if eq .Box.State "not_assessed"}}?{{else}}–{{end}}{{else}}{{if .Box.Rules}}{{len .Box.Rules}}{{else}}–{{end}}{{end}}{{end}}
+
+{{define "technique-words"}}{{if .Exposure}}{{if eq .Box.State "open"}}{{plural .Box.Count "open finding"}}, highest severity {{.Box.Worst}}{{if .Box.Missing}}, not assessed completely{{end}}{{else}}{{.Box.Label}}{{end}}{{else}}{{if .Box.Rules}}{{plural (len .Box.Rules) "rule"}}{{else}}No rule{{end}}{{end}}{{end}}
+
+{{define "technique-box"}}<li data-row class="technique {{if .Exposure}}technique-{{.Box.State}} {{if eq .Box.State "open"}}worst-{{.Box.Worst}}{{end}}{{else}}{{if .Box.Rules}}heat-{{.Box.Heat}}{{else}}technique-no_rule{{end}}{{end}} {{if .Box.Sub}}sub{{end}} {{if .Box.Open}}selected{{end}}"><a data-panel href="{{.Box.URL}}" title="{{.Box.ID}} {{.Box.Name}}" aria-label="{{.Box.Name}}, {{.Box.ID}}: {{template "technique-words" .}}"><span class="technique-name">{{.Box.Name}}</span><span class="technique-end"><span class="technique-id">{{.Box.ID}}</span><strong>{{template "technique-number" .}}</strong></span></a></li>{{end}}
+
+{{define "attack"}}
+<div class="toolbar">
+  <nav class="segments" aria-label="Layer">{{range .Layers}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+  {{if or .Namespaces .Namespace}}<form method="get" action="/attack" class="inline-filter" data-autosubmit>{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<label>Namespace <select name="namespace"><option value="">All</option>{{range .Namespaces}}<option {{if eq .Value $.Namespace}}selected{{end}}>{{text .Value}}</option>{{end}}</select></label><button type="submit" class="secondary-button">Show</button></form>{{end}}
+  <span class="badge">ATT&amp;CK v{{.Version}}</span>
+  <a class="secondary-button push" href="{{.Download}}" download>Navigator layer</a>
+</div>
+{{if not .Scanned}}<p class="notice notice-warning">There is no completed scan yet, so nothing is assessed. The coverage does not depend on a scan.</p>{{end}}
+<div class="attack-charts">
+  <section class="panel"><h2>{{if .Exposure}}Techniques by exposure{{else}}Techniques with a rule{{end}}</h2><div class="chart-wrap">{{.Donut}}</div><p class="hint">KubeHunt has rules for {{.Covered}} of {{.Total}} techniques, which is {{.CoveredShare}}%.</p></section>
+  <section class="panel"><h2>{{if .Exposure}}Open findings by tactic{{else}}Covered techniques by tactic{{end}}</h2><ul class="tactic-bars">{{range .Columns}}<li><span>{{.Name}}</span><svg aria-hidden="true" width="100%" height="10"><rect class="bar-track" width="100%" height="10" rx="2"></rect>{{if $.Exposure}}{{range .Bar}}<rect class="fill {{.Color}}" x="{{.At}}%" width="{{.Wide}}%" height="10"></rect>{{end}}{{else}}<rect class="fill color-1" width="{{percentOf .Covered (len .Boxes)}}%" height="10" rx="2"></rect>{{end}}</svg><span class="number">{{if $.Exposure}}{{exact .Count}}{{else}}{{.Covered}} of {{len .Boxes}}{{end}}</span></li>{{end}}</ul></section>
+  <section class="panel"><h2>Look at these first</h2>{{if .Top}}<ul class="worst">{{range .Top}}<li>{{template "mark" .Worst}} <a href="{{.URL}}">{{.Name}}</a> <span class="number hint">{{exact .Count}}</span></li>{{end}}</ul>{{else}}<div class="empty"><p>{{if .Scanned}}No open finding eases a technique here.{{else}}Run a scan to fill this list.{{end}}</p></div>{{end}}</section>
+</div>
+<section class="panel attack-panel" aria-labelledby="matrix-title">
+  <div class="panel-heading"><h2 id="matrix-title">{{if .Exposure}}Open findings that ease each technique{{else}}Rules for each technique{{end}}</h2>{{template "attack-legend" .}}</div>
+  <div class="table-wrap free"><div class="attack-matrix">{{range .Columns}}<details class="tactic" {{if .Open}}open{{end}}><summary><strong>{{.Name}}</strong><span class="hint">{{if $.Exposure}}{{plural .Count "finding"}}{{else}}{{.Covered}} of {{len .Boxes}}{{end}}</span></summary><ul>{{range .Boxes}}{{template "technique-box" (techniqueBox $.Exposure .)}}{{end}}</ul></details>{{end}}</div></div>
+  <p class="hint">A technique includes its sub-techniques. A finding makes a technique easier. It does not mean that anyone used it.</p>
+  <details><summary>Show as a table</summary><div class="table-wrap free"><table class="data compact"><thead><tr><th scope="col">Technique</th><th scope="col">Tactics</th><th scope="col">State</th><th scope="col">Highest severity</th><th scope="col" class="number">Open findings</th><th scope="col" class="number">Rules</th></tr></thead><tbody>{{range .Rows}}<tr><th scope="row"><a href="{{.URL}}">{{.Name}}</a> <span class="secondary mono">{{.ID}}</span></th><td class="wrap">{{join .Names ", "}}</td><td>{{.Label}}</td><td>{{if .Worst}}{{template "mark" .Worst}}{{end}}</td><td class="number">{{if or (eq .State "open") (eq .State "clear")}}{{exact .Count}}{{else}}–{{end}}</td><td class="number">{{len .Rules}}</td></tr>{{end}}</tbody></table></div></details>
+</section>
+<details class="panel"><summary><strong>About MITRE ATT&amp;CK</strong></summary><p>The names and IDs come from the <a href="https://attack.mitre.org/matrices/enterprise/containers/" rel="noreferrer">ATT&amp;CK matrix for containers</a>, version {{.Version}}. MITRE ATT&amp;CK and ATT&amp;CK are registered trademarks of The MITRE Corporation.</p><pre class="snippet license">{{.License}}</pre></details>
+<div id="detail">{{with .Open}}{{template "technique-detail" .}}{{end}}</div>
+{{end}}
+
+{{define "technique-detail"}}
+<aside class="detail-panel" role="dialog" aria-labelledby="detail-title" tabindex="-1">
+  <header><div>{{if .Worst}}{{template "mark" .Worst}} {{end}}<span class="badge">{{.Label}}</span><h2 id="detail-title">{{.Name}}</h2><p class="mono">{{.ID}}</p></div><div class="actions"><a id="close-detail" class="icon-button" href="{{.Close}}" aria-label="Close details">×</a></div></header>
+  <dl class="facts"><div><dt>Tactics</dt><dd>{{join .Tactics ", "}}</dd></div>{{if .Namespace}}<div><dt>Namespace</dt><dd>{{text .Namespace}}</dd></div>{{end}}<div><dt>Description</dt><dd><a href="{{.Technique.URL}}" rel="noreferrer">{{.ID}} at attack.mitre.org</a></dd></div></dl>
+  {{if not .Rules}}<p class="notice">KubeHunt has no rule for this technique. Another tool has to cover it.</p>
+  {{else}}
+  <p>{{if .Count}}<a class="secondary-button" href="{{.All}}">Show {{plural .Count "open finding"}}</a>{{else if eq .State "clear"}}The last scan checked every rule for this technique and found no problem that is still open.{{else if .Scanned}}No finding is open, but the last scan could not check everything.{{else}}There is no completed scan yet.{{end}}</p>
+  {{if .Missing}}<div class="notice notice-warning"><strong>Not assessed</strong><ul>{{range .Missing}}<li>{{text .}}</li>{{end}}</ul></div>{{end}}
+  <section><h3>Rules</h3><ul class="technique-rules">{{range .Rules}}<li><div><strong class="mono">{{.Short}}</strong> {{.Title}} {{if .Count}}<a href="{{.URL}}" aria-label="{{plural .Count "open finding"}} of {{.Short}}">{{exact .Count}} open</a>{{else if .Missing}}<span class="hint">not assessed</span>{{else}}<span class="hint">0 open</span>{{end}}</div><details><summary>How to fix</summary><p>{{.Remediation}}</p></details></li>{{end}}{{if .Exploited}}<li><div><strong>Known exploited vulnerabilities</strong> <span class="hint">{{exact .Vulnerabilities}} open</span></div><details><summary>How to fix</summary><p>Update the package to the fixed version, and then rebuild the image.</p></details></li>{{end}}</ul></section>
+  {{if .Findings}}<section><h3>Most severe findings</h3><ul class="technique-findings">{{range .Findings}}<li>{{template "mark" .Severity}} <span><a href="/findings?open={{.ID}}&amp;cluster={{.ClusterID}}">{{text .Title}}</a> <span class="secondary mono">{{text .Object}}</span></span></li>{{end}}</ul></section>{{end}}
+  {{if .Paths}}<section><h3>Attack paths that use it</h3><ul class="technique-findings">{{range .Paths}}<li>{{template "mark" .Severity}} <span><a href="/findings?open={{.ID}}&amp;cluster={{.ClusterID}}">{{text .Title}}</a> <span class="secondary mono">{{text .Object}}</span></span></li>{{end}}</ul>{{if .MorePaths}}<p class="hint">And {{exact .MorePaths}} more.</p>{{end}}<p><a href="/attack-paths">All attack paths</a></p></section>{{end}}
+  {{end}}
+</aside>
+{{end}}

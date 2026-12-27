@@ -60,7 +60,7 @@ func newRule(id, title, description string, severity domain.Severity, affected [
 	if related != nil {
 		mappings = append(mappings, rules.OWASPMapping{TaxonomyID: rules.OWASPTaxonomyID, Category: *related, Type: rules.MappingRelated, Rationale: relatedRationale(related.ID)})
 	}
-	return stateRule{metadata: rules.Metadata{ID: id, Version: "1.0.0", Title: title, Description: description, DefaultSeverity: severity, AffectedResourceTypes: affected, RequiredCapabilities: capabilities, Remediation: remediation, OWASPMappings: mappings}, checked: checked, evaluate: evaluate}
+	return stateRule{metadata: rules.Metadata{ID: id, Version: "1.0.0", Title: title, Description: description, DefaultSeverity: severity, AffectedResourceTypes: affected, RequiredCapabilities: capabilities, Remediation: remediation, OWASPMappings: mappings, Techniques: rules.Techniques(id)}, checked: checked, evaluate: evaluate}
 }
 
 func relatedRationale(category string) string {

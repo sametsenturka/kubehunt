@@ -135,6 +135,8 @@ func TestScopedPersonSeesOnlyTheirNamespace(t *testing.T) {
 		if strings.Contains(body, "checkout") {
 			seen++
 		}
+		// The Navigator names this field, and one namespace is part of the word.
+		body = strings.ReplaceAll(body, `"platforms"`, "")
 		// The person typed these words, so the page can repeat them.
 		if parsed, err := url.Parse(path); err == nil {
 			for _, values := range parsed.Query() {

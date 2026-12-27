@@ -529,3 +529,26 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
 .fields { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px 16px; margin: 0; } .fields dt { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; } .fields dd { margin: 0; }
 @media (max-width: 1100px) { .framework-charts { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .score-line { grid-template-columns: auto minmax(0, 1fr); } .score-line .spark { grid-column: 1 / -1; } }
+
+/* ATT&CK map. The number and the words of a box say the same as its color. */
+.inline-filter label { display: flex; align-items: center; gap: 8px; } .inline-filter select { width: auto; max-width: 240px; }
+.attack-charts { display: grid; gap: 16px; grid-template-columns: 420px repeat(2, minmax(0, 1fr)); } .attack-charts > * { min-width: 0; }
+.tactic-bars { display: grid; gap: 8px; padding: 0; list-style: none; } .tactic-bars li { display: grid; grid-template-columns: 136px minmax(0, 1fr) 56px; gap: 8px; align-items: center; } .tactic-bars .fill { stroke: var(--surface); stroke-width: 1; }
+.attack-charts .worst { gap: 10px; } .attack-panel { display: grid; gap: 12px; } .attack-panel > * { min-width: 0; } .attack-panel .panel-heading { flex-wrap: wrap; gap: 8px 16px; }
+.attack-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 0; list-style: none; font-size: 12px; } .attack-legend li { display: flex; align-items: center; gap: 4px; }
+.swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--border); border-radius: 3px; background: var(--c, var(--surface)); }
+.attack-matrix { display: grid; grid-template-columns: repeat(10, minmax(106px, 1fr)); gap: 6px; align-items: start; min-width: 1114px; }
+.tactic > summary { display: grid; align-content: space-between; min-height: 60px; padding: 0 2px 6px; border-bottom: 2px solid var(--border); list-style: none; cursor: pointer; } .tactic > summary::-webkit-details-marker { display: none; } .tactic > summary strong { font-size: 12px; line-height: 16px; }
+.tactic > ul { display: grid; gap: 4px; margin-top: 6px; padding: 0; list-style: none; }
+.technique { --edge: var(--border); background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--edge); border-radius: 4px; } .technique.sub { margin-left: 8px; }
+.technique a { display: grid; gap: 4px; padding: 5px 6px; color: inherit; font-size: 12px; line-height: 15px; } .technique a:hover { text-decoration: none; } .technique:hover .technique-name { text-decoration: underline; }
+.technique-name { overflow-wrap: break-word; hyphens: auto; } .technique-end { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; } .technique-id { font-size: 10px; color: var(--muted); } .technique strong { font-size: 13px; }
+.technique-open { --edge: var(--tone); background: color-mix(in srgb, var(--tone) 14%, var(--surface)); } .technique-open .technique-id { color: var(--text); }
+.worst-critical { --tone: var(--critical); } .worst-high { --tone: var(--high); } .worst-medium { --tone: var(--medium); } .worst-low { --tone: var(--low); } .worst-info, .worst-unknown { --tone: var(--info); }
+.technique-clear { --edge: var(--ok); } .swatch.technique-clear { background: var(--ok); }
+.technique-not_assessed { border-style: dashed; border-color: var(--control); border-left-style: solid; } .technique-no_rule { background: var(--hover); color: var(--muted); }
+.technique[class*="heat-"] { background: var(--c); color: var(--t); border-color: var(--c); } .technique[class*="heat-"] .technique-id { color: inherit; }
+.technique.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+.technique-rules, .technique-findings { display: grid; gap: 10px; padding: 0 !important; list-style: none; } .technique-findings li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; align-items: baseline; } .technique-rules summary { color: var(--muted); font-size: 12px; } .license { white-space: pre-wrap; }
+@media (max-width: 1280px) { .attack-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .attack-charts > :last-child { grid-column: 1 / -1; } }
+@media (max-width: 900px) { .attack-charts { grid-template-columns: minmax(0, 1fr); } .attack-matrix { grid-template-columns: minmax(0, 1fr); min-width: 0; } .tactic > summary { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 4px; } .technique a { grid-template-columns: minmax(0, 1fr) auto; min-height: 40px; align-items: center; } .technique-end { gap: 12px; } }

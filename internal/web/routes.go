@@ -88,6 +88,8 @@ func (console *console) routeTable() []route {
 		{post, "/downtimes", auth.Configure, "downtime.create", (*visit).handleSaveDowntime},
 		{post, "/downtimes/{id}/delete", auth.Configure, "downtime.delete", (*visit).handleDeleteDowntime},
 
+		{get, "/attack", auth.View, "", (*visit).handleAttack},
+		{get, "/attack/layer.json", auth.View, "", (*visit).handleAttackLayer},
 		{get, "/compliance", auth.View, "", (*visit).handleCompliance},
 		{get, "/compliance/{id}", auth.View, "", (*visit).handleFramework},
 		{get, "/compliance/{id}/controls.csv", auth.View, "", (*visit).handleFrameworkCSV},
@@ -183,7 +185,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

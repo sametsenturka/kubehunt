@@ -161,6 +161,7 @@ Then open `http://127.0.0.1:8080`. The console runs the same deterministic scan 
 | Scans | Every scan with its duration and result, and a comparison of any two |
 | Inventory | Every object that the scan read |
 | Coverage | What each OWASP category evaluated and which resource kinds could not be read |
+| ATT&CK map | The MITRE ATT&CK techniques for containers that open findings ease, and the ones that KubeHunt has rules for |
 | Compliance | The controls of security frameworks, with a score, its trend, and evidence for auditors |
 | Images and packages | Affected packages for each image. Requires `--images`. |
 | Code security | Issues with source context. Requires `--code PATH`. |
@@ -269,6 +270,17 @@ The score is the weighted share of passed controls: critical 8, high 6, medium 3
 **CSV** and **Evidence report** give auditors every control with the scan number, the time, the number of checked objects, and the failing ones with the reasons of exceptions. This result does not replace a certificate or an official audit.
 
 Administrators add their own frameworks as JSON in **Settings > Frameworks**, also starting from a copy of an existing one. A control names rules that check it completely (`rules`), rules that check a part of it (`partial`), or only a `note`. An unknown rule is refused.
+
+### ATT&CK map
+
+The **ATT&CK map** page shows the [MITRE ATT&CK matrix for containers](https://attack.mitre.org/matrices/enterprise/containers/), version 20, in two layers:
+
+- **Exposure** counts the open findings that make a technique easier. It does not mean that anyone used the technique. Vulnerabilities from the CISA KEV catalog count for *Exploit Public-Facing Application*.
+- **Coverage** counts the rules of KubeHunt for each technique. A technique without a rule says so, and it lowers the coverage.
+
+A technique is without exposure only if every rule for it was assessed in every selected cluster. Otherwise it says **Not assessed**, with the reason. A technique includes its sub-techniques. Muted and resolved findings do not count.
+
+Choose a technique to see its rules, findings, attack paths, and fixes. **Navigator layer** downloads the map for the [ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/). The API has the same data at `/api/v1/attack`.
 
 ### Several clusters and scheduled scans
 
