@@ -156,8 +156,8 @@ func (visit *visit) headlines(view *overviewScreen) error {
 
 // overviewCharts are the charts of the overview.
 var overviewCharts = dashboard.Definition{Title: "Overview", Range: "30d", Widgets: []dashboard.Widget{
-	{ID: "trend", Type: dashboard.TypeTime, Title: "Open findings by severity", Width: 8, Height: 5, Metrics: []string{"open"}, Groups: []string{"severity"}, Display: "area", Changes: true},
-	{ID: "goal", Type: dashboard.TypeForecast, Title: "When could critical findings reach zero?", Width: 6, Height: 5, Query: "severity:critical"},
+	{ID: "trend", Type: dashboard.TypeTime, Title: "Open findings by severity", Width: 8, Height: 5, Metrics: []string{"open"}, Groups: []string{"severity"}, Query: "-muted:yes", Display: "area", Changes: true},
+	{ID: "goal", Type: dashboard.TypeForecast, Title: "When could critical findings reach zero?", Width: 6, Height: 5, Query: "-muted:yes severity:critical"},
 	{ID: "severities", Type: dashboard.TypeDonut, Title: "Open findings by severity", Width: 4, Height: 4, Metrics: []string{"open"}, Groups: []string{"severity"}, Query: "-muted:yes"},
 	{ID: "sources", Type: dashboard.TypeDonut, Title: "Open findings by source", Width: 4, Height: 4, Metrics: []string{"open"}, Groups: []string{"source"}, Query: "-muted:yes"},
 	{ID: "namespaces", Type: dashboard.TypeDonut, Title: "Risk by namespace", Width: 4, Height: 4, Metrics: []string{"risk"}, Groups: []string{"namespace"}, Query: "-muted:yes"},
