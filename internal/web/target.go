@@ -116,6 +116,7 @@ func (target *clusterTarget) perform(ctx context.Context, id int64, options app.
 			slog.Error("cannot record a failed scan", "error", failure)
 		}
 	}
+	defer target.console.watcher.Scanned()
 	target.mu.Lock()
 	defer target.mu.Unlock()
 	target.state.Scanning = false

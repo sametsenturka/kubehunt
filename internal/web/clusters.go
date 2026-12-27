@@ -88,7 +88,11 @@ func (visit *visit) selectCluster() error {
 		}
 		return index >= 0
 	}
-	if value := visit.r.URL.Query().Get("cluster"); value != "" {
+	value := visit.r.URL.Query().Get("cluster")
+	if value == allClusters && len(visit.cluster.options) < 2 {
+		value = "" // A link from a time or a place with more clusters.
+	}
+	if value != "" {
 		if !find(value) {
 			return refuse(http.StatusNotFound, "There is no cluster named %q.", value)
 		}
@@ -122,8 +126,6 @@ type health struct {
 
 func (console *console) health(target string, last time.Time, schedules []store.Schedule) health {
 	var result health
-	now := console.now()
-	longest := time.Duration(0)
 	for _, item := range schedules {
 		if item.Target != target || !item.Enabled {
 			continue
@@ -133,13 +135,8 @@ func (console *console) health(target string, last time.Time, schedules []store.
 		if result.Next.IsZero() || item.NextRun.Before(result.Next) {
 			result.Next = item.NextRun
 		}
-		if expression, err := schedule.Parse(item.Expression, item.Timezone); err == nil {
-			if period := expression.Period(now); longest == 0 || period < longest {
-				longest = period
-			}
-		}
 	}
-	result.Stale = result.Scheduled && !last.IsZero() && now.Sub(last) > 2*longest
+	result.Stale = schedule.Late(schedules, target, last, console.now())
 	return result
 }
 

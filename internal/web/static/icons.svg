@@ -37,6 +37,7 @@
   <symbol id="targets" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/><path d="M8 .8v2.4M8 12.8v2.4M.8 8h2.4M12.8 8h2.4"/></symbol>
   <symbol id="cases" viewBox="0 0 16 16"><path d="M2 5h12v8.5H2zM5.5 5V2.8h5V5M2 9h12"/></symbol>
   <symbol id="monitors" viewBox="0 0 16 16"><path d="M8 2a4 4 0 00-4 4v3l-1.5 2.5h11L12 9V6a4 4 0 00-4-4zM6.5 13.5a1.6 1.6 0 003 0"/></symbol>
+  <symbol id="channels" viewBox="0 0 16 16"><path d="M14 2 7.2 8.8M14 2 9.7 14 7.2 8.8 2 6.3z"/></symbol>
   <symbol id="reports" viewBox="0 0 16 16"><path d="M3.5 1.8h6L12.5 5v9.2h-9zM9.5 1.8V5h3M5.5 8h5M5.5 11h5"/></symbol>
   <symbol id="mute" viewBox="0 0 16 16"><path d="M2 2l12 12M4 6v3l-1.5 2.5H10M5.6 2.8A4 4 0 0112 6v2.5M6.5 13.5a1.6 1.6 0 003 0"/></symbol>
   <symbol id="pause" viewBox="0 0 16 16"><path d="M5.5 3v10M10.5 3v10"/></symbol>

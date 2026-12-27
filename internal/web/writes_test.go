@@ -30,6 +30,8 @@ var notHere = map[string]string{
 	"POST /dashboards/preview":        "a preview stores nothing",
 	"POST /automation/preview":        "a preview stores nothing",
 	"POST /api/v1/automation/preview": "a preview stores nothing",
+	"POST /monitors/preview":          "a preview stores nothing",
+	"POST /api/v1/monitors/preview":   "a preview stores nothing",
 	"POST /ai/analyze":                "TestOperationsAreRecorded",
 	"POST /ai/verify":                 "TestOperationsAreRecorded",
 	"POST /paths/verify":              "TestOperationsAreRecorded",
@@ -60,7 +62,48 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 	definition := `{"schema":1,"title":"Mine","widgets":[]}`
 	viewer := fmt.Sprint(people["viewer"].id)
 	secret := "a password that must not be stored"
+	// Channel 1 and an undeliverable message.
+	if err := console.database.Write(t.Context(), func(tx *store.Tx) error {
+		channel, err := tx.CreateChannel(store.Channel{Name: "Down", Kind: "webhook", Config: json.RawMessage(`{"url":"https://example.com/down"}`), Enabled: true})
+		if err != nil {
+			return err
+		}
+		if err := tx.QueueNotification(store.Notification{Event: "e", ChannelID: channel, Kind: "test", Message: json.RawMessage("{}")}); err != nil {
+			return err
+		}
+		return tx.EndAttempt(1, "no answer", time.Time{})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	channel := url.Values{"kind": {"webhook"}, "name": {"Hook"}, "url": {"https://example.com/hook"}, "secret": {"env:KUBEHUNT_HOOK"}, "version": {"1"}}
+	watch := url.Values{"kind": {"threshold"}, "name": {"Open"}, "metric": {"open"}, "alarm": {"5"}, "max_age": {"7"}, "channel": {"2"}, "message": {secret}, "version": {"1"}}
+	settings := `"config":{"metric":"open","alarm":5}`
+	hook := `"config":{"url":"https://example.com/api","secret":"env:KUBEHUNT_HOOK"}`
+	soon, later := time.Now().UTC().Add(time.Hour), time.Now().UTC().Add(2*time.Hour)
 	writes := []write{
+		{route: "/settings/channels", form: channel},
+		{route: "/settings/channels/{id}", path: "/settings/channels/2", form: channel},
+		{route: "/settings/channels/{id}/test", path: "/settings/channels/2/test"},
+		{route: apiPrefix + "channels", json: `{"name":"API","kind":"webhook",` + hook + `}`},
+		{route: "PUT " + apiPrefix + "channels/{id}", path: apiPrefix + "channels/3", json: `{"name":"Other",` + hook + `}`, headers: []string{"If-Match", `"1"`}},
+		{route: "DELETE " + apiPrefix + "channels/{id}", path: apiPrefix + "channels/3", json: "{}", headers: []string{"If-Match", `"2"`}},
+		{route: "/monitors", form: watch},
+		{route: "/monitors/{id}", path: "/monitors/1", form: watch},
+		{route: "/monitors/{id}/enable", path: "/monitors/1/enable", form: url.Values{"enabled": {"yes"}}},
+		{route: "/monitors/{id}/mute", path: "/monitors/1/mute", form: url.Values{"muted": {"yes"}}},
+		{route: "/monitors/{id}/test", path: "/monitors/1/test"},
+		{route: "/monitors/{id}/delete", path: "/monitors/1/delete"},
+		{route: "/monitors/messages/{id}/retry", path: "/monitors/messages/1/retry"},
+		{route: apiPrefix + "monitors", json: `{"name":"API","kind":"threshold","channel_ids":[2],` + settings + `}`},
+		{route: "PUT " + apiPrefix + "monitors/{id}", path: apiPrefix + "monitors/2", json: `{"name":"Other","channel_ids":[2],` + settings + `}`, headers: []string{"If-Match", `"1"`}},
+		{route: apiPrefix + "monitors/{id}/mute", path: apiPrefix + "monitors/2/mute", json: `{"muted":true}`},
+		{route: apiPrefix + "monitors/{id}/test", path: apiPrefix + "monitors/2/test", json: "{}"},
+		{route: "DELETE " + apiPrefix + "monitors/{id}", path: apiPrefix + "monitors/2", json: "{}", headers: []string{"If-Match", `"2"`}},
+		{route: "/downtimes", form: url.Values{"name": {"Work"}, "scope": {"all"}, "timezone": {"UTC"}, "starts": {soon.Format(localMinute)}, "ends": {later.Format(localMinute)}}},
+		{route: "/downtimes/{id}/delete", path: "/downtimes/1/delete"},
+		{route: apiPrefix + "downtimes", json: `{"name":"Work","scope":"all","starts_at":"` + soon.Format(time.RFC3339) + `","ends_at":"` + later.Format(time.RFC3339) + `"}`},
+		{route: "DELETE " + apiPrefix + "downtimes/{id}", path: apiPrefix + "downtimes/2", json: "{}"},
+		{route: "/settings/channels/{id}/delete", path: "/settings/channels/2/delete"},
 		{route: "/findings/triage", form: url.Values{"id": {finding}, "status": {"fixing"}, "note": {secret}}},
 		{route: "/findings/undo/{id}", path: "/findings/undo/1"},
 		{route: "PATCH " + apiPrefix + "findings/{id}", path: apiPrefix + "findings/" + finding, json: `{"status":"fixing"}`, headers: []string{"If-Match", "VERSION"}},

@@ -178,7 +178,7 @@ func (contract contract) answer(method, path string, answer *httptest.ResponseRe
 func TestAPIDocumentListsEveryRoute(t *testing.T) {
 	contract := readContract(t)
 	routes := map[string]bool{}
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes) {
 		operation := contract.operation(route.method, "/"+route.pattern)
 		if operation == nil {
 			t.Errorf("%s %s is not in the document", route.method, route.pattern)
@@ -201,14 +201,14 @@ func TestAPIDocumentListsEveryRoute(t *testing.T) {
 func TestAPIAnswersFollowTheDocument(t *testing.T) {
 	console, people := newAccounts(t, everyone)
 	console.history(t, 8, &shop{name: "production", seed: 1}, &shop{name: "staging", seed: 2})
-	client := people["admin"].withKey(t, "view", "scan", "triage", "audit", "configure")
+	client := people["admin"].withKey(t, "view", "scan", "triage", "audit", "configure", "administer")
 	contract := readContract(t)
 	ask := func(method, path, body string, headers ...string) any {
 		t.Helper()
 		address, _, _ := strings.Cut(path, "?")
 		pattern := address
-		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/"} {
-			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" {
+		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/"} {
+			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" && address != "/monitors/preview" {
 				pattern = resource + "{id}"
 			}
 		}
@@ -218,6 +218,9 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 				parts[4] = "{task}"
 			}
 			pattern = strings.Join(parts, "/")
+		}
+		if parts := strings.Split(address, "/"); parts[1] == "monitors" && len(parts) == 4 {
+			pattern = "/monitors/{id}/" + parts[3]
 		}
 		return contract.answer(method, pattern, client.json(method, strings.TrimSuffix(apiPrefix, "/")+path, body, headers...))
 	}
@@ -358,6 +361,43 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 	read(path)
 	first(read("/plans"))
 
+	hook := `"config":{"url":"https://example.com/hook","secret":"env:KUBEHUNT_HOOK"}`
+	ask(http.MethodPost, "/channels", `{"name":"Hook","kind":"webhook","config":{"url":"http://example.com"}}`)
+	made, _ = ask(http.MethodPost, "/channels", `{"name":"Hook","kind":"webhook",`+hook+`}`).(object)
+	place := fmt.Sprint("/channels/", made["id"])
+	first(read("/channels"))
+	read(place)
+	watch := `"query":"severity:critical","config":{"metric":"open","alarm":1},"channel_ids":[` + fmt.Sprint(made["id"]) + `]`
+	if value, _ := ask(http.MethodPost, "/monitors/preview", `{"name":"Critical","kind":"threshold",`+watch+`}`).(object); value["state"] != "alarm" {
+		t.Errorf("preview = %v", value)
+	}
+	ask(http.MethodPost, "/monitors", `{"name":"Critical","kind":"threshold","query":"severty:high"}`)
+	made, _ = ask(http.MethodPost, "/monitors", `{"name":"Critical","kind":"threshold",`+watch+`}`).(object)
+	path = fmt.Sprint("/monitors/", made["id"])
+	if first(read("/monitors?state=alarm"))["name"] != "Critical" {
+		t.Error("the monitor is not in alarm")
+	}
+	ask(http.MethodPost, path+"/mute", `{"muted":true}`)
+	ask(http.MethodPost, path+"/mute", `{}`)
+	ask(http.MethodPost, path+"/test", "")
+	first(read("/notifications?status=queued&monitor=" + fmt.Sprint(made["id"])))
+	read("/notifications?status=lost")
+	ask(http.MethodPut, path, `{"name":"Critical",`+watch+`}`)
+	ask(http.MethodPut, path, `{"name":"Critical",`+watch+`}`, "If-Match", `"1"`)
+	ask(http.MethodPut, path, `{"name":"Critical",`+watch+`}`, "If-Match", `"1"`)
+	read(path)
+	ask(http.MethodDelete, path, "", "If-Match", `"2"`)
+	read(path)
+	at := func(hours int) string {
+		return console.now().Add(time.Duration(hours) * time.Hour).Format(time.RFC3339)
+	}
+	made, _ = ask(http.MethodPost, "/downtimes", `{"name":"Work","scope":"all","starts_at":"`+at(1)+`","ends_at":"`+at(3)+`","repeat":"weekly"}`).(object)
+	ask(http.MethodPost, "/downtimes", `{"name":"Work","scope":"all","starts_at":"`+at(3)+`","ends_at":"`+at(1)+`"}`)
+	first(read("/downtimes"))
+	ask(http.MethodDelete, fmt.Sprint("/downtimes/", made["id"]), "")
+	ask(http.MethodPut, place, `{"name":"Hook",`+hook+`,"enabled":false}`, "If-Match", `"1"`)
+	ask(http.MethodDelete, place, "", "If-Match", `"2"`)
+
 	ask(http.MethodPost, "/scans", "")
 	ask(http.MethodPost, "/scans?cluster=staging", "")
 	console.scans.Wait()
@@ -375,7 +415,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 func TestAPIDocumentNamesEveryParameter(t *testing.T) {
 	_, people := newAccounts(t, everyone)
 	contract := readContract(t)
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes) {
 		if route.method != http.MethodGet || route.pattern == "openapi.json" {
 			continue
 		}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/auth"
+	"github.com/sametsenturka/kubehunt/internal/notify"
 	"github.com/sametsenturka/kubehunt/internal/store"
 	"github.com/sametsenturka/kubehunt/internal/web"
 )
@@ -64,6 +65,8 @@ func newServeCommand(server WebServer) *cobra.Command {
 	set.StringVar(&flags.Certificate, "tls-cert", "", "certificate file for HTTPS")
 	set.StringVar(&flags.Key, "tls-key", "", "private key file for HTTPS")
 	set.StringVar(&flags.ExternalURL, "external-url", "", "address that people open, such as https://kubehunt.example.com")
+	set.StringSliceVar(&flags.NotifyInternal, "notify-internal", nil, "host name, address, or network inside your own network that notifications may use (repeat for more)")
+	set.StringVar(&flags.NotifySecrets, "notify-secrets", notify.DefaultSecrets, "directory of the secret files that channels can name")
 	set.StringVar(&flags.OIDC.Issuer, "oidc-issuer", "", "issuer URL of an OpenID Connect provider for single sign-on")
 	set.StringVar(&flags.OIDC.ClientID, "oidc-client-id", "", "client ID at the provider")
 	set.StringVar(&flags.secret, "oidc-client-secret", "", "where to read the client secret: env:NAME or file:/path")

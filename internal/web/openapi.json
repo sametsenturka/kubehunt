@@ -1398,6 +1398,957 @@
         }
       }
     },
+    "/monitors": {
+      "get": {
+        "operationId": "listMonitors",
+        "summary": "Monitors, the worst state first",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only monitors in this state.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "warning",
+                "alarm",
+                "no_data"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Monitor"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createMonitor",
+        "summary": "Create a monitor",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonitorInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/monitors/preview": {
+      "post": {
+        "operationId": "previewMonitor",
+        "summary": "What a monitor would do, without saving it",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonitorInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/monitors/{id}": {
+      "get": {
+        "operationId": "getMonitor",
+        "summary": "One monitor with its history",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateMonitor",
+        "summary": "Replace a monitor",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonitorInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMonitor",
+        "summary": "Delete a monitor",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/monitors/{id}/mute": {
+      "post": {
+        "operationId": "muteMonitor",
+        "summary": "Mute or unmute a monitor",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/monitors/{id}/test": {
+      "post": {
+        "operationId": "testMonitor",
+        "summary": "Send a test to the channels of a monitor",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "operationId": "listNotifications",
+        "summary": "Messages, newest first",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "monitor",
+            "in": "query",
+            "description": "Only messages of this monitor.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only messages with this status.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "sent",
+                "undeliverable"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Notification"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/downtimes": {
+      "get": {
+        "operationId": "listDowntimes",
+        "summary": "Planned and past downtimes",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Downtime"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createDowntime",
+        "summary": "Plan a downtime",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DowntimeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Downtime"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/downtimes/{id}": {
+      "delete": {
+        "operationId": "deleteDowntime",
+        "summary": "End or delete a downtime",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/channels": {
+      "get": {
+        "operationId": "listChannels",
+        "summary": "Where notifications go",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Channel"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createChannel",
+        "summary": "Create a channel",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/channels/{id}": {
+      "get": {
+        "operationId": "getChannel",
+        "summary": "One channel",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateChannel",
+        "summary": "Replace a channel",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteChannel",
+        "summary": "Delete a channel",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
     "/targets": {
       "get": {
         "operationId": "getTargets",
@@ -2668,6 +3619,831 @@
       }
     },
     "schemas": {
+      "MonitorSettings": {
+        "type": "object",
+        "description": "The details of a monitor. Which fields count depends on its kind.",
+        "required": [],
+        "properties": {
+          "cluster": {
+            "type": "string",
+            "description": "ID of one cluster. For a monitor of scans, the name of a configured cluster."
+          },
+          "metric": {
+            "type": "string",
+            "enum": [
+              "open",
+              "opened",
+              "objects",
+              "risk",
+              "age_p90",
+              "score"
+            ],
+            "description": "threshold: open, objects, risk, age_p90, or score. change: open, opened, risk, or score."
+          },
+          "below": {
+            "type": "boolean",
+            "description": "The state gets worse at or below a limit instead of at or above it."
+          },
+          "alarm": {
+            "type": "number"
+          },
+          "warning": {
+            "type": "number"
+          },
+          "alarm_recovery": {
+            "type": "number",
+            "description": "Where an alarm ends. Without it, that is where it starts."
+          },
+          "warning_recovery": {
+            "type": "number"
+          },
+          "days": {
+            "type": "integer",
+            "enum": [
+              1,
+              7,
+              30
+            ],
+            "description": "change: the length of the period."
+          },
+          "percent": {
+            "type": "boolean",
+            "description": "change: measure in percent."
+          },
+          "soon": {
+            "type": "boolean",
+            "description": "target: also warn when findings are due soon."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "failed",
+                "late",
+                "coverage"
+              ]
+            },
+            "description": "scan: what to look at."
+          },
+          "repeat_hours": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 720,
+            "description": "Send a reminder while the state lasts."
+          },
+          "silent_no_data": {
+            "type": "boolean",
+            "description": "Send nothing when there is no data."
+          },
+          "max_scan_age_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "default": 7,
+            "description": "After this time without a complete scan, there is no data."
+          }
+        }
+      },
+      "MonitorState": {
+        "type": "object",
+        "description": "A moment at which the state changed.",
+        "required": [
+          "at",
+          "state",
+          "value",
+          "summary"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "",
+              "normal",
+              "warning",
+              "alarm",
+              "no_data"
+            ]
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null means that the value is not known, which is not the same as zero."
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "Monitor": {
+        "type": "object",
+        "description": "A check that runs after every scan.",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "kind",
+          "query",
+          "config",
+          "message",
+          "owner",
+          "enabled",
+          "version",
+          "channel_ids",
+          "state",
+          "value",
+          "summary",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string",
+            "description": "Names the monitor to other systems, and never changes."
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "new",
+              "threshold",
+              "change",
+              "anomaly",
+              "target",
+              "scan"
+            ]
+          },
+          "query": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/MonitorSettings"
+          },
+          "message": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag."
+          },
+          "channel_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "muted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "muted_by": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "",
+              "normal",
+              "warning",
+              "alarm",
+              "no_data"
+            ],
+            "description": "Empty until the first check."
+          },
+          "state_since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null means that the value is not known, which is not the same as zero."
+          },
+          "summary": {
+            "type": "string",
+            "description": "Why the monitor has this state."
+          },
+          "last_notified_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MonitorDetail": {
+        "type": "object",
+        "description": "A monitor with its states of the last 30 days.",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "kind",
+          "query",
+          "config",
+          "message",
+          "owner",
+          "enabled",
+          "version",
+          "channel_ids",
+          "state",
+          "value",
+          "summary",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "states"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string",
+            "description": "Names the monitor to other systems, and never changes."
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "new",
+              "threshold",
+              "change",
+              "anomaly",
+              "target",
+              "scan"
+            ]
+          },
+          "query": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/MonitorSettings"
+          },
+          "message": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag."
+          },
+          "channel_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "muted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "muted_by": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "",
+              "normal",
+              "warning",
+              "alarm",
+              "no_data"
+            ],
+            "description": "Empty until the first check."
+          },
+          "state_since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null means that the value is not known, which is not the same as zero."
+          },
+          "summary": {
+            "type": "string",
+            "description": "Why the monitor has this state."
+          },
+          "last_notified_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitorState"
+            }
+          }
+        }
+      },
+      "MonitorInput": {
+        "type": "object",
+        "description": "What to store.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "new",
+              "threshold",
+              "change",
+              "anomaly",
+              "target",
+              "scan"
+            ],
+            "description": "It cannot change later."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "query": {
+            "type": "string",
+            "description": "Which findings the monitor looks at. Empty means every open one."
+          },
+          "config": {
+            "$ref": "#/components/schemas/MonitorSettings"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "A note in every message."
+          },
+          "owner": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "channel_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "MonitorPreview": {
+        "type": "object",
+        "description": "What the monitor sees now, and what it would have sent.",
+        "required": [
+          "state",
+          "value",
+          "summary",
+          "messages",
+          "note",
+          "total"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "",
+              "normal",
+              "warning",
+              "alarm",
+              "no_data"
+            ]
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null means that the value is not known, which is not the same as zero."
+          },
+          "summary": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "integer",
+            "description": "Messages to each channel in the past 30 days."
+          },
+          "note": {
+            "type": "string",
+            "description": "How exact the count is."
+          },
+          "query": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "MuteInput": {
+        "type": "object",
+        "description": "Whether the monitor is muted.",
+        "required": [
+          "muted"
+        ],
+        "properties": {
+          "muted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Notification": {
+        "type": "object",
+        "description": "One message to one channel.",
+        "required": [
+          "id",
+          "event_id",
+          "channel_id",
+          "channel",
+          "kind",
+          "message",
+          "status",
+          "attempts",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "string",
+            "description": "The same for every attempt and every channel."
+          },
+          "monitor_id": {
+            "type": "integer"
+          },
+          "monitor": {
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "integer"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "alarm",
+              "warning",
+              "no_data",
+              "recovered",
+              "summary",
+              "test"
+            ]
+          },
+          "message": {
+            "type": "object",
+            "description": "What a webhook gets."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "sent",
+              "undeliverable"
+            ]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "next_attempt_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Downtime": {
+        "type": "object",
+        "description": "A time in which notifications are held back.",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "target",
+          "starts_at",
+          "ends_at",
+          "repeat",
+          "timezone",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "monitor",
+              "cluster",
+              "namespace",
+              "team"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "description": "The ID of the monitor or cluster, or the name of the namespace or team."
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "repeat": {
+            "type": "string",
+            "enum": [
+              "",
+              "daily",
+              "weekly"
+            ]
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The repetition ends here."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "A repeated downtime keeps its time of day in this zone."
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DowntimeInput": {
+        "type": "object",
+        "description": "What to store.",
+        "required": [
+          "name",
+          "scope",
+          "starts_at",
+          "ends_at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "monitor",
+              "cluster",
+              "namespace",
+              "team"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "description": "The ID of the monitor or cluster, or the name of the namespace or team."
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "repeat": {
+            "type": "string",
+            "enum": [
+              "",
+              "daily",
+              "weekly"
+            ]
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The repetition ends here."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "A repeated downtime keeps its time of day in this zone."
+          }
+        }
+      },
+      "ChannelSettings": {
+        "type": "object",
+        "description": "How to reach a channel. Secrets are references such as env:KUBEHUNT_NAME, never values.",
+        "required": [],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "webhook: the address. slack and teams: a reference to the address."
+          },
+          "secret": {
+            "type": "string",
+            "description": "A reference to the signing key, the integration key, or the password."
+          },
+          "region": {
+            "type": "string",
+            "enum": [
+              "us",
+              "eu"
+            ],
+            "description": "pagerduty"
+          },
+          "host": {
+            "type": "string",
+            "description": "email"
+          },
+          "port": {
+            "type": "integer",
+            "description": "email"
+          },
+          "username": {
+            "type": "string",
+            "description": "email"
+          },
+          "from": {
+            "type": "string",
+            "description": "email"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "email"
+          }
+        }
+      },
+      "Channel": {
+        "type": "object",
+        "description": "A place that gets notifications.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "config",
+          "enabled",
+          "version",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "monitors"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "email",
+              "slack",
+              "teams",
+              "pagerduty",
+              "webhook"
+            ]
+          },
+          "config": {
+            "$ref": "#/components/schemas/ChannelSettings"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag."
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "monitors": {
+            "type": "integer",
+            "description": "How many monitors use it."
+          }
+        }
+      },
+      "ChannelInput": {
+        "type": "object",
+        "description": "What to store.",
+        "required": [
+          "name",
+          "config"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "email",
+              "slack",
+              "teams",
+              "pagerduty",
+              "webhook"
+            ],
+            "description": "It cannot change later."
+          },
+          "config": {
+            "$ref": "#/components/schemas/ChannelSettings"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "CaseTask": {
         "type": "object",
         "description": "One step of the plan of a case.",

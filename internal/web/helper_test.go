@@ -204,6 +204,9 @@ func (console *console) history(t testing.TB, days int, shops ...*shop) {
 				t.Fatal(message)
 			}
 		}
+		if err := console.watcher.Check(t.Context(), true); err != nil {
+			t.Fatal(err)
+		}
 	}
 	now = end
 }

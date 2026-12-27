@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/sametsenturka/kubehunt/internal/ai"
+	"github.com/sametsenturka/kubehunt/internal/monitor"
+	"github.com/sametsenturka/kubehunt/internal/notify"
 	"github.com/sametsenturka/kubehunt/internal/store"
 )
 
@@ -28,7 +31,9 @@ func TestBrowserFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	console.exampleMonitors(t)
 	console.history(t, 60, &shop{name: "production", seed: 1}, &shop{name: "staging", seed: 40})
+	console.deliver(t)
 	database.Now = time.Now
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
@@ -38,4 +43,61 @@ func TestBrowserFixture(t *testing.T) {
 	server := &http.Server{Handler: console.handler, ReadHeaderTimeout: time.Second}
 	time.AfterFunc(55*time.Minute, func() { _ = server.Close() })
 	_ = server.Serve(listener)
+}
+
+// exampleMonitors has a monitor of each kind, and one that nobody hears.
+func (console *console) exampleMonitors(t testing.TB) {
+	t.Helper()
+	database := console.database
+	if err := database.Write(t.Context(), func(tx *store.Tx) error {
+		for _, channel := range []store.Channel{
+			{Name: "Security team", Kind: notify.Email, Config: json.RawMessage(`{"host":"smtp.example.com","port":587,"from":"kubehunt@example.com","to":["security@example.com"]}`)},
+			{Name: "#k8s-security", Kind: notify.Slack, Config: json.RawMessage(`{"url":"env:KUBEHUNT_SLACK_URL"}`)},
+			{Name: "On call", Kind: notify.PagerDuty, Config: json.RawMessage(`{"region":"eu","secret":"file:pagerduty-key"}`)},
+		} {
+			channel.Enabled = true
+			if _, err := tx.CreateChannel(channel); err != nil {
+				return err
+			}
+		}
+		for _, item := range []store.Monitor{
+			{Name: "New exploited vulnerabilities", Kind: monitor.New, Query: "exploited:yes", Config: json.RawMessage(`{}`), Channels: []int64{2, 3}, Message: "Look at the patch plan first."},
+			{Name: "Too many critical findings", Kind: monitor.Threshold, Query: "severity:critical", Config: json.RawMessage(`{"metric":"open","alarm":35,"warning":28,"alarm_recovery":32}`), Channels: []int64{1, 2}},
+			{Name: "Findings grow quickly", Kind: monitor.Change, Config: json.RawMessage(`{"metric":"open","days":7,"percent":true,"alarm":50,"warning":10}`), Channels: []int64{1}},
+			{Name: "Unusual day", Kind: monitor.Anomaly, Config: json.RawMessage(`{}`), Channels: []int64{2}},
+			{Name: "Late fixes", Kind: monitor.Target, Query: "severity:critical", Config: json.RawMessage(`{"soon":true,"repeat_hours":24}`), Channels: []int64{1}},
+			{Name: "Production scans", Kind: monitor.Scan, Config: json.RawMessage(`{"cluster":"production","checks":["failed","late","coverage"]}`)},
+		} {
+			item.Enabled, item.Owner = true, "admin"
+			if _, err := monitor.Save(tx, item, "admin"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// deliver ends all messages. The newest one has a problem.
+func (console *console) deliver(t testing.TB) {
+	t.Helper()
+	items, err := console.database.Notifications(t.Context(), store.NotificationFilter{Status: store.NotificationQueued, Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := console.database.Write(t.Context(), func(tx *store.Tx) error {
+		for index, item := range items {
+			problem := ""
+			if index == 0 {
+				problem = "the target answered 404 Not Found"
+			}
+			if err := tx.EndAttempt(item.ID, problem, time.Time{}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -109,6 +109,7 @@ var doneMessages = map[string]string{
 	"scan": "The scan has started.", "sessions": "The person is signed out everywhere.", "password": "The new password is set.", "revoked": "The key no longer works.",
 	"paused": "The schedule is paused.", "resumed": "The schedule is on again.", "expected": "The day is marked as expected.", "added": "The widget is on your dashboard.",
 	"changed": "Changed.", "undone": "The change is undone.", "undone_partly": "The change is undone, except for findings that someone changed again.", "ordered": "The new order applies now.",
+	"tested": "The test is on its way. The list below shows whether it arrived.", "queued": "The message is in the queue again.",
 	"case": "The case is open.", "case_added": "The findings are in the case.", "moved": "The status is changed.", "noted": "The note is saved.", "planned": "The tasks of the plan are in the case.",
 }
 
@@ -126,8 +127,8 @@ var menu = []struct {
 	{"General", []menuItem{{name: "overview", label: "Overview", path: "/"}, {name: "dashboards", label: "Dashboards", path: "/dashboards"}}},
 	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "findings", label: "Findings", path: "/findings"}, {name: "cases", label: "Cases", path: "/cases"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
 	{"Assets", []menuItem{{name: "vulnerabilities", label: "Images and packages", path: "/vulnerabilities"}, {name: "code", label: "Code security", path: "/code", whole: true}, {name: "inventory", label: "Inventory", path: "/inventory", whole: true}}},
-	{"Manage", []menuItem{{name: "targets", label: "Targets", path: "/targets"}, {name: "automation", label: "Automation", path: "/automation", permission: auth.Configure}, {name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
-	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
+	{"Manage", []menuItem{{name: "targets", label: "Targets", path: "/targets"}, {name: "automation", label: "Automation", path: "/automation", permission: auth.Configure}, {name: "monitors", label: "Monitors", path: "/monitors", whole: true}, {name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
+	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "channels", label: "Channels", path: "/settings/channels", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
 }
 
 func (visit *visit) navigation(active string, counts map[string]int) []navigationGroup {
@@ -313,6 +314,19 @@ func duration(value time.Duration) string {
 	return value.Round(time.Second).String()
 }
 
+// lasted rounds a time so that a person can read it at once.
+func lasted(value time.Duration) string {
+	switch {
+	case value < time.Minute:
+		return "Less than a minute"
+	case value < time.Hour:
+		return plural(int(value.Minutes()), "minute")
+	case value < 48*time.Hour:
+		return plural(int(value.Hours()), "hour")
+	}
+	return plural(int(value.Hours()/24), "day")
+}
+
 func plural(count int, word string) string {
 	if count == 1 {
 		return "1 " + word
@@ -345,6 +359,7 @@ func (console *console) parseTemplates() (*template.Template, error) {
 		"pathNode":          pathNodeLabel,
 		"coverage":          coverageLabel,
 		"title":             capitalize,
+		"channel":           func(name string) string { return findChannelKind(name).Label },
 		"short":             shortName,
 		"percent":           func(value float64) string { return strconv.FormatFloat(value*100, 'f', 1, 64) + "%" },
 		"add":               func(left, right int) int { return left + right },
@@ -380,6 +395,8 @@ func (console *console) parseTemplates() (*template.Template, error) {
 		"taskStatuses":      func() []string { return store.TaskStatuses },
 		"complianceTable":   func(name string, rows []complianceRow) complianceTable { return complianceTable{name, rows} },
 		"severities":        func() []string { return []string{"critical", "high", "medium", "low", "info"} },
+		"state":             func(item store.Notification) monitorState { return messageStates[item.Status] },
+		"lasted":            lasted,
 		"round":             func(value float64) int { return int(math.Round(value)) },
 	})
 	return tmpl.ParseFS(embeddedFiles, "templates/*.html")
