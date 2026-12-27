@@ -20,6 +20,8 @@ const (
 	View Permission = "view"
 	// Scan starts scans and verifies attack paths.
 	Scan Permission = "scan"
+	// Report schedules reports and sends them to people.
+	Report Permission = "report"
 	// Triage changes the status and owner of findings, cases, and own dashboards.
 	Triage Permission = "triage"
 	// Configure changes rules, monitors, targets, and automation.
@@ -31,11 +33,11 @@ const (
 )
 
 // Grantable lists the permissions that a role or an API key can have.
-var Grantable = []Permission{View, Scan, Triage, Configure, Administer, Audit}
+var Grantable = []Permission{View, Scan, Triage, Report, Configure, Administer, Audit}
 
 var rolePermissions = map[store.Role][]Permission{
 	store.RoleViewer:  {View},
-	store.RoleAnalyst: {View, Scan, Triage},
+	store.RoleAnalyst: {View, Scan, Triage, Report},
 	store.RoleAdmin:   Grantable,
 }
 

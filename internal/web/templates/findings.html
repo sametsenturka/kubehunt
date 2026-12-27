@@ -16,8 +16,8 @@
     {{if .Saved}}<ul>{{range .Saved}}<li class="split"><a href="{{.URL}}">{{text .Name}}{{if .Shared}} <span class="badge">Shared</span>{{end}}</a>{{if .Mine}}<form method="post" action="/views/{{.ID}}/delete">{{template "token" $.Frame}}<button type="submit" class="info" aria-label="Delete view {{text .Name}}">×</button></form>{{end}}</li>{{end}}</ul>{{else}}<p class="hint">You have no saved views yet.</p>{{end}}
     <form method="post" action="/views" class="stack">{{template "token" .Frame}}<input type="hidden" name="address" value="{{.Frame.Return}}"><label>Save this list as<input name="name" maxlength="80" required></label>{{if .Frame.Can "triage"}}<label class="check"><input type="checkbox" name="shared" value="yes">Share with everyone</label>{{end}}<button type="submit" class="secondary-button">Save view</button></form>
   </div>
-  {{if .Export}}<button type="button" class="secondary-button" popovertarget="export-menu">Export</button>
-  <div id="export-menu" class="menu" popover><ul><li><a href="{{.CSV}}" download="kubehunt-findings.csv">CSV</a></li><li><a id="export-findings" href="{{.Export}}" download="kubehunt-findings.json">JSON</a></li></ul></div>{{end}}
+  {{if .Exports}}<button type="button" class="secondary-button" popovertarget="export-menu">Export</button>
+  <div id="export-menu" class="menu" popover><ul>{{range .Exports}}<li><a href="{{.URL}}">{{.Label}}</a></li>{{end}}{{if .Schedule}}<li><a href="{{.Schedule}}">Schedule a report</a></li>{{end}}</ul>{{if .Limited}}<p class="hint">{{.Limited}}</p>{{end}}</div>{{end}}
 </div>
 {{if .Problem}}
 <section class="notice notice-error" role="alert" id="query-problem">

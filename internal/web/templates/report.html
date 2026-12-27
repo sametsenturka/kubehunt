@@ -1,0 +1,62 @@
+{{define "report"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{.Policy}}">
+<title>{{text .Title}} - KubeHunt</title>
+{{.Style}}
+</head>
+<body>
+{{with .Tools}}<nav class="tools" aria-label="Report"><a class="first" href="{{.Back}}">Back to KubeHunt</a>{{range .Papers}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}<a href="{{.Download}}">Download HTML</a>{{if .PDF}}<a href="{{.PDF}}">Download PDF</a>{{end}}<button type="button" id="print">Print or save as PDF</button></nav>{{end}}
+<main class="sheet {{if .Wide}}wide{{end}}">
+<header class="cover">
+  <div class="brand"><span>KubeHunt</span><span>{{.Kind}} report</span></div>
+  <h1>{{text .Title}}</h1>
+  {{if .Description}}<p>{{text .Description}}</p>{{end}}
+  <dl class="facts">
+    <dt>Clusters</dt><dd><ul>{{range .Clusters}}<li>{{text .Cluster}}, scanned {{moment .EndedAt}}</li>{{else}}<li>No scan yet</li>{{end}}</ul></dd>
+    <dt>Scope</dt><dd>{{if .Access}}Only {{text .Access}}{{else}}All namespaces and teams{{end}}</dd>
+    {{if .Range}}<dt>Period</dt><dd>{{.Range}}</dd>{{end}}
+    <dt>Filter</dt><dd>{{if .Filter}}<span class="mono">{{text .Filter}}</span>{{else}}None{{end}}</dd>
+    <dt>Created</dt><dd>{{moment .Created}}{{if .Person}} for {{text .Person}}{{end}}. Times are in {{.Zone}}.</dd>
+    <dt>Version</dt><dd>KubeHunt {{.Version}}</dd>
+  </dl>
+</header>
+<section>
+  <h2>Not assessed</h2>
+  {{if .Gaps}}<p class="hint">The last scans could not check these areas. Problems there are not in this report.</p><ul class="gaps">{{range .Gaps}}<li><strong>{{text .Area}}</strong><span>{{text .Reason}} <span class="hint">{{text .Cluster}}</span></span></li>{{end}}</ul>
+  {{else if .Clusters}}<p>The last scans checked every area.</p>{{else}}<p>Nothing was assessed yet, because no scan has finished.</p>{{end}}
+</section>
+{{if .Numbers}}<ul class="numbers" aria-label="Totals">{{range .Numbers}}<li><strong>{{exact .Count}}</strong><span class="{{.Class}}">{{.Label}}</span></li>{{end}}</ul>{{end}}
+{{range .Rows}}<div class="{{if .Heading}}group{{end}}">{{if .Heading}}<h2>{{text .Heading}}</h2>{{if .Text}}<p class="hint">{{text .Text}}</p>{{end}}{{end}}
+<div class="row {{range .Widgets}}{{if .Visible}}long{{end}}{{end}}">{{range .Widgets}}{{template "sheet-widget" .}}{{end}}</div></div>{{end}}
+{{if .Tables}}<h2>Numbers of the charts</h2><div class="tables">{{range .Tables}}<section class="{{if gt (len .Table.Columns) 4}}wide{{end}}"><h3>{{text .Title}}</h3>{{template "sheet-table" .Table}}{{if .Hidden}}<p class="hint">{{plural .Hidden "more row"}}. The CSV of the widget has all of them.</p>{{end}}</section>{{end}}</div>{{end}}
+{{if .Columns}}<section class="list"><h2>Findings</h2>{{if .Note}}<p class="notice">{{.Note}}</p>{{end}}
+{{if .List}}<table><thead><tr>{{range .Columns}}<th scope="col">{{.Label}}</th>{{end}}</tr></thead><tbody>{{range .List}}<tr>{{range .}}<td class="{{if .Number}}number{{end}} {{if or (eq .Name "title") (eq .Name "object") (eq .Name "image")}}long{{else if or (eq .Name "severity") (eq .Name "status")}}fixed{{end}}">{{if eq .Name "severity"}}{{template "mark" .Text}}{{else if not .At.IsZero}}{{moment .At}}{{else}}{{text .Text}}{{end}}</td>{{end}}</tr>{{end}}</tbody></table>{{else}}<p>No finding matches the filter.</p>{{end}}</section>{{end}}
+</main>
+{{if .Tools}}{{.Script}}{{end}}
+</body>
+</html>
+{{end}}
+
+{{define "sheet-table"}}<table><thead><tr>{{range $index, $name := .Columns}}<th scope="col" class="{{if and $index (index (index $.Rows 0) $index).Number}}number{{end}}">{{text $name}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range $index, $cell := .}}{{if $index}}<td class="{{if .Number}}number{{end}} {{if .Heat}}heat-{{.Heat}}{{end}}">{{else}}<th scope="row">{{end}}{{if .Severity}}{{template "mark" .Severity}}{{else}}{{text .Text}}{{end}}{{if $index}}</td>{{else}}</th>{{end}}{{end}}</tr>{{end}}</tbody></table>{{end}}
+
+{{define "sheet-widget"}}<section class="widget w{{.Span}}">
+{{if .Title}}<h3>{{text .Title}}</h3>{{end}}
+{{if .Notice}}<p class="hint">{{.Notice}}</p>{{end}}
+{{if .State}}<p><strong>{{if eq .State "error"}}Error{{else if eq .State "not_assessed"}}Not assessed{{else if eq .State "no_scan"}}No scan yet{{else}}Nothing to show{{end}}.</strong> {{.Message}}</p>
+{{else}}
+{{if .Message}}<p class="hint">{{.Message}}</p>{{end}}
+{{with .Number}}<div><span class="value-text">{{.Text}}</span>{{if .Compared}}<p>{{if .Delta}}{{template "delta" .}} {{end}}<span class="hint">{{.Compared}}</span></p>{{end}}</div>{{.Spark}}{{end}}
+{{if .Bars}}<ol class="top-list">{{range .Bars}}<li><span class="top-name">{{text .Name}}</span><span class="number">{{.Text}}</span><svg class="top-bar {{.Color}}" aria-hidden="true" width="100%" height="5"><rect class="bar-track" width="100%" height="5" rx="2"></rect><rect class="fill" width="{{.Share}}%" height="5" rx="2"></rect></svg></li>{{end}}</ol>{{end}}
+{{if .Legend}}<ul class="legend">{{range .Legend}}<li class="key {{.Color}}">{{text .Name}}</li>{{end}}</ul>{{end}}
+{{if .Chart}}{{plain .Chart}}{{end}}
+{{if and .Visible .Table.Rows}}{{template "sheet-table" .Table}}{{end}}
+{{if .More}}<p class="hint">The list holds only the first of these findings.</p>{{end}}
+{{if .Unusual}}<ul class="feed">{{range .Unusual}}<li><strong>{{text .Label}}</strong> {{exact (round .Value)}} on {{.Day.Format "2 January"}}. Usual: {{exact (round .Expected.Low)}} to {{exact (round .Expected.High)}}.{{if .CoverageNew}} The coverage changed too.{{end}}</li>{{end}}</ul>{{end}}
+{{if .Recent}}<ul class="feed">{{range .Recent}}<li>{{change .Type}}: {{text .Object}} <span class="hint">{{range $index, $field := .Fields}}{{if $index}}, {{end}}{{text $field.Field}}{{end}}, {{moment .At}}</span></li>{{end}}</ul>{{end}}
+{{if .Gaps}}<ul class="feed">{{range .Gaps}}<li><strong>{{text .Area}}</strong> {{text .Reason}} <span class="hint">{{text .Cluster}}</span></li>{{end}}</ul>{{end}}
+{{if eq .Type "note"}}<div class="note">{{range .Paragraphs}}{{if .Heading}}<h3>{{text .Heading}}</h3>{{else if .Items}}<ul>{{range .Items}}<li>{{text .}}</li>{{end}}</ul>{{else}}<p>{{text .Text}}</p>{{end}}{{end}}</div>{{end}}
+{{end}}
+</section>{{end}}

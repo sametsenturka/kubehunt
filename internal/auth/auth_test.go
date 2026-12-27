@@ -19,9 +19,9 @@ import (
 func TestRolesAndScopes(t *testing.T) {
 	person := func(bindings ...store.Binding) *Principal { return &Principal{Bindings: bindings} }
 	table := map[store.Role][]bool{
-		store.RoleViewer:  {true, false, false, false, false, false},
-		store.RoleAnalyst: {true, true, true, false, false, false},
-		store.RoleAdmin:   {true, true, true, true, true, true},
+		store.RoleViewer:  {true, false, false, false, false, false, false},
+		store.RoleAnalyst: {true, true, true, true, false, false, false},
+		store.RoleAdmin:   {true, true, true, true, true, true, true},
 	}
 	for role, allowed := range table {
 		for index, permission := range Grantable {

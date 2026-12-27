@@ -241,31 +241,19 @@ func (visit *visit) apiFinding() error {
 	if err != nil {
 		return err
 	}
-	detail := findingDetail{Finding: item}
-	if err := detail.decode(visit.access()); err != nil {
+	complete, err := visit.complete(item)
+	if err != nil {
 		return err
 	}
 	events, err := visit.database.FindingEvents(visit.ctx(), item.ID)
 	if err != nil {
 		return err
 	}
-	result := struct {
-		store.Finding
-		Details any                  `json:"details,omitempty"`
-		Events  []store.FindingEvent `json:"events"`
-	}{Finding: item, Events: append([]store.FindingEvent{}, events...)}
-	result.Payload = nil
-	// The details were limited to what the owner of the key can see.
-	switch {
-	case detail.Posture != nil:
-		result.Details = detail.Posture
-	case detail.Vulnerability != nil:
-		result.Details = detail.Vulnerability
-	case detail.Code != nil:
-		result.Details = detail.Code
-	}
 	visit.w.Header().Set("ETag", etag(item.Version))
-	return visit.json(http.StatusOK, result)
+	return visit.json(http.StatusOK, struct {
+		exportedFinding
+		Events []store.FindingEvent `json:"events"`
+	}{complete, append([]store.FindingEvent{}, events...)})
 }
 
 func etag(version int) string { return `"` + strconv.Itoa(version) + `"` }

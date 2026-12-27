@@ -45,4 +45,5 @@
   <symbol id="late" viewBox="0 0 16 16"><path d="M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5v.1"/></symbol>
   <symbol id="up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></symbol>
   <symbol id="keyboard" viewBox="0 0 16 16"><path d="M1.5 4h13v8.5h-13zM4 7h.1M7 7h.1M10 7h.1M12.5 7h.1M5 10h6"/></symbol>
+  <symbol id="delivery" viewBox="0 0 16 16"><path d="M1.5 3.5h13v9h-13zM1.5 4l6.5 5 6.5-5"/></symbol>
 </svg>

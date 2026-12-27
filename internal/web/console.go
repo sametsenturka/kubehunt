@@ -47,6 +47,11 @@ type console struct {
 	scheduler *schedule.Scheduler
 	watcher   *monitor.Watcher
 	queue     *notify.Queue
+	// printer is nil without a browser for PDF files.
+	printer *printer
+	shelf   shelf
+	// reportNow starts the reports that are due without waiting.
+	reportNow chan struct{}
 	targets   []*clusterTarget
 	routes    []route
 	handler   http.Handler
@@ -118,7 +123,7 @@ func newConsole(ctx context.Context, database *store.Store, analyzer ai.Analyzer
 	if analyzer == nil {
 		return nil, errors.New("AI analyzer is nil")
 	}
-	console := &console{root: ctx, database: database, analyzer: analyzer, local: auth.Local(), origins: http.NewCrossOriginProtection(), limits: newLimiter(), zone: time.UTC}
+	console := &console{root: ctx, database: database, analyzer: analyzer, local: auth.Local(), origins: http.NewCrossOriginProtection(), limits: newLimiter(), zone: time.UTC, reportNow: make(chan struct{}, 1)}
 	var err error
 	if console.local.CSRF, _, err = auth.NewToken(); err != nil {
 		return nil, fmt.Errorf("create CSRF token: %w", err)
@@ -130,7 +135,7 @@ func newConsole(ctx context.Context, database *store.Store, analyzer ai.Analyzer
 		return nil, fmt.Errorf("load embedded static files: %w", err)
 	}
 	console.scheduler = schedule.New(database, console.runSchedule)
-	console.queue = notify.NewQueue(database, &notify.Sender{Secrets: notify.Secrets{Directory: notify.DefaultSecrets}, Now: database.Now})
+	console.queue = notify.NewQueue(database, &notify.Sender{Secrets: notify.Secrets{Directory: notify.DefaultSecrets}, Now: database.Now, Open: console.openReport})
 	console.watcher = monitor.NewWatcher(database)
 	console.watcher.Queued = console.queue.Wake
 	console.watcher.Targets = func() []string {

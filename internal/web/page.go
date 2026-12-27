@@ -108,7 +108,7 @@ var doneMessages = map[string]string{
 	"saved": "Saved.", "deleted": "Deleted.", "copied": "Copied. This dashboard is now yours to change.", "restored": "The older version is back as the newest one.",
 	"scan": "The scan has started.", "sessions": "The person is signed out everywhere.", "password": "The new password is set.", "revoked": "The key no longer works.",
 	"paused": "The schedule is paused.", "resumed": "The schedule is on again.", "expected": "The day is marked as expected.", "added": "The widget is on your dashboard.",
-	"changed": "Changed.", "undone": "The change is undone.", "undone_partly": "The change is undone, except for findings that someone changed again.", "ordered": "The new order applies now.",
+	"changed": "Changed.", "making": "KubeHunt makes the report now. Reload this page in a moment.", "undone": "The change is undone.", "undone_partly": "The change is undone, except for findings that someone changed again.", "ordered": "The new order applies now.",
 	"tested": "The test is on its way. The list below shows whether it arrived.", "queued": "The message is in the queue again.",
 	"case": "The case is open.", "case_added": "The findings are in the case.", "moved": "The status is changed.", "noted": "The note is saved.", "planned": "The tasks of the plan are in the case.",
 }
@@ -127,8 +127,8 @@ var menu = []struct {
 	{"General", []menuItem{{name: "overview", label: "Overview", path: "/"}, {name: "dashboards", label: "Dashboards", path: "/dashboards"}}},
 	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "findings", label: "Findings", path: "/findings"}, {name: "cases", label: "Cases", path: "/cases"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
 	{"Assets", []menuItem{{name: "vulnerabilities", label: "Images and packages", path: "/vulnerabilities"}, {name: "code", label: "Code security", path: "/code", whole: true}, {name: "inventory", label: "Inventory", path: "/inventory", whole: true}}},
-	{"Manage", []menuItem{{name: "targets", label: "Targets", path: "/targets"}, {name: "automation", label: "Automation", path: "/automation", permission: auth.Configure}, {name: "monitors", label: "Monitors", path: "/monitors", whole: true}, {name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
-	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "channels", label: "Channels", path: "/settings/channels", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
+	{"Manage", []menuItem{{name: "targets", label: "Targets", path: "/targets"}, {name: "automation", label: "Automation", path: "/automation", permission: auth.Configure}, {name: "monitors", label: "Monitors", path: "/monitors", whole: true}, {name: "reports", label: "Reports", path: "/reports", permission: auth.Report}, {name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
+	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "channels", label: "Channels", path: "/settings/channels", permission: auth.Administer}, {name: "delivery", label: "Report delivery", path: "/settings/reports", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
 }
 
 func (visit *visit) navigation(active string, counts map[string]int) []navigationGroup {
@@ -164,6 +164,19 @@ func (visit *visit) link(path string, pairs ...string) string {
 	return path + "?" + values.Encode()
 }
 
+// scopeText names the namespaces and teams that a person can see. It is empty for
+// everything.
+func scopeText(access store.Access) string {
+	if access.All {
+		return ""
+	}
+	var parts []string
+	for _, grant := range access.Grants {
+		parts = append(parts, strings.Join(append(slices.Clone(grant.Namespaces), grant.Teams...), ", "))
+	}
+	return strings.Join(parts, "; ")
+}
+
 // shell fills the frame around a screen.
 func (visit *visit) shell(page page) pageData {
 	data := pageData{Page: page.name, Path: visit.r.URL.Path, Title: page.title, Description: page.description, RequestID: visit.id, Done: doneMessages[visit.r.URL.Query().Get("done")], Accounts: visit.signIn != nil}
@@ -181,13 +194,7 @@ func (visit *visit) shell(page page) pageData {
 		data.can[permission] = visit.who.Can(permission)
 	}
 	access := visit.access()
-	if !access.All {
-		var parts []string
-		for _, grant := range access.Grants {
-			parts = append(parts, strings.Join(append(slices.Clone(grant.Namespaces), grant.Teams...), ", "))
-		}
-		data.Scope = strings.Join(parts, "; ")
-	}
+	data.Scope = scopeText(access)
 	if len(visit.cluster.options) > 1 {
 		for _, item := range append([]option{{Key: allClusters, Name: "All clusters"}}, visit.cluster.options...) {
 			values := visit.r.URL.Query()
@@ -355,6 +362,7 @@ func (console *console) parseTemplates() (*template.Template, error) {
 		},
 		"text":              displayText,
 		"upper":             severityLabel,
+		"formatName":        strings.ToUpper,
 		"resource":          resourceLabel,
 		"pathNode":          pathNodeLabel,
 		"coverage":          coverageLabel,
@@ -397,6 +405,7 @@ func (console *console) parseTemplates() (*template.Template, error) {
 		"severities":        func() []string { return []string{"critical", "high", "medium", "low", "info"} },
 		"state":             func(item store.Notification) monitorState { return messageStates[item.Status] },
 		"lasted":            lasted,
+		"plain":             chart.Plain,
 		"round":             func(value float64) int { return int(math.Round(value)) },
 	})
 	return tmpl.ParseFS(embeddedFiles, "templates/*.html")

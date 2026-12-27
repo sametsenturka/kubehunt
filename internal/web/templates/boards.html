@@ -107,6 +107,8 @@
     <div id="board-menu" class="menu" popover><ul>
       <li><form method="post" action="/dashboards">{{template "token" .Frame}}<input type="hidden" name="copy" value="{{.Key}}"><button type="submit" class="menu-item">{{if .Ready}}Copy to change it{{else}}Make a copy{{end}}</button></form></li>
       <li><button type="button" class="menu-item" data-copy-link>Copy link</button></li>
+      <li><a href="{{.Report}}">Print or save as PDF</a></li>
+      {{if .Schedule}}<li><a href="{{.Schedule}}">Schedule a report</a></li>{{end}}
       <li><a href="{{.Export}}" download>Export JSON</a></li>
       <li><a href="/dashboards/rotate?d={{.Key}}&amp;every=60">TV mode</a></li>
     </ul></div>

@@ -1,7 +1,7 @@
 package web
 
 import (
-	"bytes"
+	"cmp"
 	"encoding/csv"
 	"encoding/json"
 	"io"
@@ -208,6 +208,8 @@ type boardView struct {
 	Clear     string
 	Widgets   []boardWidget
 	Export    string
+	Report    string
+	Schedule  string
 	Scoped    string
 
 	TV    bool
@@ -274,6 +276,19 @@ func (visit *visit) handleBoard() error {
 	for _, widget := range item.Definition.Widgets {
 		view.Widgets = append(view.Widgets, visit.boardWidget(renderer, widget, frame, content))
 	}
+	paper := frame.address.clone()
+	for _, name := range []string{"tv", "rotate", "every"} {
+		paper.values.Del(name)
+	}
+	paper.path += "/report"
+	view.Report = paper.String()
+	if frame.span.Name == "custom" {
+		// Fixed dates would give the same report every week.
+		for _, name := range []string{"range", "from", "to"} {
+			paper.values.Del(name)
+		}
+	}
+	view.Schedule = visit.scheduleURL(store.ReportDashboard, key, paper)
 	access := visit.access()
 	if !access.All {
 		view.Scoped = "The numbers cover only the namespaces and teams that you can see."
@@ -425,14 +440,13 @@ func (visit *visit) sendWidget(definition dashboard.Definition, path string) err
 		return err
 	}
 	file := "kubehunt-" + slug(definition.Title) + "-" + slug(name)
+	event := func(format string) store.Event {
+		return store.Event{Action: "widget.export", EntityType: "widget", EntityID: name, Changes: store.Changes{"format": set(format), "title": set(cmp.Or(widget.Title, definition.Title)), "query": set(widget.Query)}}
+	}
 	switch format {
 	case ".csv":
 		view := renderer.Render(visit.ctx(), widget, defaultWidth, 400)
-		var output bytes.Buffer
-		if err := csv.NewWriter(&output).WriteAll(view.CSV()); err != nil {
-			return err
-		}
-		return visit.download(file+".csv", "text/csv; charset=utf-8", output.Bytes())
+		return visit.stream(event("csv"), file+".csv", contentTypes[formatCSV], func(output io.Writer) error { return csv.NewWriter(output).WriteAll(view.CSV()) })
 	case ".svg":
 		width, height := widgetSize(widget, defaultWidth)
 		view := renderer.Render(visit.ctx(), widget, width, height)
@@ -443,7 +457,10 @@ func (visit *visit) sendWidget(definition dashboard.Definition, path string) err
 		if err != nil {
 			return err
 		}
-		return visit.download(file+".svg", "image/svg+xml", chart.Standalone(view.Chart, string(style)))
+		return visit.stream(event("svg"), file+".svg", "image/svg+xml", func(output io.Writer) error {
+			_, err := output.Write(chart.Standalone(view.Chart, string(style)))
+			return err
+		})
 	}
 	width, height := size(visit.r.URL.Query())
 	return visit.fragment("widget-body", visit.sizedWidget(renderer, widget, frame, width, height))
@@ -782,5 +799,8 @@ func (visit *visit) handleExportBoard() error {
 	if err != nil {
 		return err
 	}
-	return visit.download("kubehunt-dashboard-"+slug(item.Definition.Title)+".json", "application/json", append(item.Definition.JSON(), '\n'))
+	return visit.stream(exportedBoard(item, formatJSON), "kubehunt-dashboard-"+slug(item.Definition.Title)+".json", contentTypes[formatJSON], func(output io.Writer) error {
+		_, err := output.Write(append(item.Definition.JSON(), '\n'))
+		return err
+	})
 }

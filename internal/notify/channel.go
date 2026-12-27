@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/mail"
 	"slices"
@@ -56,6 +57,8 @@ type Sender struct {
 	// Roots replaces the certificate authorities of the system.
 	Roots *x509.CertPool
 	Now   func() time.Time
+	// Open reads an attachment by its stored name.
+	Open func(name string) (io.ReadCloser, error)
 
 	resolver *net.Resolver // The one of the system if nil.
 }
@@ -129,6 +132,9 @@ func (sender *Sender) Send(ctx context.Context, kind string, config Config, mess
 	if err != nil {
 		return err
 	}
+	if kind != Email && message.File != nil {
+		return errors.New("only an email channel can send a report")
+	}
 	secret := ""
 	reference := config.Secret
 	if kind == Slack || kind == Teams {
@@ -149,6 +155,9 @@ func (sender *Sender) Send(ctx context.Context, kind string, config Config, mess
 	case Webhook:
 		body := encode(message)
 		return sender.post(ctx, config.URL, body, map[string]string{"X-KubeHunt-Delivery": message.ID, "X-KubeHunt-Signature": Sign(secret, sender.Now(), body)})
+	}
+	if len(message.To) > 0 {
+		config.To = message.To
 	}
 	return sender.mail(ctx, config, secret, message)
 }
