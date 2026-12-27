@@ -96,6 +96,7 @@ func (target *clusterTarget) begin(ctx context.Context, trigger string, actor st
 
 // perform runs a scan that begin has reserved, and stores the result.
 func (target *clusterTarget) perform(ctx context.Context, id int64, options app.ScanOptions) error {
+	options.Rules = target.console.activeRules(ctx)
 	result, err := target.scanner.Scan(ctx, options)
 	// The outcome must be stored even if the process is stopping.
 	saving := context.WithoutCancel(ctx)
@@ -270,6 +271,12 @@ func limit(result *domain.ScanResult, access store.Access, owners *ownership.Ind
 	}
 	for _, item := range result.Coverage {
 		item.Findings = counts[item.Category.ID]
+		item.Rules = slices.Clone(item.Rules)
+		for index, rule := range item.Rules {
+			if len(rule.Unassessed) > 0 {
+				item.Rules[index].Unassessed = keep(rule.Unassessed, func(object domain.UnassessedObject) bool { return sees.object(object.Resource) })
+			}
+		}
 		visible.Coverage = append(visible.Coverage, item)
 	}
 	if result.Network != nil {

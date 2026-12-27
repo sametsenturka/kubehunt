@@ -27,8 +27,10 @@ const (
 
 // Types of finding events.
 const (
-	EventOpened          = "opened"
-	EventResolved        = "resolved"
+	EventOpened   = "opened"
+	EventResolved = "resolved"
+	// EventRetired closes a finding because its rule no longer counts.
+	EventRetired         = "retired"
 	EventReopened        = "reopened"
 	EventSeverityChanged = "severity_changed"
 )

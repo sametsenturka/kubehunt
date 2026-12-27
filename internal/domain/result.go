@@ -13,6 +13,9 @@ type ScanResult struct {
 	Code      *CodeScan
 	Insights  *InsightReport
 	Workloads []WorkloadRisk
+	// Monitored holds the rules of the organization that are only being watched.
+	// They have no findings, and no score counts them.
+	Monitored []MonitoredRule
 }
 
 type CoverageStatus string
@@ -43,6 +46,31 @@ type RuleCoverage struct {
 	CrossNamespace bool `json:"crossNamespace,omitempty"`
 	// Checked is the number of objects that the rule applies to.
 	Checked int `json:"checked"`
+	// Custom marks a rule of the organization. Its other fields say which version
+	// ran, and what it could not check.
+	Custom       bool               `json:"custom,omitempty"`
+	Version      int                `json:"version,omitempty"`
+	MissingKinds []string           `json:"missingKinds,omitempty"`
+	Unassessed   []UnassessedObject `json:"unassessed,omitempty"`
+}
+
+// UnassessedObject is an object that a rule applies to but could not check.
+type UnassessedObject struct {
+	Resource ResourceReference `json:"resource"`
+	Reason   string            `json:"reason"`
+}
+
+// MonitoredRule is what a rule would find if it was on.
+type MonitoredRule struct {
+	RuleCoverage
+	Failed   int               `json:"failed"`
+	Examples []MonitoredObject `json:"examples,omitempty"`
+}
+
+// MonitoredObject is an object that breaks a rule.
+type MonitoredObject struct {
+	Resource ResourceReference `json:"resource"`
+	Message  string            `json:"message"`
 }
 
 // RiskFactor explains one contribution to a contextual risk score.

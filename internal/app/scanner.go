@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/sametsenturka/kubehunt/internal/custom"
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	graphbuild "github.com/sametsenturka/kubehunt/internal/graph/build"
 	"github.com/sametsenturka/kubehunt/internal/graph/correlate"
@@ -33,6 +34,8 @@ type ScanOptions struct {
 	Images       ImageOptions
 	// CodePath adds a source code scan when it is set.
 	CodePath string
+	// Rules are the active rules of the organization.
+	Rules []custom.Version
 }
 
 // ImageOptions controls the optional vulnerability scan.
@@ -155,6 +158,8 @@ func (scanner *Scanner) Scan(ctx context.Context, options ScanOptions) (domain.S
 		return domain.ScanResult{State: state, Findings: findings}, fmt.Errorf("scan cluster %q: correlate attack paths: %w", displayClusterName(metadata), err)
 	}
 	findings = append(findings, correlated...)
+	added, organization, monitored := custom.Apply(ctx, options.Rules, state)
+	findings = append(findings, added...)
 	sort.SliceStable(findings, func(left, right int) bool {
 		if findings[left].Severity.Rank() != findings[right].Severity.Rank() {
 			return findings[left].Severity.Rank() > findings[right].Severity.Rank()
@@ -163,10 +168,14 @@ func (scanner *Scanner) Scan(ctx context.Context, options ScanOptions) (domain.S
 		rightKey := findings[right].RuleID + "\x00" + findings[right].Resource.Kind + "\x00" + findings[right].Resource.Namespace + "\x00" + findings[right].Resource.Name + "\x00" + findings[right].Fingerprint
 		return leftKey < rightKey
 	})
-	result := domain.ScanResult{State: state, Findings: findings}
+	result := domain.ScanResult{State: state, Findings: findings, Monitored: monitored}
 	if reporter, ok := scanner.Rules.(CoverageReporter); ok {
-		result.Coverage = countCoverage(reporter.Coverage(state), findings)
+		result.Coverage = reporter.Coverage(state)
 	}
+	if organization != nil {
+		result.Coverage = append(result.Coverage, *organization)
+	}
+	result.Coverage = countCoverage(result.Coverage, findings)
 	if result.Network, err = reach.Build(ctx, state); err != nil {
 		return result, fmt.Errorf("scan cluster %q: %w", displayClusterName(metadata), err)
 	}

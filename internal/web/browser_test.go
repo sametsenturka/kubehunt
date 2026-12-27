@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sametsenturka/kubehunt/internal/ai"
+	"github.com/sametsenturka/kubehunt/internal/custom"
 	"github.com/sametsenturka/kubehunt/internal/monitor"
 	"github.com/sametsenturka/kubehunt/internal/notify"
 	"github.com/sametsenturka/kubehunt/internal/store"
@@ -32,6 +33,7 @@ func TestBrowserFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	console.exampleMonitors(t)
+	console.exampleRules(t)
 	console.history(t, 60, &shop{name: "production", seed: 1}, &shop{name: "staging", seed: 40})
 	console.deliver(t)
 	database.Now = time.Now
@@ -78,6 +80,41 @@ func (console *console) exampleMonitors(t testing.TB) {
 			item.Enabled, item.Owner = true, "admin"
 			if _, err := monitor.Save(tx, item, "admin"); err != nil {
 				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// exampleRules has a rule in each state, and one that fits no object.
+func (console *console) exampleRules(t testing.TB) {
+	t.Helper()
+	if err := console.database.Write(t.Context(), func(tx *store.Tx) error {
+		for _, item := range []struct{ id, title, severity, match, expression, message, state string }{
+			{"ORG-101", "Images come from our registry", "high", "kinds: [Deployment]", `object.containers.all(c, c.image.startsWith("registry.example.com/"))`, "", store.RuleOn},
+			{"ORG-102", "Workloads must set a memory limit", "medium", "kinds: [Deployment]\n  namespaces: [checkout, payments]", "object.containers.all(c, has(c.resources.limits.memory))", `"A container of " + object.name + " has no memory limit."`, store.RuleOn},
+			{"ORG-103", "Namespaces need a team", "low", "kinds: [Namespace]", `"team" in object.labels`, `object.name + " has no label team."`, store.RuleMonitoring},
+			{"ORG-104", "CronJobs forbid parallel runs", "low", "kinds: [CronJob]", `size(object.containers) > 0`, "", store.RuleMonitoring},
+			{"ORG-105", "Services stay inside the cluster", "critical", "kinds: [Service]", `object.type != "LoadBalancer"`, `object.name + " has an external load balancer."`, ""},
+		} {
+			message := ""
+			if item.message != "" {
+				message = "message: '" + item.message + "'\n"
+			}
+			text := "id: " + item.id + "\ntitle: " + item.title + "\nseverity: " + item.severity + "\nmatch:\n  " + item.match + "\nexpression: |\n  " + item.expression + "\n" + message + "remediation: Ask the platform team in the channel for changes.\n"
+			program, err := custom.Parse([]byte(text))
+			if err != nil {
+				return err
+			}
+			if err := tx.AddRule(item.id, store.RuleVersion{Digest: program.Digest(), Definition: text, Note: "First version", Author: "admin"}); err != nil {
+				return err
+			}
+			if item.state != "" {
+				if err := tx.SetRuleState(item.id, item.state, 1); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

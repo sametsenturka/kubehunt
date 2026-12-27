@@ -96,6 +96,20 @@ func (console *console) routeTable() []route {
 		{get, "/teams/widgets/{widget}", auth.View, "", (*visit).handleTeamsWidget},
 		{get, "/asset-risk", auth.View, "", (*visit).handleAssetRisk},
 		{post, "/asset-risk/{id}/decision", auth.Triage, "asset.decide", (*visit).handleDecideAsset},
+		{get, "/rules", auth.View, "", (*visit).handleRules},
+		{post, "/rules", auth.Triage, "rule.create", (*visit).handleSaveCustomRule},
+		{get, "/rules/new", auth.Triage, "", (*visit).handleRuleForm},
+		{post, "/rules/try", auth.Triage, "rule.try", (*visit).handleTryRule},
+		{get, "/rules/export", auth.View, "", (*visit).handleExportRules},
+		{post, "/rules/import", auth.Triage, "rule.import", (*visit).handleImportRules},
+		{get, "/rules/{id}", auth.View, "", (*visit).handleRulePage},
+		{post, "/rules/{id}", auth.Triage, "rule.update", (*visit).handleSaveCustomRule},
+		{get, "/rules/{id}/edit", auth.Triage, "", (*visit).handleRuleForm},
+		{get, "/rules/{id}/compare", auth.View, "", (*visit).handleCompareRule},
+		{get, "/rules/{id}/file", auth.View, "", (*visit).handleRuleFile},
+		{post, "/rules/{id}/state", auth.Configure, "rule.state", (*visit).handleRuleState},
+		{post, "/rules/{id}/restore", auth.Triage, "rule.update", (*visit).handleRestoreRule},
+		{post, "/rules/{id}/delete", auth.Configure, "rule.delete", (*visit).handleDeleteCustomRule},
 		{get, "/attack", auth.View, "", (*visit).handleAttack},
 		{get, "/attack/layer.json", auth.View, "", (*visit).handleAttackLayer},
 		{get, "/compliance", auth.View, "", (*visit).handleCompliance},
@@ -200,7 +214,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

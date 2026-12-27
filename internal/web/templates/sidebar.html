@@ -72,6 +72,7 @@
   <script src="/static/app.js" defer></script>
   <script src="/static/charts.js" defer></script>
   {{if or (eq .Page "findings") (eq .Page "catalog")}}<script src="/static/search.js" defer></script>{{end}}
+  {{if eq .Page "rule-form"}}<script src="/static/rules.js" defer></script>{{end}}
   {{if eq .Page "editor"}}<script src="/static/editor.js" defer></script>{{end}}
   {{if eq .Page "workflows"}}<script src="/static/workflows.js" defer></script>{{end}}
 {{end}}

@@ -23,6 +23,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/auth"
 	"github.com/sametsenturka/kubehunt/internal/compliance"
+	"github.com/sametsenturka/kubehunt/internal/custom"
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/monitor"
 	"github.com/sametsenturka/kubehunt/internal/notify"
@@ -81,6 +82,8 @@ type console struct {
 	ruleFacts map[string]rules.Metadata
 	// repeats runs requests with an idempotency key one after the other.
 	repeats sync.Mutex
+	// trying has room for the people who try a rule at the moment.
+	trying chan struct{}
 	// scans waits for running scans at shutdown.
 	scans sync.WaitGroup
 }
@@ -121,6 +124,8 @@ type visit struct {
 	cluster selection
 	// titles holds the titles of rules once they are needed.
 	titles map[string]string
+	// organization holds the rules of the organization once they are needed.
+	organization []organizationRule
 }
 
 func (visit *visit) ctx() context.Context { return visit.r.Context() }
@@ -137,7 +142,7 @@ func newConsole(ctx context.Context, database *store.Store, analyzer ai.Analyzer
 	if analyzer == nil {
 		return nil, errors.New("AI analyzer is nil")
 	}
-	console := &console{root: ctx, database: database, analyzer: analyzer, local: auth.Local(), origins: http.NewCrossOriginProtection(), limits: newLimiter(), zone: time.UTC, reportNow: make(chan struct{}, 1)}
+	console := &console{root: ctx, database: database, analyzer: analyzer, local: auth.Local(), origins: http.NewCrossOriginProtection(), limits: newLimiter(), zone: time.UTC, reportNow: make(chan struct{}, 1), trying: make(chan struct{}, triesAtOnce)}
 	var err error
 	if console.local.CSRF, _, err = auth.NewToken(); err != nil {
 		return nil, fmt.Errorf("create CSRF token: %w", err)
@@ -338,14 +343,20 @@ func (visit *visit) checkOrigin() error {
 	return nil
 }
 
-// bodyLimit makes room for a framework, whose text grows inside a form, and for
-// an ownership table.
+// bodyLimit makes room for frameworks and rules, whose text grows inside a form,
+// and for an ownership table.
 func (visit *visit) bodyLimit(usual int64) int64 {
 	if visit.r.URL.Path == "/settings/frameworks" || strings.HasPrefix(visit.r.URL.Path, "/settings/frameworks/") || strings.HasPrefix(visit.r.URL.Path, apiPrefix+"frameworks") {
 		return 3*compliance.MaxBytes + usual
 	}
 	if visit.r.URL.Path == ownersPath || strings.HasPrefix(visit.r.URL.Path, apiPrefix+"ownership/table") {
 		return ownership.LargestTable + usual
+	}
+	if visit.r.URL.Path == rulesPath+"/import" || visit.r.URL.Path == apiPrefix+"rules/import" {
+		return largestImport + usual
+	}
+	if strings.HasPrefix(visit.r.URL.Path, rulesPath+"/") || strings.HasPrefix(visit.r.URL.Path, apiPrefix+"rules") {
+		return 3*custom.MaxBytes + usual
 	}
 	return usual
 }

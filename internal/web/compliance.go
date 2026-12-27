@@ -18,6 +18,7 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/chart"
 	"github.com/sametsenturka/kubehunt/internal/compliance"
+	"github.com/sametsenturka/kubehunt/internal/custom"
 	"github.com/sametsenturka/kubehunt/internal/dashboard"
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/rules"
@@ -61,14 +62,19 @@ func (visit *visit) frameworks() ([]compliance.Framework, error) {
 	if err != nil {
 		return nil, err
 	}
+	organization, err := visit.organizationRules()
+	if err != nil {
+		return nil, err
+	}
+	known := visit.withRules(organization)
 	result := slices.Clone(visit.builtin)
 	for _, item := range stored {
-		framework, err := compliance.Parse(item.Definition, visit.knownRules)
+		framework, err := compliance.Parse(item.Definition, known)
 		if err != nil {
 			slog.Warn("a framework is not valid", "framework", item.ID, "error", err)
 			continue
 		}
-		result = append(result, framework)
+		result = append(result, mapped(framework, organization))
 	}
 	return result, nil
 }
@@ -92,7 +98,16 @@ func (visit *visit) clusterRules(scan store.Scan, days int) (clusterRules, error
 	if err != nil {
 		return result, err
 	}
+	organization, err := visit.organizationRules()
+	if err != nil {
+		return result, err
+	}
 	for rule, check := range result.checks {
+		// A rule that was turned off after the scan says nothing any more.
+		if strings.HasPrefix(rule, custom.Prefix) && !slices.ContainsFunc(organization, func(item organizationRule) bool { return item.CustomRule.ID == rule && item.State == store.RuleOn }) {
+			delete(result.checks, rule)
+			continue
+		}
 		check.Failed, check.Excepted = failures[rule].Failed, failures[rule].Excepted
 		result.checks[rule] = check
 	}
@@ -580,7 +595,7 @@ func (visit *visit) controlSection(report compliance.SectionReport, wanted strin
 		row := controlRow{Outcome: outcome}
 		var used []string
 		for _, check := range outcome.Checks {
-			row.Used = append(row.Used, controlRule{Check: check, Short: strings.TrimPrefix(check.Rule, "KSCAN-"), Title: visit.ruleTitles[check.Rule], URL: visit.link("/findings", "q", ruleQuery(check.Rule))})
+			row.Used = append(row.Used, controlRule{Check: check, Short: strings.TrimPrefix(check.Rule, "KSCAN-"), Title: visit.ruleTitle(check.Rule), URL: visit.link("/findings", "q", ruleQuery(check.Rule))})
 			used = append(used, check.Rule)
 		}
 		if outcome.Failing > 0 {

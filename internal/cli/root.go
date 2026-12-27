@@ -36,6 +36,7 @@ func newRootCommandWithWeb(scanner app.ClusterScanner, webServer WebServer, outp
 	root.SetOut(output)
 	root.AddCommand(newScanCommand(scanner, output))
 	root.AddCommand(newServeCommand(webServer))
+	root.AddCommand(newRulesCommand(output))
 	root.AddCommand(newUserCommand(output))
 	root.AddCommand(newAuditCommand(output))
 	root.AddCommand(newDatabaseCommand(output))
@@ -55,6 +56,7 @@ func newScanCommand(scanner app.ClusterScanner, output io.Writer) *cobra.Command
 func newScanClusterCommand(scanner app.ClusterScanner, output io.Writer) *cobra.Command {
 	var options app.ScanOptions
 	var report outputOptions
+	var rules string
 	command := &cobra.Command{
 		Use:   "cluster",
 		Short: "Assess the selected Kubernetes cluster",
@@ -66,6 +68,12 @@ func newScanClusterCommand(scanner app.ClusterScanner, output io.Writer) *cobra.
 			if err := report.validate(); err != nil {
 				return err
 			}
+			if rules != "" {
+				var err error
+				if options.Rules, err = scanRules(command.Context(), rules); err != nil {
+					return err
+				}
+			}
 			result, err := scanner.Scan(command.Context(), options)
 			if err != nil {
 				return err
@@ -74,6 +82,7 @@ func newScanClusterCommand(scanner app.ClusterScanner, output io.Writer) *cobra.
 		},
 	}
 	bindScanFlags(command, &options, true)
+	command.Flags().StringVar(&rules, "rules", "", "also check the rules that your organization wrote in this folder or file")
 	report.bind(command)
 	return command
 }

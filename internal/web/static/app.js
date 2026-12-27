@@ -186,9 +186,9 @@
     filter();
   }
 
-  document.querySelectorAll('form[method="post"]').forEach((form) => form.addEventListener("submit", () => {
+  document.querySelectorAll('form[method="post"]').forEach((form) => form.addEventListener("submit", (event) => {
     // The browser reads the value of the pressed button after this event.
-    setTimeout(() => document.querySelectorAll('button[type="submit"]').forEach((button) => { button.disabled = true; }));
+    setTimeout(() => event.defaultPrevented || document.querySelectorAll('button[type="submit"]').forEach((button) => { button.disabled = true; }));
   }));
 
   const terminal = byID("terminal-output"), copy = byID("copy-terminal");

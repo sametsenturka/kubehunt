@@ -36,6 +36,7 @@ Current capabilities include:
 - Static analysis of Go, Python, JavaScript, TypeScript, Dockerfiles, and Kubernetes manifests.
 - A transparent context score that orders findings and lists every point.
 - Local anomaly detection for unusual workloads and identities, kept apart from findings.
+- Your own rules as YAML with CEL expressions, tests, and versions.
 - Coverage per OWASP category: evaluated, partial, or not assessed.
 - Compliance reports for the CIS Kubernetes Benchmark, the NSA/CISA hardening guide, the Pod Security Standards, and your own frameworks.
 - Terminal, versioned JSON, and SARIF 2.1.0 reports, and a severity threshold for CI.
@@ -272,7 +273,46 @@ The score is the weighted share of passed controls: critical 8, high 6, medium 3
 
 **CSV** and **Evidence report** give auditors every control with the scan number, the time, the number of checked objects, and the failing ones with the reasons of exceptions. This result does not replace a certificate or an official audit.
 
-Administrators add their own frameworks as JSON in **Settings > Frameworks**, also starting from a copy of an existing one. A control names rules that check it completely (`rules`), rules that check a part of it (`partial`), or only a `note`. An unknown rule is refused.
+Administrators add their own frameworks as JSON in **Settings > Frameworks**, also starting from a copy of an existing one. A control names rules that check it completely (`rules`), rules that check a part of it (`partial`), or only a `note`. An own rule can also name the controls that it belongs to. An unknown rule is refused.
+
+### Own rules
+
+**Rules** lists every check of KubeHunt with its last result, and the rules that your organization writes. An own rule is a YAML document with an expression in the [Common Expression Language](https://cel.dev/) (CEL), the language of Kubernetes admission policies:
+
+```yaml
+id: ORG-001
+title: Production workloads must set memory limits
+severity: medium
+match:
+  kinds: [Deployment, StatefulSet]
+  namespaces: ["prod-*"]
+expression: object.containers.all(c, has(c.resources.limits.memory))
+message: '"A container of " + object.name + " has no memory limit."'
+remediation: Set resources.limits.memory for every container.
+frameworks: ["custom:platform-baseline/3.2"]
+tests:
+  - name: no limit
+    object: { containers: [{ name: app }] }
+    expect: fail
+  - name: with a limit
+    object: { containers: [{ name: app, resources: { limits: { memory: 512Mi } } }] }
+    expect: pass
+```
+
+An object passes if the expression is true. `object` is the object as KubeHunt stores it, and the editor lists its fields. Values of environment variables and Secrets are not part of it. The editor shows the line and column of a mistake, runs the tests, and tries the rule on the last scan of each cluster without storing anything.
+
+| State | What scans do |
+| --- | --- |
+| Draft | Nothing. Analysts and administrators write drafts. |
+| Monitoring | Run the rule, and show what it would find only on its own page. Scores, monitors, and compliance do not change. |
+| On | Create findings like every other rule. This needs at least one test that expects `pass` and one that expects `fail`, and all tests have to succeed. |
+| Off | Nothing. Its open findings are closed. |
+
+Only administrators change the state. Every save is a new version that never changes, and scans keep running the published one until an administrator publishes the next. The findings stay the same when the expression changes, and a new severity is written to their history. Two versions can be compared side by side, and an old one can be restored.
+
+One expression can use 100 milliseconds and a fixed cost, and one rule 10 seconds in a scan. An object that does not fit in these limits, or stops the expression with an error, counts as not assessed, and the scan goes on.
+
+Rules can live in Git. **Export own rules** writes them into one YAML file, and an import adds drafts or new versions. In CI, `kubehunt rules test ./rules` checks the files and runs their tests without a cluster, and `kubehunt scan cluster --rules ./rules` runs them all in a scan.
 
 ### Assets and owners
 
@@ -576,6 +616,7 @@ kubehunt scan cluster [flags]
 kubehunt scan image [REFERENCE...] [flags]
 kubehunt scan code [PATH] [flags]
 kubehunt serve [flags]
+kubehunt rules test PATH
 kubehunt user create NAME --role ROLE
 kubehunt audit verify
 kubehunt db update [flags]
@@ -593,6 +634,7 @@ kubehunt version
 | `--allow-partial` | | Continue when some resource kinds cannot be read, and report the affected checks as not assessed. |
 | `--images` | | Also scan the images that workloads run. |
 | `--code <path>` | | Also scan this source code directory. |
+| `--rules <path>` | | Also run the rules that your organization wrote in this folder or file. Every one of them needs tests that succeed. |
 | `--db-dir <path>` | | Use this vulnerability database directory. |
 | `--offline` | | Use the local vulnerability database without downloading updates. |
 | `--ignore-unfixed` | | Hide vulnerabilities that have no fixed version. The report counts them. |
@@ -605,7 +647,7 @@ Namespace filtering applies to namespaced resources. Cluster-scoped resources su
 
 `scan image` accepts the database and report flags, and `--input <archive>`. `scan code` accepts the report flags.
 
-`serve` accepts the same flags as `scan cluster`, except the report flags, and these:
+`serve` accepts the same flags as `scan cluster`, except `--rules` and the report flags, and these:
 
 | Flag | Description |
 | --- | --- |
@@ -930,6 +972,7 @@ CLI
   -> Kubernetes collectors
   -> normalized ClusterState
   -> deterministic K01-K10 rule engine and coverage
+  -> rules of the organization in CEL
   -> relationship graph and attack-path correlator
   -> network reachability graph
   -> optional image and source code scanners
