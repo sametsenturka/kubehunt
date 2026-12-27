@@ -14,6 +14,7 @@ import (
 	"io"
 	"path"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -22,6 +23,8 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
+
+	"github.com/sametsenturka/kubehunt/internal/domain"
 )
 
 // Ecosystem names follow the OSV schema.
@@ -50,6 +53,10 @@ type Package struct {
 	Installed string
 	Version   string
 	Path      string
+	// Architecture and Binary, the version of the binary package, are known only
+	// for OS packages. Advisories use the version of the source package.
+	Architecture string
+	Binary       string
 }
 
 // Inventory is the package list of one image.
@@ -60,6 +67,8 @@ type Inventory struct {
 	// NotAssessed names content that was found but cannot be matched, so an
 	// empty vulnerability list is not mistaken for a clean image.
 	NotAssessed []string
+	// Contents lists every package, also from a distribution without advisories.
+	Contents domain.ImageInventory
 }
 
 // Source opens an image by reference.
@@ -115,7 +124,12 @@ func Inspect(ctx context.Context, image v1.Image) (Inventory, error) {
 		return Inventory{}, fmt.Errorf("image has %d layers, the limit is %d", len(layers), maxLayers)
 	}
 	collected := &collector{files: map[string][]byte{}, seen: map[string]struct{}{}, removed: map[string]struct{}{}, notes: map[string]struct{}{}}
+	contents := make([]domain.ImageLayer, len(layers))
 	for index := len(layers) - 1; index >= 0; index-- {
+		collected.current = &contents[index]
+		if id, err := layers[index].DiffID(); err == nil {
+			contents[index].DiffID = id.String()
+		}
 		if err := collected.layer(ctx, layers[index]); err != nil {
 			return Inventory{}, err
 		}
@@ -124,6 +138,7 @@ func Inspect(ctx context.Context, image v1.Image) (Inventory, error) {
 	if digest, err := image.Digest(); err == nil {
 		inventory.Digest = digest.String()
 	}
+	inventory.Contents.Digest, inventory.Contents.Layers = inventory.Digest, contents
 	return inventory, nil
 }
 
@@ -133,6 +148,7 @@ type collector struct {
 	seen     map[string]struct{}
 	removed  map[string]struct{}
 	notes    map[string]struct{}
+	current  *domain.ImageLayer
 	entries  int
 	bytes    int64
 }
@@ -170,6 +186,13 @@ func (collected *collector) layer(ctx context.Context, layer v1.Layer) error {
 		}
 		if header.Typeflag == tar.TypeDir {
 			continue
+		}
+		if header.Typeflag == tar.TypeReg {
+			collected.current.Files++
+			// A later layer can replace the list, but this one still had it.
+			if packageList(file) {
+				collected.current.Packages = true
+			}
 		}
 		if _, replaced := collected.seen[file]; replaced || collected.hidden(file) {
 			continue
@@ -265,9 +288,18 @@ func interesting(file string) bool {
 	return false
 }
 
+// unreadable is true for a package list that KubeHunt finds but cannot read.
+func unreadable(file string) bool {
+	return strings.Contains(file, "lib/rpm/") || strings.Contains(file, "sysimage/rpm/")
+}
+
+func packageList(file string) bool {
+	return interesting(file) && !unreadable(file) && path.Base(file) != "os-release"
+}
+
 func (collected *collector) metadata(file string, content []byte) {
 	switch base := path.Base(file); {
-	case strings.Contains(file, "lib/rpm/") || strings.Contains(file, "sysimage/rpm/"):
+	case unreadable(file):
 		collected.notes["RPM packages are present but are not supported."] = struct{}{}
 	case base == "package.json":
 		var manifest struct {
@@ -292,6 +324,7 @@ func (collected *collector) goBinary(file string, content []byte) {
 	if err != nil {
 		return
 	}
+	collected.current.Packages = true
 	if version := strings.TrimPrefix(info.GoVersion, "go"); version != info.GoVersion {
 		version, _, _ = strings.Cut(version, " ")
 		collected.packages = append(collected.packages, Package{Ecosystem: EcosystemGo, Name: "stdlib", Installed: "stdlib", Version: goToolchainVersion(version), Path: file})
@@ -330,6 +363,8 @@ func (collected *collector) inventory() Inventory {
 	inventory := Inventory{OS: strings.TrimSpace(release["ID"] + " " + release["VERSION_ID"]), Packages: collected.packages}
 
 	var installed []Package
+	// A bill of materials lists these packages, so only advisories miss them.
+	unmatched := ""
 	for _, database := range []string{"lib/apk/db/installed", "usr/lib/apk/db/installed"} {
 		installed = append(installed, parseAPK(collected.files[database], database)...)
 	}
@@ -345,7 +380,7 @@ func (collected *collector) inventory() Inventory {
 			if label == "" {
 				label = "an unidentified distribution"
 			}
-			collected.notes[fmt.Sprintf("%d OS packages from %s are not supported by the advisory source.", len(installed), label)] = struct{}{}
+			unmatched = fmt.Sprintf("%d OS packages from %s are not supported by the advisory source.", len(installed), label)
 		} else {
 			for index := range installed {
 				installed[index].Ecosystem, installed[index].Release = ecosystem, version
@@ -353,14 +388,20 @@ func (collected *collector) inventory() Inventory {
 			inventory.Packages = append(inventory.Packages, installed...)
 		}
 	}
+	inventory.Contents = contents(release, append(slices.Clone(collected.packages), installed...))
 	inventory.Packages = unique(inventory.Packages)
-	if len(inventory.Packages) == 0 && len(collected.notes) == 0 {
+	if len(inventory.Packages) == 0 && len(collected.notes) == 0 && unmatched == "" {
 		collected.notes["No supported package metadata was found."] = struct{}{}
 	}
 	for note := range collected.notes {
 		inventory.NotAssessed = append(inventory.NotAssessed, note)
 	}
 	sort.Strings(inventory.NotAssessed)
+	inventory.Contents.NotAssessed = slices.Clone(inventory.NotAssessed)
+	if unmatched != "" {
+		inventory.NotAssessed = append(inventory.NotAssessed, unmatched)
+		sort.Strings(inventory.NotAssessed)
+	}
 	return inventory
 }
 

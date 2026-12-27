@@ -1,8 +1,9 @@
-// The search box of the findings page suggests fields and values, and every value
+// The search box of a list suggests fields and values, and every value
 // in the table gets a menu. Both only write the query text that a person can type.
 (() => {
   "use strict";
   const input = document.getElementById("page-search"), list = document.getElementById("query-suggestions");
+  if (!input) return; // The list has no data yet.
   const fields = JSON.parse(document.getElementById("query-fields").textContent || "[]");
   const form = input.form, known = new Map();
   let items = [], selected = -1, asked = 0;

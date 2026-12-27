@@ -64,16 +64,12 @@
 {{end}}
 
 {{define "vulnerabilities"}}
+<div class="toolbar">{{template "image-tabs" .Tabs}}</div>
 {{if not .Scan}}<section class="empty"><h2>Images were not scanned</h2><p>Start the console with <code>kubehunt serve --images</code> to pull the images of your workloads and match their packages against public advisories.</p></section>
 {{else}}
 {{range .Scan.Database.Warnings}}<p class="notice notice-warning">{{text .}}</p>{{end}}
 {{if .Scan.Database.Stale}}<p class="notice notice-warning">The vulnerability data is more than 7 days old. Run <code>kubehunt db update</code>.</p>{{end}}
-<section class="panel"><div class="panel-heading"><h2>Images</h2>{{if not .Scan.Database.UpdatedAt.IsZero}}<span class="secondary">{{.Scan.Database.Source}} data from {{.Scan.Database.UpdatedAt.Format "2006-01-02 15:04"}} UTC</span>{{end}}</div>
-  {{if .Images}}
-  <div class="table-wrap short"><table class="data"><thead><tr><th scope="col">Image</th><th scope="col">System</th><th scope="col" class="number">Packages</th>{{range (index .Images 0).Counts}}<th scope="col" class="number">{{.Label}}</th>{{end}}<th scope="col">Not assessed</th></tr></thead>
-    <tbody>{{range .Images}}<tr><td class="mono"><a class="row-link" href="{{.URL}}">{{text .Reference}}</a></td>{{if not .Packages}}<td>{{text .OS}}</td><td colspan="6">Not assessed</td><td class="wrap">{{text .Error}}{{range .NotAssessed}}{{text .}} {{end}}</td>{{else}}<td>{{text .OS}}</td><td class="number">{{.Packages}}</td>{{range .Counts}}<td class="number">{{.Count}}</td>{{end}}<td class="wrap">{{range .NotAssessed}}{{text .}} {{end}}{{if .Hidden}}{{.Hidden}} without a fix are hidden.{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
-  {{else}}<p class="hint">The scanned workloads use no images.</p>{{end}}
-</section>
+<p class="secondary">{{plural (len .Scan.Images) "image"}} in this scan{{if .Unread}}, and {{.Unread}} of them could not be assessed completely{{end}}. <a href="/images">See what is in the images</a>.{{if not .Scan.Database.UpdatedAt.IsZero}} {{.Scan.Database.Source}} data from {{.Scan.Database.UpdatedAt.Format "2006-01-02 15:04"}} UTC.{{end}}</p>
 <div class="toolbar">{{template "filters" .}}</div>
 <div class="list-layout">
   {{template "facets" .}}
@@ -82,7 +78,7 @@
     <div class="table-wrap"><table class="data">{{template "columns" .}}
       <tbody>{{range .Rows}}<tr {{if .Open}}class="selected"{{end}}><td>{{template "severity" .Severity}}</td><td class="number">{{if .CVSS}}{{printf "%.1f" .CVSS}}{{end}}</td><td class="mono"><a class="row-link" data-panel href="{{.URL}}">{{text .ID}}</a></td><td class="mono">{{text .Package}}</td><td class="mono">{{text .Version}}</td><td class="mono">{{if .FixedVersion}}{{text .FixedVersion}}{{else}}No fix{{end}}</td><td>{{if .KnownExploited}}<strong>Known exploited</strong>{{else if .EPSS}}EPSS {{percent .EPSS}}{{end}}</td><td class="mono">{{text .Image}}</td></tr>{{end}}</tbody>
     </table></div>{{template "pages" .}}
-    {{else if .Total}}{{template "no-match" .}}{{else}}<div class="empty"><h2>No known vulnerabilities in the assessed packages</h2><p>Check the Not assessed column above for images or packages that could not be matched.</p></div>{{end}}
+    {{else if .Total}}{{template "no-match" .}}{{else}}<div class="empty"><h2>No known vulnerabilities in the assessed packages</h2><p>The page <a href="/images?q=severity%3Anot_assessed">Images</a> shows what could not be assessed.</p></div>{{end}}
   </section>
 </div>
 <section class="panel"><h2>Limits of this analysis</h2><ul>{{range .Scan.Limitations}}<li>{{.}}</li>{{end}}</ul></section>

@@ -4,6 +4,7 @@ package supply
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -33,6 +34,7 @@ type Matcher interface {
 	Load(ctx context.Context, ecosystems []string) error
 	Match(packages []image.Package) ([]domain.Vulnerability, int)
 	Notes(packages []image.Package) []string
+	Covers(item image.Package) bool
 	Status() domain.VulnerabilityDatabase
 }
 
@@ -114,33 +116,11 @@ func refKey(ref domain.ResourceReference) string {
 // Scan inventories every image and matches the packages. One failing image is
 // reported as not assessed and does not hide the others.
 func (scanner Scanner) Scan(ctx context.Context, requests []Request) (*domain.ImageScan, error) {
-	result := &domain.ImageScan{Images: make([]domain.ImageReport, len(requests)), Limitations: append([]string(nil), limitations...)}
-	inventories := make([]image.Inventory, len(requests))
-	slots := make(chan struct{}, parallelImages)
-	var wait sync.WaitGroup
-	for index, request := range requests {
-		wait.Go(func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			report := domain.ImageReport{Reference: request.Reference, Digest: request.Digest, Workloads: request.Workloads}
-			inventory, err := scanner.inspect(ctx, request)
-			if err != nil {
-				report.Error = err.Error()
-			} else {
-				inventories[index] = inventory
-				report.OS, report.Packages, report.NotAssessed = inventory.OS, len(inventory.Packages), inventory.NotAssessed
-				if report.Digest == "" {
-					report.Digest = inventory.Digest
-				}
-			}
-			result.Images[index] = report
-		})
+	images, inventories, err := scanner.inventory(ctx, requests)
+	if err != nil {
+		return nil, err
 	}
-	wait.Wait()
-	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("scan images: %w", err)
-	}
-
+	result := &domain.ImageScan{Images: images, Limitations: append([]string(nil), limitations...)}
 	needed := map[string]struct{}{}
 	for _, inventory := range inventories {
 		for _, item := range inventory.Packages {
@@ -163,6 +143,7 @@ func (scanner Scanner) Scan(ctx context.Context, requests []Request) (*domain.Im
 		}
 		vulnerabilities, incomparable := scanner.Database.Match(inventories[index].Packages)
 		report.NotAssessed = append(report.NotAssessed, scanner.Database.Notes(inventories[index].Packages)...)
+		report.Inventory.Unmatched = scanner.unmatched(report.Inventory, inventories[index].Packages)
 		if incomparable > 0 {
 			report.NotAssessed = append(report.NotAssessed, fmt.Sprintf("%d packages have versions that cannot be compared.", incomparable))
 		}
@@ -175,6 +156,59 @@ func (scanner Scanner) Scan(ctx context.Context, requests []Request) (*domain.Im
 		}
 	}
 	return result, nil
+}
+
+// unmatched names the ecosystems of an image that the advisory data says nothing
+// about.
+func (scanner Scanner) unmatched(contents *domain.ImageInventory, packages []image.Package) []string {
+	covered := map[string]bool{}
+	for _, item := range packages {
+		covered[item.Ecosystem] = covered[item.Ecosystem] || scanner.Database.Covers(item)
+	}
+	var result []string
+	for _, item := range contents.Components {
+		if !covered[item.Ecosystem] && !slices.Contains(result, item.Ecosystem) {
+			result = append(result, item.Ecosystem)
+		}
+	}
+	return result
+}
+
+// Contents lists the packages of every image without looking for
+// vulnerabilities, so it needs no advisory data.
+func (scanner Scanner) Contents(ctx context.Context, requests []Request) ([]domain.ImageReport, error) {
+	images, _, err := scanner.inventory(ctx, requests)
+	return images, err
+}
+
+func (scanner Scanner) inventory(ctx context.Context, requests []Request) ([]domain.ImageReport, []image.Inventory, error) {
+	images, inventories := make([]domain.ImageReport, len(requests)), make([]image.Inventory, len(requests))
+	slots := make(chan struct{}, parallelImages)
+	var wait sync.WaitGroup
+	for index, request := range requests {
+		wait.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			report := domain.ImageReport{Reference: request.Reference, Digest: request.Digest, Workloads: request.Workloads}
+			inventory, err := scanner.inspect(ctx, request)
+			if err != nil {
+				report.Error = err.Error()
+			} else {
+				inventories[index] = inventory
+				report.OS, report.Packages, report.NotAssessed = inventory.OS, len(inventory.Packages), inventory.NotAssessed
+				report.Inventory = &inventory.Contents
+				if report.Digest == "" {
+					report.Digest = inventory.Digest
+				}
+			}
+			images[index] = report
+		})
+	}
+	wait.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, nil, fmt.Errorf("read images: %w", err)
+	}
+	return images, inventories, nil
 }
 
 func (scanner Scanner) inspect(ctx context.Context, request Request) (image.Inventory, error) {

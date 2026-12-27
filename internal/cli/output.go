@@ -43,6 +43,10 @@ func ExitCode(err error) int {
 	if errors.As(err, &ThresholdError{}) {
 		return exitThreshold
 	}
+	var status StatusError
+	if errors.As(err, &status) {
+		return status.Code
+	}
 	return exitError
 }
 

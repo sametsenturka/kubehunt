@@ -178,7 +178,7 @@ func (contract contract) answer(method, path string, answer *httptest.ResponseRe
 func TestAPIDocumentListsEveryRoute(t *testing.T) {
 	contract := readContract(t)
 	routes := map[string]bool{}
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes, imageRoutes) {
 		operation := contract.operation(route.method, "/"+route.pattern)
 		if operation == nil {
 			t.Errorf("%s %s is not in the document", route.method, route.pattern)
@@ -207,12 +207,12 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Helper()
 		address, _, _ := strings.Cut(path, "?")
 		pattern := address
-		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/", "/asset-risk/", "/assets/", "/rules/", "/connections/", "/signals/", "/signal-exceptions/"} {
+		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/", "/asset-risk/", "/assets/", "/rules/", "/connections/", "/signals/", "/signal-exceptions/", "/images/"} {
 			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" && address != "/monitors/preview" && address != "/rules/try" && address != "/rules/import" {
 				pattern = resource + "{id}"
 			}
 		}
-		if parts := strings.Split(address, "/"); (parts[1] == "cases" || parts[1] == "asset-risk" || parts[1] == "assets" || parts[1] == "connections" || parts[1] == "signals" || parts[1] == "findings" && parts[len(parts)-1] == "tickets") && len(parts) > 3 {
+		if parts := strings.Split(address, "/"); (parts[1] == "cases" || parts[1] == "asset-risk" || parts[1] == "assets" || parts[1] == "connections" || parts[1] == "signals" || parts[1] == "images" || parts[1] == "findings" && parts[len(parts)-1] == "tickets") && len(parts) > 3 {
 			parts[2] = "{id}"
 			if len(parts) > 4 {
 				parts[4] = "{task}"
@@ -315,6 +315,13 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 	ask(http.MethodPost, "/signals/1/status", `{"status":"closed","reason":"expected","note":"Planned"}`, "If-Match", `"1"`)
 	ask(http.MethodPost, "/signals/1/status", `{"status":"open"}`, "If-Match", `"1"`)
 	first(read("/detections"))
+	image := first(read("/images?q=severity:>=low&limit=1"))
+	contents := fmt.Sprint("/images/", image["id"])
+	read(contents)
+	for _, path := range []string{contents + "/sbom", contents + "/sbom?format=spdx&vulnerabilities=yes", contents + "/sbom?format=word", "/images/99999", "/images/99999/sbom", "/images?sort=color", "/images?sort=risk&order=asc&cursor=2", "/packages/places?type=npm&name=module-0", "/packages/places"} {
+		read(path)
+	}
+	first(read("/packages?sort=images&limit=2"))
 	first(read("/audit-logs"))
 	first(read("/signal-exceptions"))
 	rest, _ := ask(http.MethodPost, "/signal-exceptions", `{"name":"Backup","identities":["system:serviceaccount:velero:*"],"rules":["KDET-003"]}`).(object)
@@ -539,7 +546,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 func TestAPIDocumentNamesEveryParameter(t *testing.T) {
 	_, people := newAccounts(t, everyone)
 	contract := readContract(t)
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes, imageRoutes) {
 		if route.method != http.MethodGet || route.pattern == "openapi.json" {
 			continue
 		}

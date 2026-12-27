@@ -3,8 +3,10 @@ package machine
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
@@ -89,4 +91,33 @@ func (JSON) Render(writer io.Writer, result domain.ScanResult) error {
 		return fmt.Errorf("render JSON report: %w", err)
 	}
 	return nil
+}
+
+// maxReportBytes is more than the largest cluster needs.
+const maxReportBytes = 1 << 30
+
+// ErrNotReport means that the text is JSON, but not a report of KubeHunt.
+var ErrNotReport = errors.New("this is not a JSON report of KubeHunt; make one with --output json")
+
+// Read loads a report that JSON wrote. The report leaves out the objects of the
+// cluster, so the result has none either.
+func Read(reader io.Reader) (domain.ScanResult, string, error) {
+	var input document
+	if err := json.NewDecoder(io.LimitReader(reader, maxReportBytes)).Decode(&input); err != nil {
+		return domain.ScanResult{}, "", fmt.Errorf("read the report: %w", err)
+	}
+	if input.Tool.Name != "kubehunt" || input.SchemaVersion == "" || input.Findings == nil {
+		return domain.ScanResult{}, "", ErrNotReport
+	}
+	if major, _, _ := strings.Cut(input.SchemaVersion, "."); major != "1" {
+		return domain.ScanResult{}, "", fmt.Errorf("this version of KubeHunt cannot read a report with the schema version %s", input.SchemaVersion)
+	}
+	result := domain.ScanResult{
+		Findings: input.Findings, Coverage: input.Coverage, Workloads: input.Workloads, Network: input.Network, Images: input.Images, Code: input.Code, Insights: input.Insights,
+	}
+	result.State.Gaps = input.Gaps
+	if input.Cluster != nil {
+		result.State.Cluster = domain.ClusterMetadata{Name: input.Cluster.Name, Context: input.Cluster.Context, NamespaceScope: input.Cluster.Namespaces, StartedAt: input.Cluster.StartedAt, EndedAt: input.Cluster.EndedAt}
+	}
+	return result, input.Tool.Version, nil
 }

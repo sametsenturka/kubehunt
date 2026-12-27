@@ -262,3 +262,9 @@ func displayClusterName(metadata domain.ClusterMetadata) string {
 	}
 	return metadata.Context
 }
+
+// ImageContents lists the packages of images without looking for
+// vulnerabilities.
+func ImageContents(ctx context.Context, source image.Source, requests []supply.Request) ([]domain.ImageReport, error) {
+	return supply.Scanner{Source: source}.Contents(ctx, requests)
+}

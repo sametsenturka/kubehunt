@@ -25,7 +25,7 @@ var resultPages = map[string]resultPage{
 	"/attack-paths":    {page: page{name: "paths", title: "Attack paths", description: "Chains of configuration that lead from an entry point to a sensitive permission."}},
 	"/coverage":        {page: page{name: "coverage", title: "Coverage", description: "What this scan assessed, and what it could not see."}, view: coveragePage},
 	"/network":         {page: page{name: "network", title: "Network map", description: "Connections that NetworkPolicy permits. This is policy intent, not observed traffic."}, view: networkPage},
-	"/vulnerabilities": {page: page{name: "vulnerabilities", title: "Images and packages", description: "Known vulnerabilities in the images that workloads run."}, view: vulnerabilitiesPage},
+	"/vulnerabilities": {page: page{name: "vulnerabilities", title: "Vulnerabilities", description: "Known vulnerabilities in the images that workloads run."}, view: vulnerabilitiesPage},
 	"/code":            {page: page{name: "code", title: "Code security", description: "Issues in source code, Dockerfiles, and Kubernetes manifests."}, whole: true, view: codePage},
 	"/insights":        {page: page{name: "insights", title: "Unusual settings", description: "Configuration that is unusual within this cluster. Insights never change findings."}, view: insightsPage},
 	"/inventory":       {page: page{name: "inventory", title: "Inventory", description: "Objects collected during this scan."}, whole: true, view: inventoryPage},
@@ -273,16 +273,12 @@ type vulnerabilityRow struct {
 	Open      bool
 }
 
-type imageRow struct {
-	domain.ImageReport
-	Counts []bar
-	URL    string
-}
-
 type vulnerabilitiesView struct {
 	listing
-	Scan   *domain.ImageScan
-	Images []imageRow
+	Tabs []sortLink
+	Scan *domain.ImageScan
+	// Unread counts the images that were not assessed completely.
+	Unread int
 	Rows   []vulnerabilityRow
 	Open   *vulnerabilityRow
 	Close  string
@@ -291,32 +287,20 @@ type vulnerabilitiesView struct {
 var vulnerabilitySeverities = []domain.Severity{domain.SeverityCritical, domain.SeverityHigh, domain.SeverityMedium, domain.SeverityLow, domain.SeverityUnknown}
 
 func vulnerabilitiesPage(result *domain.ScanResult, raw url.Values) any {
-	view := vulnerabilitiesView{Scan: result.Images}
+	view := vulnerabilitiesView{Scan: result.Images, Tabs: imageTabs("/vulnerabilities", func(path string) string { return path })}
 	if result.Images == nil {
 		return view
 	}
 	query := parseQuery("/vulnerabilities", raw, "q", "severity", "exploited", "fix", "ecosystem", "image", "sort", "page", "open")
 	var rows []vulnerabilityRow
 	for _, image := range result.Images.Images {
-		counts := map[domain.Severity]int{}
 		for _, item := range image.Vulnerabilities {
-			counts[item.Severity]++
 			rows = append(rows, vulnerabilityRow{Vulnerability: item, Image: image.Reference, Workloads: image.Workloads})
 		}
-		entry := imageRow{ImageReport: image, URL: pageQuery{path: "/vulnerabilities", values: url.Values{"image": {image.Reference}}}.String()}
-		for _, severity := range vulnerabilitySeverities {
-			entry.Counts = append(entry.Counts, bar{Label: capitalize(string(severity)), Class: string(severity), Count: counts[severity]})
+		if image.Error != "" || len(image.NotAssessed) > 0 {
+			view.Unread++
 		}
-		view.Images = append(view.Images, entry)
 	}
-	slices.SortStableFunc(view.Images, func(left, right imageRow) int {
-		for index := range left.Counts {
-			if order := cmp.Compare(right.Counts[index].Count, left.Counts[index].Count); order != 0 {
-				return order
-			}
-		}
-		return cmp.Compare(left.Reference, right.Reference)
-	})
 	yesNo := func(value bool) []string {
 		if value {
 			return []string{"yes"}

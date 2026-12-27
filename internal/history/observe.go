@@ -186,6 +186,10 @@ func observeImages(result domain.ScanResult, owners *ownership.Index, exposed ma
 		for _, workload := range image.Workloads {
 			byNamespace[workload.Namespace] = append(byNamespace[workload.Namespace], workload)
 		}
+		if len(image.Workloads) == 0 {
+			// An image that was scanned by itself runs nowhere yet.
+			byNamespace[""] = nil
+		}
 		name := domain.Repository(image.Reference)
 		for namespace, workloads := range byNamespace {
 			public := false

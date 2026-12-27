@@ -47,7 +47,7 @@ var FindingSchema = &query.Schema{
 		{Name: "exposed", Label: "Internet exposed", Help: "Whether the workload can be reached from outside.", Type: query.Bool, Column: "f.exposed", Facet: true, Values: []string{"yes", "no"}},
 		{Name: "critical_asset", Label: "Critical asset", Help: "Whether the finding is on an asset that the organization depends on.", Type: query.Bool, Column: "f.critical_asset", Facet: true, Values: []string{"yes", "no"}},
 		{Name: "signal", Label: "Attack signal", Help: "Whether an open signal from the audit log is about the same identity or workload.", Type: query.Bool, Column: "f.signaled", Facet: true, Decision: true, Values: []string{"yes", "no"}},
-		{Name: "exploited", Label: "Known exploited", Help: "Whether the vulnerability is in the KEV catalog.", Type: query.Bool, Column: "f.exploited", Facet: true, Values: []string{"yes", "no"}},
+		{Name: "exploited", Alias: "kev", Label: "Known exploited", Help: "Whether the vulnerability is in the KEV catalog.", Type: query.Bool, Column: "f.exploited", Facet: true, Values: []string{"yes", "no"}},
 		{Name: "fix", Label: "Fix available", Help: "Whether a fixed package version exists.", Type: query.Bool, Column: "f.fix_available", Facet: true, Values: []string{"yes", "no"}},
 		{Name: "rule", Label: "Rule", Help: "The rule or vulnerability ID.", Column: "f.rule", Facet: true, Sort: true},
 		{Name: "title", Label: "Title", Help: "The title of the finding.", Column: "f.title", Sort: true},

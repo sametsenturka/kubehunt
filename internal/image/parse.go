@@ -17,15 +17,15 @@ func scanner(content []byte) *bufio.Scanner {
 // source package that produced a binary package.
 func parseAPK(content []byte, file string) []Package {
 	var result []Package
-	var name, version, origin string
+	var name, version, origin, architecture string
 	flush := func() {
 		if name != "" && version != "" {
 			if origin == "" {
 				origin = name
 			}
-			result = append(result, Package{Name: origin, Installed: name, Version: version, Path: file})
+			result = append(result, Package{Name: origin, Installed: name, Version: version, Path: file, Architecture: architecture, Binary: version})
 		}
-		name, version, origin = "", "", ""
+		name, version, origin, architecture = "", "", "", ""
 	}
 	lines := scanner(content)
 	for lines.Scan() {
@@ -45,6 +45,8 @@ func parseAPK(content []byte, file string) []Package {
 			version = value
 		case "o":
 			origin = value
+		case "A":
+			architecture = value
 		}
 	}
 	flush()
@@ -68,7 +70,7 @@ func parseDPKG(content []byte, file string) []Package {
 					version = strings.TrimSuffix(rest, ")")
 				}
 			}
-			result = append(result, Package{Name: source, Installed: fields["Package"], Version: version, Path: file})
+			result = append(result, Package{Name: source, Installed: fields["Package"], Version: version, Path: file, Architecture: fields["Architecture"], Binary: fields["Version"]})
 		}
 		fields = map[string]string{}
 	}

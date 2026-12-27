@@ -101,6 +101,13 @@ func (console *console) routeTable() []route {
 		{post, "/downtimes/{id}/delete", auth.Configure, "downtime.delete", (*visit).handleDeleteDowntime},
 
 		{get, "/catalog", auth.View, "", (*visit).handleCatalog},
+		{get, imagesPath, auth.View, "", (*visit).handleImages},
+		{get, imagesPath + "/suggest", auth.View, "", (*visit).handleImageSuggest},
+		{get, imagesPath + "/{id}", auth.View, "", (*visit).handleImage},
+		{get, imagesPath + "/{id}/sbom", auth.View, "", (*visit).handleImageSBOM},
+		{get, packagesPath, auth.View, "", (*visit).handlePackages},
+		{get, packagesPath + "/suggest", auth.View, "", (*visit).handlePackageSuggest},
+		{get, packagesPath + "/package", auth.View, "", (*visit).handlePackage},
 		{get, "/catalog/suggest", auth.View, "", (*visit).handleAssetSuggest},
 		{get, "/catalog/{id}", auth.View, "", (*visit).handleAsset},
 		{post, "/catalog/{id}/owner", auth.Triage, "asset.own", (*visit).handleSetOwner},
@@ -251,7 +258,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes, imageRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

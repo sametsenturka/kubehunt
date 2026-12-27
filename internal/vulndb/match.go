@@ -103,6 +103,17 @@ func (database *Database) Notes(packages []image.Package) []string {
 	return result
 }
 
+// Covers reports whether the loaded data knows the ecosystem and the release of
+// a package.
+func (database *Database) Covers(item image.Package) bool {
+	index := database.indexes[item.Ecosystem]
+	if index == nil || item.Release == "" {
+		return index != nil
+	}
+	_, known := index.Releases[item.Release]
+	return known
+}
+
 // Less orders by priority, then by stable identifiers.
 func Less(left, right domain.Vulnerability) bool {
 	return cmp.Or(cmp.Compare(right.Priority, left.Priority), cmp.Compare(right.CVSS, left.CVSS), cmp.Compare(left.ID, right.ID), cmp.Compare(left.Package, right.Package), cmp.Compare(left.Version, right.Version), cmp.Compare(left.Path, right.Path)) < 0

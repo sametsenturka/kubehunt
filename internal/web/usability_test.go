@@ -103,11 +103,15 @@ func TestEveryPageRendersWithAndWithoutOptionalModules(t *testing.T) {
 		give(t, d, result)
 		for _, route := range d.console.routes {
 			path := strings.TrimSuffix(route.pattern, "{$}")
-			if route.method != http.MethodGet || strings.ContainsAny(path, "{.") || strings.HasPrefix(path, "/login") || strings.HasPrefix(path, apiPrefix) || slices.Contains([]string{"/healthz", "/metrics", "/findings/suggest", "/catalog/suggest", "/signals/suggest", "/scans/compare", "/dashboards/rotate", "/workflows/snapshot", "/workflows/status", "/findings/change", "/settings/channels/new", "/settings/connections/new", "/investigations/new", "/rules/export"}, path) {
+			if route.method != http.MethodGet || strings.ContainsAny(path, "{.") || strings.HasPrefix(path, "/login") || strings.HasPrefix(path, apiPrefix) || slices.Contains([]string{"/healthz", "/metrics", "/findings/suggest", "/catalog/suggest", "/signals/suggest", "/images/suggest", "/packages/suggest", "/packages/package", "/scans/compare", "/dashboards/rotate", "/workflows/snapshot", "/workflows/status", "/findings/change", "/settings/channels/new", "/settings/connections/new", "/investigations/new", "/rules/export"}, path) {
 				continue
 			}
-			if body := get(path); !strings.Contains(body, "</html>") {
+			body := get(path)
+			if !strings.Contains(body, "</html>") {
 				t.Errorf("%s %s is cut off", name, path)
+			}
+			if strings.Contains(body, `id="query-suggestions"`) && !strings.Contains(body, "/static/search.js") {
+				t.Errorf("%s suggests nothing in its search box", path)
 			}
 		}
 		id := "none"

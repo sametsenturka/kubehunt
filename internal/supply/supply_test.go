@@ -60,6 +60,7 @@ func (fakeDatabase) Match([]image.Package) ([]domain.Vulnerability, int) {
 	return []domain.Vulnerability{{ID: "CVE-1", FixedVersion: "2"}, {ID: "CVE-2"}}, 0
 }
 func (fakeDatabase) Notes([]image.Package) []string       { return []string{"release note"} }
+func (fakeDatabase) Covers(image.Package) bool            { return true }
 func (fakeDatabase) Status() domain.VulnerabilityDatabase { return domain.VulnerabilityDatabase{} }
 
 func TestScanKeepsOtherImagesWhenOneFails(t *testing.T) {
