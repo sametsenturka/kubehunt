@@ -86,6 +86,8 @@ type FindingQuery struct {
 	// IDs limits the findings to a list. Nil means every finding.
 	IDs []string
 	Now time.Time
+	// scans limits the findings to what these scans opened or reopened.
+	scans []int64
 }
 
 func (selection FindingQuery) conditions() conditions {
@@ -96,6 +98,9 @@ func (selection FindingQuery) conditions() conditions {
 	}
 	if selection.IDs != nil {
 		conditions.add("f.id IN (SELECT value FROM json_each(?))", list(selection.IDs))
+	}
+	if selection.scans != nil {
+		conditions.add("f.id IN (SELECT finding_id FROM finding_events WHERE type IN ('opened', 'reopened') AND scan_id IN (SELECT value FROM json_each(?)))", encode(selection.scans))
 	}
 	if !selection.Query.Empty() {
 		expression, arguments := selection.Query.SQL(selection.Now)

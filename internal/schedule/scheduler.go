@@ -69,6 +69,24 @@ func Retry(period time.Duration, failures int) time.Duration {
 	return min(wait, longestRetry)
 }
 
+// Late reports whether the last complete scan of a target is older than two
+// periods of its most frequent schedule. A target without a schedule or without
+// a scan is not late.
+func Late(schedules []store.Schedule, target string, last, now time.Time) bool {
+	shortest := time.Duration(0)
+	for _, item := range schedules {
+		if item.Target != target || !item.Enabled {
+			continue
+		}
+		if expression, err := Parse(item.Expression, item.Timezone); err == nil {
+			if period := expression.Period(now); shortest == 0 || period < shortest {
+				shortest = period
+			}
+		}
+	}
+	return shortest > 0 && !last.IsZero() && now.Sub(last) > 2*shortest
+}
+
 // Loop starts due scans until the context ends, and then waits for the scans
 // that it started.
 func (scheduler *Scheduler) Loop(ctx context.Context) {
