@@ -3,7 +3,7 @@
   "info": {
     "title": "KubeHunt API",
     "version": "1",
-    "description": "Read findings, scans, changes, and analytics, work on findings, start scans, and manage dashboards, rules, and targets. Version 1 only gains fields, so ignore fields that you do not know."
+    "description": "Read findings, scans, changes, and analytics, work on findings and cases, start scans, and manage dashboards, rules, and targets. Version 1 only gains fields, so ignore fields that you do not know."
   },
   "servers": [
     {
@@ -430,6 +430,629 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/cases": {
+      "get": {
+        "operationId": "listCases",
+        "summary": "Cases, newest first",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Repeat it for more than one.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "in_progress",
+                  "waiting",
+                  "closed"
+                ]
+              }
+            },
+            "explode": true
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "description": "Only this priority.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "P1",
+                "P2",
+                "P3",
+                "P4",
+                "P5"
+              ]
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "description": "Only this team.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "Only this owner.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "finding",
+            "in": "query",
+            "description": "Only cases with this finding.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A part of the title, or a number such as KH-12.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Case"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCase",
+        "summary": "Open a case",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/cases/{id}": {
+      "get": {
+        "operationId": "getCase",
+        "summary": "One case with its plan and timeline",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeCase",
+        "summary": "Change or close a case",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/cases/{id}/findings": {
+      "post": {
+        "operationId": "addCaseFindings",
+        "summary": "Add findings to a case",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseFindings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/cases/{id}/notes": {
+      "post": {
+        "operationId": "addCaseNote",
+        "summary": "Write a note",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseNoteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/cases/{id}/tasks": {
+      "post": {
+        "operationId": "addCaseTask",
+        "summary": "Add a task",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseTaskInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseTask"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/cases/{id}/tasks/{task}": {
+      "patch": {
+        "operationId": "changeCaseTask",
+        "summary": "Change a task",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The ID of the task."
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseTaskChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseTask"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/plans": {
+      "get": {
+        "operationId": "listPlans",
+        "summary": "Response plans",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Plan"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
                 }
               }
             }
@@ -2045,6 +2668,714 @@
       }
     },
     "schemas": {
+      "CaseTask": {
+        "type": "object",
+        "description": "One step of the plan of a case.",
+        "required": [
+          "id",
+          "phase",
+          "title",
+          "needs_note",
+          "status",
+          "owner",
+          "note",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "needs_note": {
+            "type": "boolean",
+            "description": "The task cannot be done without a note."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "done"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag of the task."
+          },
+          "done_by": {
+            "type": "string"
+          },
+          "done_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CaseTaskInput": {
+        "type": "object",
+        "description": "A new task.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "phase": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "owner": {
+            "type": "string"
+          },
+          "needs_note": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CaseTaskChange": {
+        "type": "object",
+        "description": "What to change. A field that is missing stays as it is.",
+        "required": [],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "done"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        }
+      },
+      "CaseNote": {
+        "type": "object",
+        "description": "A note with its earlier texts.",
+        "required": [
+          "id",
+          "version",
+          "actor",
+          "at",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text": {
+            "type": "string"
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "The texts before the last edit, the oldest first."
+            }
+          }
+        }
+      },
+      "CaseEvent": {
+        "type": "object",
+        "description": "One step in the timeline. Nobody can change it.",
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseAsset": {
+        "type": "object",
+        "description": "An object that belongs to the case.",
+        "required": [
+          "cluster_id",
+          "cluster",
+          "object",
+          "namespace",
+          "team"
+        ],
+        "properties": {
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          }
+        }
+      },
+      "Case": {
+        "type": "object",
+        "description": "Findings that people solve together.",
+        "required": [
+          "number",
+          "id",
+          "title",
+          "summary",
+          "priority",
+          "status",
+          "resolution",
+          "explanation",
+          "owner",
+          "team",
+          "version",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "watchers",
+          "findings",
+          "open_findings",
+          "tasks",
+          "tasks_done",
+          "ready_to_close"
+        ],
+        "properties": {
+          "number": {
+            "type": "string",
+            "description": "How people name the case, such as KH-12."
+          },
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4",
+              "P5"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "waiting",
+              "closed"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "",
+              "fixed",
+              "accepted",
+              "false_alarm",
+              "duplicate",
+              "other"
+            ]
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag."
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "watchers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "findings": {
+            "type": "integer"
+          },
+          "open_findings": {
+            "type": "integer",
+            "description": "Linked findings that no scan resolved."
+          },
+          "tasks": {
+            "type": "integer"
+          },
+          "tasks_done": {
+            "type": "integer"
+          },
+          "ready_to_close": {
+            "type": "boolean",
+            "description": "Scans resolved every linked finding. KubeHunt never closes a case."
+          }
+        }
+      },
+      "CaseDetail": {
+        "type": "object",
+        "description": "A case with everything in it.",
+        "required": [
+          "number",
+          "id",
+          "title",
+          "summary",
+          "priority",
+          "status",
+          "resolution",
+          "explanation",
+          "owner",
+          "team",
+          "version",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "watchers",
+          "findings",
+          "open_findings",
+          "tasks",
+          "tasks_done",
+          "ready_to_close",
+          "finding_ids",
+          "hidden_findings",
+          "assets",
+          "plan",
+          "notes",
+          "events"
+        ],
+        "properties": {
+          "number": {
+            "type": "string",
+            "description": "How people name the case, such as KH-12."
+          },
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4",
+              "P5"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "waiting",
+              "closed"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "",
+              "fixed",
+              "accepted",
+              "false_alarm",
+              "duplicate",
+              "other"
+            ]
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag."
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "watchers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "findings": {
+            "type": "integer"
+          },
+          "open_findings": {
+            "type": "integer",
+            "description": "Linked findings that no scan resolved."
+          },
+          "tasks": {
+            "type": "integer"
+          },
+          "tasks_done": {
+            "type": "integer"
+          },
+          "ready_to_close": {
+            "type": "boolean",
+            "description": "Scans resolved every linked finding. KubeHunt never closes a case."
+          },
+          "finding_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only findings that the key can see."
+          },
+          "hidden_findings": {
+            "type": "integer",
+            "description": "How many more there are."
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseAsset"
+            }
+          },
+          "plan": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseTask"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseNote"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseEvent"
+            }
+          }
+        }
+      },
+      "CaseInput": {
+        "type": "object",
+        "description": "What to store.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4",
+              "P5"
+            ],
+            "default": "P3"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "watchers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "finding_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000
+          },
+          "plan_id": {
+            "type": "integer",
+            "description": "Copy the tasks of this plan."
+          }
+        }
+      },
+      "CaseChange": {
+        "type": "object",
+        "description": "What to change. A field that is missing stays as it is.",
+        "required": [],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2",
+              "P3",
+              "P4",
+              "P5"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "waiting",
+              "closed"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "accepted",
+              "false_alarm",
+              "duplicate",
+              "other"
+            ],
+            "description": "Necessary to close the case."
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 4000,
+            "description": "Necessary to close the case."
+          },
+          "owner": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": "string",
+            "description": "A time, or an empty text for no date."
+          },
+          "watchers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Close the case although findings are open. They stay open."
+          }
+        }
+      },
+      "CaseFindings": {
+        "type": "object",
+        "description": "Findings to add. If the key cannot change one of them, nothing changes.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          }
+        }
+      },
+      "CaseAdded": {
+        "type": "object",
+        "description": "What was added.",
+        "required": [
+          "added"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "description": "Findings that were not in the case before."
+          }
+        }
+      },
+      "CaseNoteInput": {
+        "type": "object",
+        "description": "A new note.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        }
+      },
+      "Plan": {
+        "type": "object",
+        "description": "A template for the tasks of a case.",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "tasks",
+          "version",
+          "updated_by"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One step.",
+              "required": [
+                "phase",
+                "title"
+              ],
+              "properties": {
+                "phase": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "needs_note": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "version": {
+            "type": "integer"
+          },
+          "updated_by": {
+            "type": "string"
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "description": "An error as RFC 9457 defines it.",

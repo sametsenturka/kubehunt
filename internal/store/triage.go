@@ -348,12 +348,23 @@ func (tx *Tx) AdvanceTargets() (int64, error) {
 	return late + soon, err
 }
 
-// unassign removes a person who no longer exists from every finding.
+// unassign removes a person who no longer exists from every finding
+// and case.
 func (tx *Tx) unassign(username string) error {
 	if err := tx.exec(`DELETE FROM finding_decisions WHERE field = 'assignee' AND finding_id IN (SELECT id FROM findings WHERE assignee = ?)`, username); err != nil {
 		return err
 	}
-	return tx.exec(`UPDATE findings SET assignee = '', version = version + 1 WHERE assignee = ?`, username)
+	for _, statement := range []string{
+		`UPDATE findings SET assignee = '', version = version + 1 WHERE assignee = ?`,
+		`UPDATE cases SET owner = '', version = version + 1 WHERE owner = ?`,
+		`UPDATE case_tasks SET owner = '', version = version + 1 WHERE owner = ?`,
+		`DELETE FROM case_watchers WHERE username = ?`,
+	} {
+		if err := tx.exec(statement, username); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // StillFound returns the findings that someone marked as done before the scan

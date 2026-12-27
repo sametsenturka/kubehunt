@@ -57,8 +57,10 @@ func grants(binding store.Binding, permission Permission) bool {
 
 // Principal is who sent a request.
 type Principal struct {
-	Actor    store.Actor
-	UserID   int64
+	Actor  store.Actor
+	UserID int64
+	// Username is the person, also behind an API key. It is empty without accounts.
+	Username string
 	Bindings []store.Binding
 	Teams    []string
 	// KeyScopes limits an API key. It is nil for a person in a browser.

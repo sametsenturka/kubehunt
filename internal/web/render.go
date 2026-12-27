@@ -86,7 +86,7 @@ func valueLabel(field, value string) string {
 		return stateLabel(value)
 	case "source":
 		return map[string]string{store.SourcePosture: "Configuration", store.SourceVulnerability: "Vulnerability", store.SourceCode: "Code", store.SourcePath: "Attack path"}[value]
-	case "status", "disposition", "mute_reason":
+	case "status", "disposition", "mute_reason", "case_status", "resolution":
 		return capitalize(strings.ReplaceAll(value, "_", " "))
 	case "target":
 		return map[string]string{store.DueLate: "Past target", store.DueSoon: "Due soon", store.DueOnTime: "On time", store.DuePaused: "Paused by a mute", store.DueWaiting: "Waiting for a fix", store.DueNone: "No target"}[value]

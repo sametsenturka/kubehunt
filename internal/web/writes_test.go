@@ -66,6 +66,24 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 		{route: "PATCH " + apiPrefix + "findings/{id}", path: apiPrefix + "findings/" + finding, json: `{"status":"fixing"}`, headers: []string{"If-Match", "VERSION"}},
 		{route: apiPrefix + "findings/changes", json: `{"ids":["` + finding + `"],"change":{"status":"waiting"}}`},
 		{route: apiPrefix + "findings/changes/{id}/undo", path: apiPrefix + "findings/changes/3/undo", json: "{}"},
+		{route: "/cases", form: url.Values{"id": {finding}, "title": {"First"}, "summary": {secret}, "plan": {"1"}}},
+		{route: "/cases/add", form: url.Values{"id": {finding}, "case": {"1"}}},
+		{route: "/cases/{id}/notes", path: "/cases/1/notes", form: url.Values{"text": {secret}}},
+		{route: "/cases/{id}/tasks", path: "/cases/1/tasks", form: url.Values{"title": {"Call the owner"}}},
+		{route: "/cases/{id}/tasks/{task}", path: "/cases/1/tasks/1", form: url.Values{"status": {"in_progress"}, "version": {"1"}, "note": {secret}}},
+		{route: "/cases/{id}/plan", path: "/cases/1/plan", form: url.Values{"plan": {"2"}}},
+		{route: "/cases/{id}/assets", path: "/cases/1/assets", form: url.Values{"cluster": {items[0].ClusterID}, "object": {"Deployment/shop/web"}, "remove": {"yes"}}},
+		{route: "/cases/{id}", path: "/cases/1", form: url.Values{"version": {"1"}, "status": {"waiting"}, "summary": {secret}}},
+		{route: "/cases/{id}/findings/remove", path: "/cases/1/findings/remove", form: url.Values{"finding": {finding}}},
+		{route: apiPrefix + "cases", json: `{"title":"Second","summary":"` + secret + `"}`},
+		{route: apiPrefix + "cases/{id}/findings", path: apiPrefix + "cases/2/findings", json: `{"ids":["` + finding + `"]}`},
+		{route: apiPrefix + "cases/{id}/notes", path: apiPrefix + "cases/2/notes", json: `{"text":"` + secret + `"}`},
+		{route: apiPrefix + "cases/{id}/tasks", path: apiPrefix + "cases/2/tasks", json: `{"title":"Call"}`},
+		{route: "PATCH " + apiPrefix + "cases/{id}/tasks/{task}", path: apiPrefix + "cases/2/tasks/LAST", json: `{"status":"done"}`, headers: []string{"If-Match", `"1"`}},
+		{route: "PATCH " + apiPrefix + "cases/{id}", path: apiPrefix + "cases/2", json: `{"status":"closed","resolution":"other","explanation":"` + secret + `","confirm":true}`, headers: []string{"If-Match", `"1"`}},
+		{route: "/plans", form: url.Values{"name": {"Mine"}, "phase": {"", ""}, "task": {"Look", ""}, "needs_note": {"no", "no"}}},
+		{route: "/plans/{id}", path: "/plans/1", form: url.Values{"name": {"Changed"}, "phase": {""}, "task": {"Look"}, "needs_note": {"yes"}, "version": {"1"}}},
+		{route: "/plans/{id}/delete", path: "/plans/1/delete"},
 		{route: "/automation", form: url.Values{"kind": {"tag"}, "name": {"First"}, "q": {"severity:critical"}, "tags": {"seen"}}},
 		{route: apiPrefix + "automation", json: `{"kind":"tag","name":"Second","query":"severity:critical","action":{"tags":["seen"]}}`},
 		{route: "/automation/order", form: url.Values{"kind": {"tag"}, "order": {"2,1"}}},
@@ -136,6 +154,13 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 				t.Fatal(groups, err)
 			}
 			path = strings.Replace(path, "GROUP", fmt.Sprint(groups[0].ID), 1)
+		}
+		if strings.Contains(path, "LAST") {
+			tasks, err := console.database.CaseTasks(t.Context(), 2)
+			if err != nil || len(tasks) != 1 {
+				t.Fatal(tasks, err)
+			}
+			path = strings.Replace(path, "LAST", fmt.Sprint(tasks[0].ID), 1)
 		}
 		console.scans.Wait()
 		var answer *httptest.ResponseRecorder

@@ -58,6 +58,28 @@ func payload(value any) json.RawMessage {
 	return data
 }
 
+func postureKey(rule string, resource domain.ResourceReference, evidence []domain.Evidence, path []domain.AttackPathStep) string {
+	source, location := store.SourcePosture, locations(evidence)
+	if len(path) > 0 {
+		steps := []string{pathNode(path[0].From)}
+		for _, step := range path {
+			steps = append(steps, step.Relationship, pathNode(step.To))
+		}
+		source, location = store.SourcePath, strings.Join(steps, "\n")
+	}
+	return key(source, rule, store.ObjectName(resource.Kind, resource.Namespace, resource.Name), location)
+}
+
+// PathIDs returns the ID of an attack path in a cluster, and then the IDs of the
+// findings that support it.
+func PathIDs(cluster string, path domain.Finding) []string {
+	ids := []string{findingID(cluster, postureKey(path.RuleID, path.Resource, path.Evidence, path.AttackPath))}
+	for _, item := range path.SupportingFindings {
+		ids = append(ids, findingID(cluster, postureKey(item.RuleID, item.Resource, item.Evidence, nil)))
+	}
+	return ids
+}
+
 // repository removes the tag and the digest from an image reference. A new tag
 // of the same image is the same object.
 func repository(reference string) string {
@@ -107,16 +129,10 @@ func observe(result domain.ScanResult, owners *ownership.Index) []store.Finding 
 		if finding.RiskScore != nil {
 			item.Risk = finding.RiskScore.Score
 		}
-		location := locations(finding.Evidence)
 		if len(finding.AttackPath) > 0 {
 			item.Source = store.SourcePath
-			steps := []string{pathNode(finding.AttackPath[0].From)}
-			for _, step := range finding.AttackPath {
-				steps = append(steps, step.Relationship, pathNode(step.To))
-			}
-			location = strings.Join(steps, "\n")
 		}
-		item.Key = key(item.Source, item.Rule, item.Object, location)
+		item.Key = postureKey(finding.RuleID, resource, finding.Evidence, finding.AttackPath)
 		index, added := add(item)
 		if added {
 			copied := finding

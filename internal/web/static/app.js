@@ -105,10 +105,10 @@
   // The selection of several findings.
   const pick = document.querySelector("[data-pick]");
   if (pick) {
-    const boxes = [...document.querySelectorAll('input[form="pick"]')], all = document.querySelector("[data-pick-all]"), button = pick.querySelector("button"), text = pick.querySelector("[data-picked]"), empty = text.textContent;
+    const boxes = [...document.querySelectorAll('input[form="pick"]')], all = document.querySelector("[data-pick-all]"), buttons = pick.querySelectorAll("button"), text = pick.querySelector("[data-picked]"), empty = text.textContent;
     const count = () => {
       const chosen = boxes.filter((box) => box.checked).length;
-      button.disabled = !chosen; pick.classList.toggle("active", chosen > 0);
+      buttons.forEach((button) => { button.disabled = !chosen; }); pick.classList.toggle("active", chosen > 0);
       text.textContent = chosen ? `${chosen} selected` : empty;
       all.checked = chosen === boxes.length; all.indeterminate = chosen > 0 && chosen < boxes.length;
     };
@@ -141,6 +141,28 @@
     });
   }
 
+  // Cards of the case board can be dragged. The menu of each card does the same.
+  const cases = document.querySelector("[data-case-board]");
+  if (cases) {
+    let moving = null;
+    const column = (event) => event.target.closest("[data-status]");
+    const mark = (target) => cases.querySelectorAll("[data-status]").forEach((item) => item.classList.toggle("target", item === target));
+    for (const card of cases.querySelectorAll(".case-card")) if (card.querySelector("form")) card.draggable = true;
+    cases.addEventListener("dragstart", (event) => { moving = event.target.closest(".case-card"); moving?.classList.add("moving"); event.dataTransfer.effectAllowed = "move"; });
+    cases.addEventListener("dragover", (event) => {
+      if (!moving || !column(event)) return;
+      event.preventDefault();
+      mark(column(event));
+    });
+    cases.addEventListener("dragend", () => { mark(null); moving?.classList.remove("moving"); moving = null; });
+    cases.addEventListener("drop", (event) => {
+      const target = column(event);
+      if (!moving || !target) return;
+      event.preventDefault();
+      moving.querySelector(`[data-to="${target.dataset.status}"]`)?.click();
+    });
+  }
+
   const facets = document.querySelector(".facets");
   if (facets && matchMedia("(max-width: 900px)").matches) facets.open = false;
 
@@ -165,7 +187,8 @@
   }
 
   document.querySelectorAll('form[method="post"]').forEach((form) => form.addEventListener("submit", () => {
-    document.querySelectorAll('button[type="submit"]').forEach((button) => { button.disabled = true; });
+    // The browser reads the value of the pressed button after this event.
+    setTimeout(() => document.querySelectorAll('button[type="submit"]').forEach((button) => { button.disabled = true; }));
   }));
 
   const terminal = byID("terminal-output"), copy = byID("copy-terminal");

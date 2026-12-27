@@ -27,6 +27,7 @@
             <input type="hidden" name="path_index" value="{{$index}}">
             <button type="submit" class="secondary-button" {{if or $.Verifying $.AIAnalyzing $.Scanning}}disabled{{end}}>Verify</button>
             <span>Recheck this path against current Kubernetes configuration</span>
+            {{if $.Can "triage"}}<a class="secondary-button push" href="{{.Case}}">{{template "icon" "cases"}}Open case</a>{{end}}
           </form>
           <div class="verification-result" aria-live="polite">
           {{$check := index $.PathVerifications $index}}{{if $check.CheckedAt}}{{with $check}}
