@@ -1398,6 +1398,578 @@
         }
       }
     },
+    "/rules": {
+      "get": {
+        "operationId": "listSecurityRules",
+        "summary": "Rules of KubeHunt and of the organization",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SecurityRule"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSecurityRule",
+        "summary": "Add a rule as a draft",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityRuleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityRuleDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/rules/try": {
+      "post": {
+        "operationId": "trySecurityRule",
+        "summary": "Run the tests of a rule, and try it on the last scans",
+        "description": "It stores nothing.",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityRuleTryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityRuleTrial"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/rules/export": {
+      "get": {
+        "operationId": "exportSecurityRules",
+        "summary": "The rules of the organization as YAML",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/yaml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/rules/import": {
+      "post": {
+        "operationId": "importSecurityRules",
+        "summary": "Add or change many rules, or none of them if one is not valid",
+        "description": "An import never turns a rule on.",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityRuleImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SecurityRuleImported"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/rules/{id}": {
+      "get": {
+        "operationId": "getSecurityRule",
+        "summary": "One rule",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityRuleDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateSecurityRule",
+        "summary": "Save a new version",
+        "description": "Scans keep running the version before until somebody publishes the new one.",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityRuleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityRuleDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSecurityRule",
+        "summary": "Delete a rule that is not running",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/rules/{id}/state": {
+      "put": {
+        "operationId": "setSecurityRuleState",
+        "summary": "Turn a rule on or off, or publish its newest version",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecurityRuleState"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityRuleDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/rules/{id}/versions": {
+      "get": {
+        "operationId": "listSecurityRuleVersions",
+        "summary": "Every version, newest first",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SecurityRuleVersion"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
     "/monitors": {
       "get": {
         "operationId": "listMonitors",
@@ -8582,6 +9154,600 @@
             "type": "integer"
           },
           "suggestion": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleProblem"
+            },
+            "description": "What is wrong in a security rule."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleImportProblem"
+            },
+            "description": "The rules of an import that are not valid."
+          }
+        }
+      },
+      "RuleProblem": {
+        "type": "object",
+        "description": "A problem in the text of a security rule.",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "description": "Missing if the place is not known."
+          },
+          "column": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "RuleImportProblem": {
+        "type": "object",
+        "description": "A rule of an import that is not valid.",
+        "required": [
+          "rule",
+          "problems"
+        ],
+        "properties": {
+          "rule": {
+            "type": "integer",
+            "description": "The place of the rule in the text, from 1."
+          },
+          "id": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleProblem"
+            }
+          }
+        }
+      },
+      "SecurityRule": {
+        "type": "object",
+        "description": "A rule of KubeHunt or of the organization, with its last results.",
+        "required": [
+          "id",
+          "title",
+          "source",
+          "severity",
+          "state",
+          "frameworks",
+          "kinds",
+          "result",
+          "checked",
+          "failed",
+          "not_assessed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Rules of the organization start with ORG-."
+          },
+          "title": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "kubehunt",
+              "organization"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "monitoring",
+              "on",
+              "off"
+            ]
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "latest_version": {
+            "type": "integer"
+          },
+          "active_version": {
+            "type": "integer",
+            "description": "The version that scans run."
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "failing",
+              "passing",
+              "not_assessed",
+              "never_matched",
+              "not_run"
+            ]
+          },
+          "checked": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "not_assessed": {
+            "type": "integer"
+          }
+        }
+      },
+      "SecurityRuleDetail": {
+        "type": "object",
+        "description": "A rule with its text.",
+        "required": [
+          "id",
+          "title",
+          "source",
+          "severity",
+          "state",
+          "frameworks",
+          "kinds",
+          "result",
+          "checked",
+          "failed",
+          "not_assessed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Rules of the organization start with ORG-."
+          },
+          "title": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "kubehunt",
+              "organization"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "monitoring",
+              "on",
+              "off"
+            ]
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "latest_version": {
+            "type": "integer"
+          },
+          "active_version": {
+            "type": "integer",
+            "description": "The version that scans run."
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "failing",
+              "passing",
+              "not_assessed",
+              "never_matched",
+              "not_run"
+            ]
+          },
+          "checked": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "not_assessed": {
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "techniques": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Techniques of MITRE ATT&CK."
+          },
+          "definition": {
+            "type": "string",
+            "description": "The newest version in YAML. Only rules of the organization have it."
+          },
+          "digest": {
+            "type": "string",
+            "description": "The same for every rule that does the same. Comments do not change it."
+          },
+          "author": {
+            "type": "string"
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityRuleResult"
+            }
+          }
+        }
+      },
+      "SecurityRuleResult": {
+        "type": "object",
+        "description": "What the last scan of a cluster says about the rule.",
+        "required": [
+          "cluster_id",
+          "cluster",
+          "scan_id",
+          "version",
+          "monitored",
+          "status",
+          "checked",
+          "failed",
+          "not_assessed",
+          "at"
+        ],
+        "properties": {
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "scan_id": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "monitored": {
+            "type": "boolean",
+            "description": "A monitored rule has no findings and counts nowhere."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "evaluated",
+              "partial",
+              "not_assessed"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "checked": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "not_assessed": {
+            "type": "integer",
+            "description": "Objects that the expression could not check in its time or cost limit, or because of an error."
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleExample"
+            },
+            "description": "The first 20 objects, for a monitored rule."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RuleExample": {
+        "type": "object",
+        "description": "An object that does not pass.",
+        "required": [
+          "resource"
+        ],
+        "properties": {
+          "resource": {
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SecurityRuleInput": {
+        "type": "object",
+        "description": "A version of a rule.",
+        "required": [
+          "definition"
+        ],
+        "properties": {
+          "definition": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "The rule in YAML."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "What changed."
+          }
+        }
+      },
+      "SecurityRuleState": {
+        "type": "object",
+        "description": "What scans do with the rule. A change publishes the newest version.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "on",
+              "monitoring",
+              "off"
+            ]
+          }
+        }
+      },
+      "SecurityRuleVersion": {
+        "type": "object",
+        "description": "A version, which never changes.",
+        "required": [
+          "version",
+          "digest",
+          "definition",
+          "author",
+          "created_at"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "definition": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SecurityRuleTryInput": {
+        "type": "object",
+        "description": "The rule to try.",
+        "required": [
+          "definition"
+        ],
+        "properties": {
+          "definition": {
+            "type": "string",
+            "maxLength": 65536
+          }
+        }
+      },
+      "SecurityRuleTrial": {
+        "type": "object",
+        "description": "What the rule says about the last scans.",
+        "required": [
+          "digest",
+          "tests",
+          "clusters"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A test of the rule.",
+              "required": [
+                "name",
+                "expect",
+                "got",
+                "passed"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "expect": {
+                  "type": "string",
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ]
+                },
+                "got": {
+                  "type": "string",
+                  "enum": [
+                    "pass",
+                    "fail",
+                    "error"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "passed": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "not_ready": {
+            "type": "string",
+            "description": "Why the rule cannot be turned on."
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One cluster.",
+              "required": [
+                "cluster_id",
+                "cluster",
+                "scan_id",
+                "checked",
+                "passed",
+                "failed",
+                "not_assessed"
+              ],
+              "properties": {
+                "cluster_id": {
+                  "type": "string"
+                },
+                "cluster": {
+                  "type": "string"
+                },
+                "scan_id": {
+                  "type": "integer"
+                },
+                "checked": {
+                  "type": "integer"
+                },
+                "passed": {
+                  "type": "integer"
+                },
+                "failed": {
+                  "type": "integer"
+                },
+                "not_assessed": {
+                  "type": "integer"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "examples": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleExample"
+                  }
+                },
+                "skipped": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "An object that could not be checked.",
+                    "required": [
+                      "resource",
+                      "reason"
+                    ],
+                    "properties": {
+                      "resource": {
+                        "type": "object"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "SecurityRuleImport": {
+        "type": "object",
+        "description": "The rules to store.",
+        "required": [
+          "definitions"
+        ],
+        "properties": {
+          "definitions": {
+            "type": "string",
+            "description": "YAML documents, separated by lines with ---."
+          }
+        }
+      },
+      "SecurityRuleImported": {
+        "type": "object",
+        "description": "What happened to one rule.",
+        "required": [
+          "id",
+          "result",
+          "version",
+          "digest"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "created",
+              "changed",
+              "unchanged"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "digest": {
             "type": "string"
           }
         }

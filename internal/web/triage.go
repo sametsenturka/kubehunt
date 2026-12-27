@@ -84,6 +84,8 @@ func eventText(event store.FindingEvent) string {
 		return "Found"
 	case store.EventResolved:
 		return "Resolved"
+	case store.EventRetired:
+		return "Closed, because the rule was turned off"
 	case store.EventReopened:
 		return "Came back"
 	case store.EventSeverityChanged:

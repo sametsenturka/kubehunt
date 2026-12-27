@@ -37,6 +37,10 @@ func Record(ctx context.Context, database *store.Store, id int64, result domain.
 }
 
 func record(tx *store.Tx, id int64, result domain.ScanResult) error {
+	result, results, err := currentRules(tx, result)
+	if err != nil {
+		return err
+	}
 	uid, fallback := clusterIdentity(result.State)
 	cluster, err := tx.SaveCluster(uid, fallback, result.State.Cluster)
 	if err != nil {
@@ -174,6 +178,9 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 		return err
 	}
 	if err := tx.SaveChecks(id, cluster, result.Coverage); err != nil {
+		return err
+	}
+	if err := tx.SaveRuleResults(id, cluster, results); err != nil {
 		return err
 	}
 	if err := tx.SaveSnapshot(id, result); err != nil {

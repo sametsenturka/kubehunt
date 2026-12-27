@@ -2,7 +2,9 @@ package history
 
 import (
 	"slices"
+	"strings"
 
+	"github.com/sametsenturka/kubehunt/internal/custom"
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/store"
 )
@@ -80,10 +82,28 @@ func (facts evidence) judge(finding store.Finding) verdict {
 		return resolved
 	}
 	rule, known := facts.rules[finding.Rule]
+	if strings.HasPrefix(finding.Rule, custom.Prefix) {
+		return judgeCustom(rule, known, finding)
+	}
 	if known && rule.CrossNamespace && !sameView {
 		return untouched
 	}
 	if !known || rule.Status != domain.CoverageEvaluated {
+		return notObserved
+	}
+	return resolved
+}
+
+// judgeCustom knows which objects a rule of the organization could not check, so
+// one object that fails to evaluate does not hold back the others. A scan that
+// ran without the rule says nothing.
+func judgeCustom(rule domain.RuleCoverage, known bool, finding store.Finding) verdict {
+	if !known {
+		return untouched
+	}
+	if rule.Status == domain.CoverageNotAssessed || slices.Contains(rule.MissingKinds, finding.Kind) || slices.ContainsFunc(rule.Unassessed, func(item domain.UnassessedObject) bool {
+		return store.ObjectName(item.Resource.Kind, item.Resource.Namespace, item.Resource.Name) == finding.Object
+	}) {
 		return notObserved
 	}
 	return resolved

@@ -1,0 +1,105 @@
+{{define "rule-result-badge"}}<span class="rule-result rule-{{.Result}}">{{.ResultText}}</span>{{end}}
+
+{{define "rules"}}
+{{if .Problems}}<section class="notice notice-error" role="alert"><strong>The file was not imported, because {{plural (len .Problems) "rule"}} in it {{if eq (len .Problems) 1}}is{{else}}are{{end}} not valid.</strong>
+  <ul>{{range .Problems}}<li>Rule {{.Number}} of the file{{if .ID}} ({{text .ID}}){{end}}<ul>{{range .Problems}}<li>{{text .String}}</li>{{end}}</ul></li>{{end}}</ul></section>{{end}}
+<div class="toolbar"><div class="actions">{{if .Write}}<a class="secondary-button" href="/rules/new">New rule</a>{{end}}{{if .Own}}<a class="secondary-button" href="/rules/export">Export own rules</a>{{end}}</div>
+  {{if .Write}}<details class="menu-details"><summary class="secondary-button">Import</summary><form method="post" action="/rules/import" enctype="multipart/form-data" class="panel stack">{{template "token" .Frame}}<label>YAML file<input type="file" name="file" accept=".yaml,.yml" required></label><p class="hint">A new rule becomes a draft. A rule with a known id gets a new version. The import never turns a rule on.</p><button type="submit">Import the rules</button></form></details>{{end}}</div>
+<div class="grid-3 catalog-charts">
+  <section class="panel"><h2>Last result</h2>{{if .Results}}<div class="chart-wrap">{{.Results}}</div>{{else}}<div class="empty"><p>No rule matches.</p></div>{{end}}</section>
+  <section class="panel"><h2>Severity</h2>{{if .Severities}}<div class="chart-wrap">{{.Severities}}</div>{{else}}<div class="empty"><p>No rule matches.</p></div>{{end}}</section>
+  <section class="panel"><h2>Written by</h2>{{if .Usage}}<div class="chart-wrap">{{.Usage}}</div>{{else}}<div class="empty"><p>No rule matches.</p></div>{{end}}</section>
+</div>
+<div class="toolbar">{{template "filters" .}}</div>
+<div class="list-layout">
+  {{template "facets" .}}
+  <section class="panel list" aria-label="Rules">
+    {{if .Rows}}
+    <div class="table-wrap"><table class="data">{{template "columns" .}}
+      <tbody>{{range .Rows}}<tr><td>{{template "rule-result-badge" .}}</td><td class="wrap rule-cell"><a class="row-link" href="{{.URL}}">{{text .Title}}</a> <span class="secondary mono">{{.ID}}</span></td><td>{{template "mark" .Mark}}</td><td>{{.StateText}}{{if .Unpublished}} <span class="badge">Version {{.Latest}} waits</span>{{end}}</td><td class="number">{{exact .Failed}}</td><td class="number">{{exact .Checked}}</td><td class="number"{{if .Frameworks}} title="{{join .Frameworks ", "}}"{{end}}>{{len .Frameworks}}</td></tr>{{end}}</tbody>
+    </table></div>{{template "pages" .}}
+    {{else}}{{template "no-match" .}}{{end}}
+  </section>
+</div>
+{{end}}
+
+{{define "rule-tests"}}<ul class="rule-tests">{{range .}}<li class="{{if .Passed}}test-ok{{else}}test-bad{{end}}"><span class="test-mark" aria-hidden="true">{{if .Passed}}✓{{else}}✗{{end}}</span><div><strong>{{text .Name}}</strong> <span class="hint">{{if .Passed}}succeeds, because the object {{if eq .Expect "pass"}}passes{{else}}fails{{end}} as expected{{else if eq .Got "error"}}does not succeed, because the expression stopped{{else}}does not succeed. It expects {{.Expect}}, and the rule says {{.Got}}{{end}}.</span>{{if .Message}}<p class="hint">{{text .Message}}</p>{{end}}</div></li>{{end}}</ul>{{end}}
+
+{{define "rule-examples"}}<div class="table-wrap free"><table class="data compact"><thead><tr><th scope="col">Object</th><th scope="col">{{.Title}}</th></tr></thead><tbody>{{range .Rows}}<tr><td class="mono wrap">{{text .Object}}</td><td class="wrap">{{text .Message}}</td></tr>{{end}}</tbody></table></div>{{end}}
+
+{{define "rule-page"}}
+<div class="toolbar"><div class="actions"><a class="secondary-button" href="/rules">All rules</a>{{if .Own}}{{if .Write}}<a class="secondary-button" href="/rules/{{.ID}}/edit">Edit</a>{{end}}<a class="secondary-button" href="/rules/{{.ID}}/file">Download YAML</a>{{if .Compare}}<a class="secondary-button" href="{{.Compare}}">Compare versions</a>{{end}}{{end}}</div></div>
+{{if .Unpublished}}<p class="notice notice-warning"><strong>Scans still run version {{.Active}}.</strong> Version {{.Latest}} waits until an administrator publishes it.</p>{{end}}
+{{if .Unmapped}}<p class="notice">No framework of yours has {{if eq (len .Unmapped) 1}}this control{{else}}these controls{{end}} yet: {{range $index, $name := .Unmapped}}{{if $index}}, {{end}}<span class="mono">{{text $name}}</span>{{end}}. Add a framework with {{if eq (len .Unmapped) 1}}it{{else}}them{{end}} to see the rule on the compliance page.</p>{{end}}
+<div class="rule-layout">
+  <div class="stack">
+    <section class="panel"><h2>What it checks</h2>
+      {{if .Facts}}<p>{{text .Facts.Description}}</p>{{else if .Own.Rule.Description}}<p class="keep-lines">{{text .Own.Rule.Description}}</p>{{end}}
+      {{if .Own}}{{if .Own.Problem}}<p class="notice notice-error">{{text .Own.Problem}}</p>{{else}}<h3>Expression</h3><pre class="mono rule-code">{{.Own.Expression}}</pre><p class="hint">An object passes if the expression is true.</p>{{end}}{{end}}
+      <h3>How to fix it</h3><p class="keep-lines">{{if .Facts}}{{text .Facts.Remediation}}{{else}}{{text .Own.Remediation}}{{end}}</p></section>
+    <section class="panel list"><div class="panel-heading list-title"><h2>Last scans</h2>{{if and .Failed (ne .State "monitoring")}}<a href="{{.FindingsURL}}">Show the findings</a>{{end}}</div>
+      {{if .Facts}}{{if .Clusters}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Cluster</th><th scope="col">Assessed</th><th scope="col" class="number">Checked</th><th scope="col" class="number">Failing</th></tr></thead><tbody>{{range .Clusters}}<tr><td>{{text .Cluster}}</td><td class="wrap">{{if eq .Status "evaluated"}}Completely{{else if eq .Status "partial"}}Partly{{else}}Not assessed{{end}}{{if .Reason}} <span class="hint">{{text .Reason}}</span>{{end}}</td><td class="number">{{exact .Checked}}</td><td class="number">{{exact .Failed}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty"><p>No scan has run this rule yet.</p></div>{{end}}
+      {{else if .Results}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Cluster</th><th scope="col">Version</th><th scope="col">Assessed</th><th scope="col" class="number">Checked</th><th scope="col" class="number">Failing</th><th scope="col" class="number">Not assessed</th><th scope="col">When</th></tr></thead><tbody>{{range .Results}}<tr><td>{{text .Cluster}}</td><td>{{.Version}}{{if .Monitored}} <span class="badge">Monitoring</span>{{end}}</td><td class="wrap">{{if eq .Status "evaluated"}}Completely{{else if eq .Status "partial"}}Partly{{else}}Not assessed{{end}}{{if .Reason}} <span class="hint">{{text .Reason}}</span>{{end}}</td><td class="number">{{exact .Checked}}</td><td class="number">{{exact .Failed}}</td><td class="number">{{exact .Unassessed}}</td><td>{{moment .At}}</td></tr>{{end}}</tbody></table></div>
+        {{range .Results}}{{if and .Monitored .Examples}}<details class="list-title"><summary>What the rule would find in {{text .Cluster}}</summary>{{template "rule-examples" (ruleExamples "Message" .Examples)}}{{if gt .Failed (len .Examples)}}<p class="hint">These are the first {{len .Examples}} of {{exact .Failed}}.</p>{{end}}</details>{{end}}{{end}}
+      {{else}}<div class="empty"><p>{{if eq .State "draft"}}A draft does not run in scans. Open the editor to try it on the last scan.{{else}}No scan has run this rule yet.{{end}}</p></div>{{end}}
+      {{if eq .Result "never_matched"}}<p class="notice notice-warning">The rule fits no object in any cluster. Check the kinds and the namespaces.</p>{{end}}</section>
+    {{if .Own}}<section class="panel"><h2>Tests</h2>{{if .Tests}}{{template "rule-tests" .Tests}}{{else}}<div class="empty"><p>The rule has no test yet.</p></div>{{end}}</section>
+    <section class="panel list"><h2 class="list-title">Versions</h2><div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Version</th><th scope="col">Saved</th><th scope="col">Note</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>{{range .Versions}}<tr><td>{{.Number}}{{if and (eq .Number $.Active) $.Own.Runs}} <span class="badge">In use</span>{{end}}</td><td>{{moment .CreatedAt}} <span class="hint">by {{text .Author}}</span></td><td class="wrap">{{text .Note}}</td><td class="nowrap">{{if ne .Number $.Latest}}<div class="actions"><a href="/rules/{{$.ID}}/compare?from={{.Number}}&amp;to={{$.Latest}}">Compare</a>{{if $.Write}}<form method="post" action="/rules/{{$.ID}}/restore">{{template "token" $.Frame}}<input type="hidden" name="version" value="{{$.Own.Revision}}"><input type="hidden" name="number" value="{{.Number}}"><button type="submit" class="link-button" aria-label="Restore version {{.Number}}">Restore</button></form>{{end}}</div>{{end}}</td></tr>{{end}}</tbody></table></div></section>{{end}}
+  </div>
+  <aside class="stack" aria-label="About the rule">
+    <section class="panel"><h2>Summary</h2><div class="actions">{{template "rule-result-badge" .}}{{template "mark" .Mark}}</div>
+      <dl class="facts"><div><dt>Id</dt><dd class="mono">{{.ID}}</dd></div><div><dt>Written by</dt><dd>{{.SourceText}}</dd></div><div><dt>State</dt><dd>{{.StateText}}</dd></div><div><dt>Kinds</dt><dd>{{join .Kinds ", "}}</dd></div>{{if .Own}}{{if .Own.Match.Namespaces}}<div><dt>Namespaces</dt><dd class="mono">{{join .Own.Match.Namespaces ", "}}</dd></div>{{end}}<div><dt>Digest</dt><dd class="mono" title="{{.Own.Digest}}">{{printf "%.12s" .Own.Digest}}</dd></div>{{end}}<div><dt>Frameworks</dt><dd>{{if .Frameworks}}{{join .Frameworks ", "}}{{else}}None{{end}}</dd></div>{{if .Facts}}{{if .Facts.Techniques}}<div><dt>ATT&amp;CK</dt><dd>{{range $index, $id := .Facts.Techniques}}{{if $index}}, {{end}}<a class="mono" href="/attack?open={{$id}}">{{$id}}</a>{{end}}</dd></div>{{end}}{{end}}</dl></section>
+    {{if and .Own .Decide}}<section class="panel stack"><h2>Use in scans</h2>
+      {{if .Blocked}}<p class="notice notice-warning">{{text .Blocked}} Until then, the rule can only be monitored.</p>{{end}}
+      <div class="actions">
+      {{if or (ne .State "on") .Unpublished}}<form method="post" action="/rules/{{.ID}}/state">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Own.Revision}}"><input type="hidden" name="state" value="on"><button type="submit" {{if .Blocked}}disabled{{end}}>{{if eq .State "on"}}Publish version {{.Latest}}{{else}}Turn on{{end}}</button></form>{{end}}
+      {{if or (ne .State "monitoring") .Unpublished}}<form method="post" action="/rules/{{.ID}}/state">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Own.Revision}}"><input type="hidden" name="state" value="monitoring"><button type="submit" class="secondary-button">{{if eq .State "monitoring"}}Monitor version {{.Latest}}{{else}}Only monitor{{end}}</button></form>{{end}}
+      {{if .Own.Runs}}<form method="post" action="/rules/{{.ID}}/state">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Own.Revision}}"><input type="hidden" name="state" value="off"><button type="submit" class="secondary-button">Turn off</button></form>{{end}}</div>
+      <p class="hint">A rule that is on has findings, and it counts in scores, monitors, and compliance. A monitored rule only shows here what it would find. {{if eq .State "on"}}Its open findings are closed if it does not stay on.{{end}}</p>
+      {{if not .Own.Runs}}<details><summary>Delete the rule</summary><form method="post" action="/rules/{{.ID}}/delete" class="stack">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Own.Revision}}"><p>All versions go away. The history of its findings stays.</p><button type="submit" class="danger-button">Delete rule</button></form></details>{{end}}</section>
+    {{else if .Own}}<section class="panel"><h2>Use in scans</h2><p>Only an administrator can turn the rule on or off.</p></section>{{end}}
+  </aside>
+</div>
+{{end}}
+
+{{define "rule-result"}}
+{{if .Problems}}<section class="notice notice-error" role="alert"><strong>{{plural (len .Problems) "problem"}} in the rule</strong><ul class="rule-problems">{{range .Problems}}<li>{{if .Line}}<button type="button" class="link-button" data-line="{{.Line}}" data-column="{{.Column}}">Line {{.Line}}{{if .Column}}, column {{.Column}}{{end}}</button> {{end}}{{text .Message}}</li>{{end}}</ul></section>{{end}}
+{{with .Trial}}
+<section class="panel"><h2>Tests</h2>{{if .Tests}}{{template "rule-tests" .Tests}}{{end}}{{if .Blocked}}<p class="hint">{{text .Blocked}} The rule cannot be turned on before that.</p>{{else}}<p class="hint">The rule is ready to be turned on.</p>{{end}}</section>
+{{range .Clusters}}<section class="panel"><h2>Tried on the last scan of {{text .Cluster}}</h2>
+  <dl class="trial-numbers"><div><dt>Checked</dt><dd>{{exact .Checked}}</dd></div><div><dt>Passed</dt><dd class="good">{{exact .Passed}}</dd></div><div><dt>Failing</dt><dd {{if .Failed}}class="bad"{{end}}>{{exact .Failed}}</dd></div><div><dt>Not assessed</dt><dd>{{exact .Unassessed}}</dd></div></dl>
+  {{if .Reason}}<p class="notice notice-warning">{{text (title .Reason)}}.</p>{{end}}
+  {{if not .Checked}}<p>No object matches the kinds and the namespaces of the rule.</p>{{end}}
+  {{if .Examples}}{{template "rule-examples" (ruleExamples "Message" .Examples)}}{{if gt .Failed (len .Examples)}}<p class="hint">These are the first {{len .Examples}} of {{exact .Failed}}.</p>{{end}}{{end}}
+  {{if .Skipped}}<details><summary>Objects that could not be checked</summary>{{template "rule-examples" (ruleSkipped .Skipped)}}</details>{{end}}</section>
+{{else}}<section class="panel"><div class="empty"><p>There is no scan to try the rule on. Run a scan first.</p></div></section>{{end}}
+{{end}}
+{{end}}
+
+{{define "rule-form"}}
+<div class="toolbar"><a class="secondary-button" href="{{if .ID}}/rules/{{.ID}}{{else}}/rules{{end}}">Back</a></div>
+<div class="rule-layout">
+  <div class="stack">
+    <form method="post" action="/rules{{if .ID}}/{{.ID}}{{end}}" class="panel stack" id="rule-form">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Revision}}"><input type="hidden" name="rule" value="{{.ID}}">
+      <label>Rule in YAML<textarea name="definition" id="rule-definition" rows="26" class="mono" spellcheck="false" autocapitalize="off" required>{{.Definition}}</textarea></label>
+      <p class="hint" id="rule-place" hidden></p>
+      <label>What changed<input name="note" maxlength="500" value="{{text .Note}}" placeholder="For the next person"></label>
+      <div class="actions"><button type="submit" class="secondary-button" formaction="/rules/try">Check and try</button><button type="submit">Save{{if .ID}} as a new version{{else}} as a draft{{end}}</button></div></form>
+    <div id="rule-result" class="stack" aria-live="polite">{{template "rule-result" .}}</div>
+  </div>
+  <aside class="stack" aria-label="Help">
+    <section class="panel stack"><h2>How a rule works</h2><p>The expression looks at one object at a time. It is written in <a href="https://cel.dev/" rel="noreferrer">CEL</a>, the language of Kubernetes admission policies. The result <code>true</code> means that the object is fine.</p>
+      <dl class="fields"><dt><code>list.all(x, …)</code></dt><dd>Every item fits.</dd><dt><code>list.exists(x, …)</code></dt><dd>At least one item fits.</dd><dt><code>has(object.a.b)</code></dt><dd>The object sets this field. A setting that is not there reads as false, zero, or empty.</dd><dt><code>"key" in object.labels</code></dt><dd>The map has the key. Ask before you read a value, because a missing key stops the expression.</dd><dt><code>text.matches("^a.*")</code></dt><dd>The text fits a regular expression. There are startsWith, endsWith, contains, and lowerAscii too.</dd><dt><code>quantity("512Mi")</code></dt><dd>An amount as a number, to compare it.</dd></dl>
+      <p class="hint">An expression has 100 milliseconds for each object, and the rule 10 seconds for each scan. What does not fit counts as not assessed.</p></section>
+    <section class="panel stack"><h2>Fields</h2><label for="field-search">Search the fields</label><input id="field-search" type="search" autocomplete="off" placeholder="Such as image"><div class="rule-fields" tabindex="0" role="region" aria-label="Fields of an object"><dl>{{range .Fields}}<div data-field="{{.Path}}"><dt><code>{{.Path}}</code> <span class="hint">{{.Type}}</span></dt><dd>{{.Help}}{{if .Kinds}} <span class="hint">{{join .Kinds ", "}}</span>{{end}}</dd></div>{{end}}</dl></div><p class="hint">[] stands for an item of a list. KubeHunt never reads the values of environment variables and Secrets, so rules cannot see them.</p></section>
+  </aside>
+</div>
+{{end}}
+
+{{define "rule-compare"}}
+<form method="get" action="/rules/{{.ID}}/compare" class="toolbar" data-autosubmit><a class="secondary-button" href="/rules/{{.ID}}">Back to the rule</a>
+  <label>From <select name="from">{{range .Versions}}<option value="{{.Number}}" {{if eq .Number $.From.Number}}selected{{end}}>Version {{.Number}}</option>{{end}}</select></label><label>to <select name="to">{{range .Versions}}<option value="{{.Number}}" {{if eq .Number $.To.Number}}selected{{end}}>Version {{.Number}}</option>{{end}}</select></label><button type="submit" class="secondary-button">Compare</button></form>
+<section class="panel list"><div class="table-wrap free"><table class="data compact side-by-side"><thead><tr><th scope="col" class="number"><span class="visually-hidden">Line before</span></th><th scope="col">Version {{.From.Number}} <span class="hint">by {{text .From.Author}}, {{moment .From.CreatedAt}}</span></th><th scope="col" class="number"><span class="visually-hidden">Line after</span></th><th scope="col">Version {{.To.Number}} <span class="hint">by {{text .To.Author}}, {{moment .To.CreatedAt}}</span></th></tr></thead>
+  <tbody>{{range .Lines}}<tr {{if .Changed}}class="changed"{{end}}><td class="number">{{if .BeforeLine}}{{.BeforeLine}}{{end}}</td><td class="mono">{{if and .Changed .BeforeLine}}<del>{{.Before}}</del>{{else}}{{.Before}}{{end}}</td><td class="number">{{if .AfterLine}}{{.AfterLine}}{{end}}</td><td class="mono">{{if and .Changed .AfterLine}}<ins>{{.After}}</ins>{{else}}{{.After}}{{end}}</td></tr>{{end}}</tbody></table></div></section>
+{{if and .Write (ne .From.Number .Latest)}}<form method="post" action="/rules/{{.ID}}/restore">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Revision}}"><input type="hidden" name="number" value="{{.From.Number}}"><button type="submit" class="secondary-button">Restore version {{.From.Number}}</button></form>{{end}}
+{{end}}

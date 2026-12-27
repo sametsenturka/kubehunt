@@ -75,12 +75,16 @@ func (visit *visit) handleFrameworks() error {
 	if err != nil {
 		return err
 	}
-	view := &frameworksPage{}
+	organization, err := visit.organizationRules()
+	if err != nil {
+		return err
+	}
+	view, known := &frameworksPage{}, visit.withRules(organization)
 	for _, framework := range visit.builtin {
 		view.Builtin = append(view.Builtin, newFrameworkRow(framework))
 	}
 	for _, item := range stored {
-		framework, err := compliance.Parse(item.Definition, visit.knownRules)
+		framework, err := compliance.Parse(item.Definition, known)
 		row := newFrameworkRow(framework)
 		row.Stored = &item
 		if err != nil {
@@ -149,6 +153,13 @@ func (visit *visit) showFramework(status int, view *frameworkForm) error {
 	for id, title := range visit.ruleTitles {
 		view.Rules = append(view.Rules, ruleTitle{id, title})
 	}
+	organization, err := visit.organizationRules()
+	if err != nil {
+		return err
+	}
+	for _, rule := range organization {
+		view.Rules = append(view.Rules, ruleTitle{rule.CustomRule.ID, rule.Title})
+	}
 	slices.SortFunc(view.Rules, func(left, right ruleTitle) int { return strings.Compare(left.ID, right.ID) })
 	title := "New framework"
 	if view.Item.ID != "" {
@@ -180,7 +191,11 @@ func (visit *visit) handleSaveFramework() error {
 // saveFramework checks a definition and stores it. An item without an ID is a
 // new one.
 func (visit *visit) saveFramework(item *store.Framework, definition []byte) error {
-	framework, err := compliance.Parse(definition, visit.knownRules)
+	organization, err := visit.organizationRules()
+	if err != nil {
+		return err
+	}
+	framework, err := compliance.Parse(definition, visit.withRules(organization))
 	if err != nil {
 		return refuse(http.StatusUnprocessableEntity, "%s.", capitalize(err.Error()))
 	}
