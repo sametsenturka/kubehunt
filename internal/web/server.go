@@ -40,6 +40,8 @@ type Options struct {
 	// Scan holds the settings of the only cluster. Clusters replaces it.
 	Scan     app.ScanOptions
 	Clusters []Cluster
+	// AuditLog is the log file of the API server of the only cluster.
+	AuditLog string
 	// Schedule and Timezone repeat the scan of every cluster that has no
 	// schedule of its own. Timezone is also the zone of dates in the console.
 	Schedule, Timezone string
@@ -72,6 +74,8 @@ type Cluster struct {
 	Name               string
 	Scan               app.ScanOptions
 	Schedule, Timezone string
+	// AuditLog is the log file of its API server, if this computer has it.
+	AuditLog string
 }
 
 type Server struct {
@@ -187,6 +191,7 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 	console.scans.Go(func() { console.watcher.Loop(ctx) })
 	console.scans.Go(func() { console.queue.Loop(ctx) })
 	console.scans.Go(func() { console.connections.Loop(ctx) })
+	console.scans.Go(func() { console.detect.Loop(ctx) })
 	console.scans.Go(func() { console.makeReports(ctx) })
 	console.firstScans()
 	serveErrors := make(chan error, 1)
@@ -273,7 +278,7 @@ func (console *console) configure(scanner app.ClusterScanner, options Options) e
 	clusters := options.Clusters
 	if len(clusters) == 0 {
 		name := app.ContextName(options.Scan)
-		clusters = []Cluster{{Name: name, Scan: options.Scan}}
+		clusters = []Cluster{{Name: name, Scan: options.Scan, AuditLog: options.AuditLog}}
 	}
 	var schedules []store.Schedule
 	for _, item := range clusters {
@@ -283,6 +288,12 @@ func (console *console) configure(scanner app.ClusterScanner, options Options) e
 		}
 		if err := target.restore(console.root); err != nil {
 			return fmt.Errorf("load the last scan of %q: %w", item.Name, err)
+		}
+		if item.AuditLog != "" {
+			if console.detect.Files == nil {
+				console.detect.Files = map[string]string{}
+			}
+			console.detect.Files[item.Name] = item.AuditLog
 		}
 		text, zone := item.Schedule, item.Timezone
 		if text == "" {

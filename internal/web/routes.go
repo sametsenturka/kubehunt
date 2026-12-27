@@ -42,6 +42,18 @@ func (console *console) routeTable() []route {
 		{post, "/findings/undo/{id}", auth.Triage, "finding.undo", (*visit).handleUndo},
 		{get, "/inbox", auth.View, "", (*visit).handleInbox},
 
+		{get, signalsPath, auth.View, "", (*visit).handleSignals},
+		{get, signalsPath + "/suggest", auth.View, "", (*visit).handleSignalSuggest},
+		{get, signalsPath + "/rules", auth.View, "", (*visit).handleSignalRules},
+		{get, signalsPath + "/logs", auth.View, "", (*visit).handleSignalLogs},
+		{get, signalsPath + "/logs/policy.yaml", auth.View, "", (*visit).handleAuditPolicy},
+		{get, signalsPath + "/logs/webhook.yaml", auth.View, "", (*visit).handleAuditWebhook},
+		{get, signalsPath + "/exceptions", auth.View, "", (*visit).handleSignalExceptions},
+		{post, signalsPath + "/exceptions", auth.Configure, "signal_exception.save", (*visit).handleSaveException},
+		{post, signalsPath + "/exceptions/{id}/delete", auth.Configure, "signal_exception.delete", (*visit).handleDeleteException},
+		{get, signalsPath + "/{id}", auth.View, "", (*visit).handleSignal},
+		{post, signalsPath + "/{id}/status", auth.Triage, "signal.decide", (*visit).handleDecideSignal},
+
 		{get, "/cases", auth.View, "", (*visit).handleCases},
 		{post, "/cases", auth.Triage, "case.create", (*visit).handleOpenCase},
 		{get, "/cases/new", auth.Triage, "", (*visit).handleNewCase},
@@ -226,7 +238,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

@@ -24,6 +24,7 @@
   <symbol id="add" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
   <symbol id="empty" viewBox="0 0 16 16"><path d="M2 9l2-6h8l2 6v4H2zM2 9h3.5l1 2h3l1-2H14"/></symbol>
   <symbol id="dashboards" viewBox="0 0 16 16"><path d="M2 2h12v12H2zM2 6.5h12M7 6.5V14"/></symbol>
+  <symbol id="signals" viewBox="0 0 16 16"><path d="M8 9.2v4.8M4.6 10.4a4.5 4.5 0 0 1 0-5.8M11.4 4.6a4.5 4.5 0 0 1 0 5.8M2.6 12.4a7.5 7.5 0 0 1 0-9.8M13.4 2.6a7.5 7.5 0 0 1 0 9.8M8 6.3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></symbol>
   <symbol id="changes" viewBox="0 0 16 16"><path d="M5 2.5v11M2.5 5L5 2.5 7.5 5M11 13.5v-11M8.5 11l2.5 2.5 2.5-2.5"/></symbol>
   <symbol id="scans" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 11-1.7-4M13.5 2v3h-3M8 5v3l2 1.5"/></symbol>
   <symbol id="schedules" viewBox="0 0 16 16"><path d="M2 3.5h12V14H2zM2 6.5h12M5 2v3M11 2v3"/></symbol>

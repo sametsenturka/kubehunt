@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -109,7 +110,7 @@ func Assign(tx *store.Tx, cluster string) error {
 	if err := tx.CountAssets(cluster, total, unowned); err != nil {
 		return err
 	}
-	if err := tx.RefreshCriticalAssets(cluster); err != nil {
+	if err := errors.Join(tx.RefreshCriticalAssets(cluster), tx.RefreshSignaled(cluster)); err != nil {
 		return err
 	}
 	return SaveScores(tx, cluster)

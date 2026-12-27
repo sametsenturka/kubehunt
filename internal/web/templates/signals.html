@@ -1,0 +1,126 @@
+{{define "signal-tabs"}}<nav class="segments" aria-label="Pages about signals">{{range .}}<a href="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
+
+{{define "log-state"}}<span class="badge {{if .Problem}}badge-error{{else if ne .State "receiving"}}badge-warning{{end}}">{{if .Problem}}File not readable{{else}}{{.StateText}}{{end}}</span>{{end}}
+
+{{define "signal-legend"}}<ul class="chart-legend">{{range .}}<li class="{{.Color}}">{{.Label}}</li>{{end}}</ul>{{end}}
+
+{{define "signals"}}
+{{template "query-fields" .}}
+<div class="toolbar">{{template "signal-tabs" .Tabs}}{{template "range" .Ranges}}</div>
+{{if not .Known}}<section class="panel"><div class="empty"><h2>No audit log arrives yet</h2><p>Without the audit log of an API server, KubeHunt cannot see if somebody uses what the scans found.</p><p><a class="secondary-button" href="/signals/logs">Connect an audit log</a></p></div></section>{{else}}
+{{if .Troubled}}<div class="notice notice-warning"><strong>{{if eq .Troubled 1}}Nobody watches one cluster at the moment.{{else}}Nobody watches {{.Troubled}} clusters at the moment.{{end}}</strong> No signal there does not mean that all is well. <ul>{{range .Logs}}{{if or .Problem (ne .State "receiving")}}<li>{{text .Name}}: {{if .Problem}}KubeHunt cannot read the log file{{else if eq .State "silent"}}the audit log went silent, {{moment .HeardAt}}{{else}}no audit log arrives{{end}}</li>{{end}}{{end}}</ul><a href="/signals/logs">Look at the audit logs</a></div>{{end}}
+<div class="toolbar findings-toolbar">{{template "query-box" .}}</div>
+{{if .Problem}}{{template "query-problem" .}}{{else}}
+<ul class="chips" aria-label="Active filters">
+  {{range .Chips}}<li><a class="chip mono" href="{{.URL}}" aria-label="Remove {{.Text}}">{{.Text}} <span aria-hidden="true">×</span></a></li>{{end}}
+  {{if .Usual}}<li><a href="{{.Everything}}">Show closed signals too</a></li>{{else}}<li><a href="{{.Clear}}">Clear all</a></li>{{end}}
+</ul>
+{{if .Total}}
+<section class="panel" data-widget="signals"><h2>New signals over time</h2>{{if .Chart}}{{template "signal-legend" .Legend}}<div class="chart-wrap">{{.Chart}}</div>{{if .Table.Rows}}{{template "day-table" .Table}}{{end}}{{else}}<div class="empty"><p>Every signal of this list started before this time.</p></div>{{end}}</section>
+<div class="grid-3 catalog-charts signal-charts">
+  <section class="panel"><h2>By severity</h2><div class="chart-wrap">{{.Severities}}</div></section>
+  <section class="panel"><h2>By detection</h2><div class="chart-wrap">{{.Kinds}}</div></section>
+  <section class="panel"><h2>By identity</h2><div class="chart-wrap">{{.Identities}}</div></section>
+</div>{{end}}
+<div class="list-layout">
+  {{template "query-facets" .Facets}}
+  <div class="list-main"><section class="panel list" aria-label="Signals">
+    <div class="list-tools"><h2 class="list-title">Signals</h2><span class="count" role="status">{{plural .Total "signal"}}</span></div>
+    {{if .Total}}<div class="table-wrap"><table class="data">{{template "columns" .}}
+      <tbody>{{range .Rows}}<tr><td>{{template "mark" .Severity}}</td><td class="wrap signal-cell"><a class="row-link" href="{{.URL}}">{{text .Title}}</a><p class="hint">{{text .Detail}}</p></td><td class="wrap mono" title="{{text .Identity}}">{{text .Who}}</td><td class="mono">{{if .Address}}{{text .Address}}{{else}}<span class="hint">Not known</span>{{end}}</td>{{if $.Frame.AllClusters}}<td>{{text .Cluster}}</td>{{end}}<td class="number">{{exact .Count}}</td><td>{{moment .LastAt}}</td><td>{{.StatusText}}{{if .Reason}} <span class="hint">{{.ReasonText}}</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+    <nav class="pages" aria-label="Pages"><span role="status">{{exact .From}} to {{exact .To}} of {{exact .Total}}</span>{{if .Previous}}<a class="secondary-button" href="{{.Previous}}" rel="prev">Previous</a>{{end}}{{if .Next}}<a class="secondary-button" href="{{.Next}}" rel="next">Next</a>{{end}}</nav>
+    {{else}}<div class="empty"><h2>No signal matches</h2><p>{{if .Usual}}The detections found nothing open in this time. <a href="/signals/rules">See what they look for</a>, and where they cannot look.{{else}}<a href="{{.Clear}}">Show the open signals</a>{{end}}</p></div>{{end}}
+  </section></div>
+</div>
+{{end}}{{end}}
+{{end}}
+
+{{define "signal"}}
+<div class="signal-top">
+  <section class="panel"><h2>What happened</h2>
+    <p>{{template "mark" .Row.Severity}} <span class="badge">{{.Row.StatusText}}</span></p>
+    {{with .Rule}}<p>{{.About}}</p>{{end}}
+    <dl class="facts">
+      <div><dt>Who</dt><dd class="mono">{{if .Asset}}<a href="{{.Asset}}">{{text .Row.Identity}}</a>{{else}}{{text .Row.Identity}}{{end}}</dd></div>
+      <div><dt>From</dt><dd class="mono">{{if .Row.Address}}{{text .Row.Address}}{{else}}Not known{{end}}</dd></div>
+      {{if .Agents}}<div><dt>With</dt><dd class="mono">{{range $index, $agent := .Agents}}{{if $index}}<br>{{end}}{{text $agent}}{{end}}</dd></div>{{end}}
+      <div><dt>Cluster</dt><dd>{{text .Row.Cluster}}</dd></div>
+      <div><dt>First event</dt><dd>{{moment .Row.FirstAt}}</dd></div>
+      <div><dt>Last event</dt><dd>{{moment .Row.LastAt}}</dd></div>
+      <div><dt>Events</dt><dd>{{exact .Row.Count}}</dd></div>
+      {{with .Rule}}<div><dt>Detection</dt><dd class="mono">{{.ID}}</dd></div>{{end}}
+      {{if .Technique.ID}}<div><dt>ATT&amp;CK</dt><dd><a href="{{.Technique.URL}}" rel="noreferrer">{{.Technique.ID}} {{.Technique.Name}}</a></dd></div>{{end}}
+    </dl>
+  </section>
+  <section class="panel"><h2>What to do</h2>
+    {{with .Rule}}<p>{{.Response}}</p>{{end}}
+    {{if .Row.DecidedBy}}<p class="hint">{{text .Row.DecidedBy}} set the status to {{.Row.StatusText}}, {{moment .Row.DecidedAt}}.{{if .Row.Reason}} {{.Row.ReasonText}}.{{end}}{{if .Row.Note}} {{text .Row.Note}}{{end}}</p>{{end}}
+    {{if .Frame.Can "triage"}}<form method="post" action="/signals/{{.Row.ID}}/status" class="stack">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Row.Version}}">
+      <label>Status<select name="status">{{range .Statuses}}<option value="{{.Name}}" {{if eq .Name $.Row.Status}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label>Reason, if it is closed<select name="reason"><option value="">Choose one</option>{{range .Reasons}}<option value="{{.Name}}" {{if eq .Name $.Row.Reason}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label>Note<textarea name="note" rows="2" maxlength="1000" placeholder="What you found out">{{.Row.Note}}</textarea></label>
+      <div class="actions"><button type="submit">Save</button>{{if .Exception}}<a class="secondary-button" href="{{.Exception}}">Make an exception</a>{{end}}</div></form>{{end}}
+    <p class="hint">A closed signal gets no more events. If it happens again, there is a new signal.</p>
+  </section>
+</div>
+<section class="panel list"><h2 class="list-title">Events</h2>
+  <div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Time</th><th scope="col">Request</th><th scope="col">What it did</th><th scope="col">Answer</th><th scope="col">Source address</th></tr></thead><tbody>{{range $index, $event := .Events}}{{if eq $index 10}}</tbody></table></div><details class="more-events"><summary>Show {{plural $.More "more event"}}</summary><div class="table-wrap free"><table class="data"><thead class="visually-hidden"><tr><th scope="col">Time</th><th scope="col">Request</th><th scope="col">Object</th><th scope="col">Answer</th><th scope="col">Source address</th></tr></thead><tbody>{{end}}<tr><td>{{moment .At}}</td><td class="mono">{{text .Verb}} {{text .What}}</td><td class="wrap">{{text .Detail}}</td><td>{{.Code}}</td><td class="mono">{{text .Address}}</td></tr>{{end}}</tbody></table></div>{{if .More}}</details>{{end}}
+  {{if gt .Row.Count (len .Events)}}<p class="hint list-title">{{len .Events}} of {{exact .Row.Count}} events are here. KubeHunt keeps the first 100 of a signal, for 30 days.</p>{{end}}
+</section>
+<div class="asset-pairs">
+  <section class="panel"><h2>What this identity did</h2>{{if .Activity}}{{if .Requests}}{{template "signal-legend" .Legend}}<div class="chart-wrap">{{.Requests}}</div>{{end}}
+    <p class="hint">Requests on the {{.Days}} days up to the signal.</p><div class="table-wrap free"><table class="data compact"><thead><tr><th scope="col">Request</th><th scope="col">Namespace</th><th scope="col">Answer</th><th scope="col" class="number">Count</th></tr></thead><tbody>{{range .Activity}}<tr><td class="mono wrap">{{text .Verb}} {{text .Resource}}</td><td>{{text .Namespace}}</td><td>{{outcome .Outcome}}</td><td class="number">{{exact .Count}}</td></tr>{{end}}</tbody></table></div>
+    {{else}}<div class="empty"><p>KubeHunt keeps the counts for 30 days, and these are gone.</p></div>{{end}}</section>
+  <section class="panel"><h2>What it may do</h2>{{if .Granted}}<ul class="link-list">{{range .Granted}}<li><a class="mono" href="{{.URL}}">{{text .Text}}</a>{{if .Detail}} <span class="hint">{{text .Detail}}</span>{{end}}</li>{{end}}</ul><p class="hint">Roles that the last scan saw. <a href="{{.Asset}}">Open the identity</a></p>{{else if .Asset}}<div class="empty"><p>The last scan saw no role of this identity.</p></div>{{else}}<div class="empty"><p>The scans know service accounts. For a user or a node, look at the bindings in the cluster.</p></div>{{end}}
+    {{if .Assets}}<h3>Assets of this signal</h3><ul class="link-list">{{range .Assets}}<li class="mono">{{if .URL}}<a href="{{.URL}}">{{text .Name}}</a>{{else}}{{text .Name}}{{end}}</li>{{end}}</ul>{{end}}</section>
+  <section class="panel"><div class="panel-heading"><h2>Open findings of these assets</h2>{{if .Count}}<a href="{{.All}}">All {{exact .Count}}</a>{{end}}</div>{{if .Findings}}<ul class="technique-findings">{{range .Findings}}<li>{{template "mark" .Severity}} <a href="/findings?open={{.ID}}">{{text .Title}}</a></li>{{end}}</ul><p class="hint">In the inbox, they carry the label Signs of exploitation until the signal is closed.</p>{{else}}<div class="empty"><p>The scans found no open problem of these assets.</p></div>{{end}}</section>
+  <section class="panel"><div class="panel-heading"><h2>Attack paths</h2><a href="/attack-paths">All paths</a></div>{{if .Paths}}<ul class="technique-findings">{{range .Paths}}<li>{{template "mark" .Severity}} <a href="/findings?open={{.ID}}">{{text .Title}}</a></li>{{end}}</ul>{{else}}<div class="empty"><p>No known attack path leads through these assets.</p></div>{{end}}</section>
+</div>
+{{end}}
+
+{{define "signal-rules"}}
+<div class="toolbar">{{template "signal-tabs" .Tabs}}</div>
+<section class="panel list" aria-label="Detections"><div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Severity</th><th scope="col">Detection</th><th scope="col">Reports</th><th scope="col">ATT&amp;CK</th><th scope="col">State</th><th scope="col" class="number">Signals</th><th scope="col">Last signal</th></tr></thead>
+<tbody>{{range .Rows}}<tr><td>{{template "mark" (printf "%s" .Severity)}}</td><td class="wrap rule-cell"><strong>{{.Title}}</strong> <span class="hint mono">{{.ID}}</span><p class="hint">{{.About}}</p></td><td>{{.MethodText}}</td><td class="wrap"><a href="{{.Page}}" rel="noreferrer">{{.Technique}}</a> <span class="hint">{{.Name}}</span></td><td class="wrap"><span class="badge {{if ne .State "watching"}}badge-warning{{end}}">{{.StateText}}</span>{{if .Reasons}}<ul class="plain-list hint">{{range .Reasons}}<li>{{text .}}</li>{{end}}</ul>{{end}}</td><td class="number">{{if .Count}}<a href="{{.URL}}">{{exact .Count}}</a>{{else}}0{{end}}</td><td>{{if .Count}}{{moment .LastAt}}{{else}}<span class="hint">Never</span>{{end}}</td></tr>{{end}}</tbody></table></div></section>
+{{end}}
+
+{{define "signal-logs"}}
+<div class="toolbar">{{template "signal-tabs" .Tabs}}</div>
+{{range .Logs}}<section class="panel"><div class="panel-heading"><h2>{{text .Name}}</h2>{{template "log-state" .}}</div>
+  {{if .Problem}}<p class="notice notice-error"><strong>KubeHunt cannot read the log file.</strong> <span class="mono">{{text .Problem}}</span></p>{{end}}
+  {{if .ID}}
+  {{if .Missing}}<p class="notice notice-warning"><strong>The audit policy leaves out content that some detections need.</strong> Not assessed: {{range $index, $id := .Missing}}{{if $index}}, {{end}}<span class="mono">{{$id}}</span>{{end}}. Use the policy below.</p>{{end}}
+  {{if .Learning}}<p class="notice"><strong>Still learning for {{.LearningText}}.</strong> Detections of new behavior first watch for 14 days what is normal. They report nothing until then.</p>{{end}}
+  <ul class="tiles" aria-label="What arrived">
+    <li class="tile"><span class="tile-label">Last event</span><strong class="tile-moment">{{moment .LastAt}}</strong><span class="tile-note">received {{moment .HeardAt}}</span></li>
+    <li class="tile"><span class="tile-label">Accepted</span><strong>{{exact .Accepted}}</strong><span class="tile-note">events since {{moment .FirstAt}}</span></li>
+    <li class="tile"><span class="tile-label">Refused</span><strong>{{exact .Refused}}</strong><span class="tile-note">over {{exact $.PerMinute}} in a minute</span></li>
+    <li class="tile"><span class="tile-label">Too old</span><strong>{{exact .Outdated}}</strong><span class="tile-note">older than 24 hours</span></li>
+    <li class="tile"><span class="tile-label">Not readable</span><strong>{{exact .Broken}}</strong><span class="tile-note">no audit event</span></li>
+  </ul>
+  {{if .Chart}}<h3 class="after-tiles">Requests in the past {{$.Days}} days</h3>{{template "signal-legend" .Legend}}<div class="chart-wrap">{{.Chart}}</div>{{end}}
+  {{else if .File}}<p>KubeHunt reads <code>{{.File}}</code> after the first scan of this cluster.</p>{{else}}<p>This cluster sends no audit log, so no detection watches it.</p>{{end}}
+</section>{{end}}
+<section class="panel"><h2>Connect an audit log</h2>
+  <p>KubeHunt changes nothing in your API server. You decide how the log gets here.</p>
+  <ol class="steps">
+    <li><strong>Turn on the audit log with a policy.</strong> <a href="/signals/logs/policy.yaml">Download the policy</a> with everything that the detections need. It never logs the content of Secrets. Give it to the API server with <code>--audit-policy-file</code>.</li>
+    <li><strong>If KubeHunt runs on the control plane,</strong> let the API server write a file with <code>--audit-log-path</code>, and start KubeHunt with <code>--audit-log PATH</code>. KubeHunt follows the rotation.</li>
+    <li><strong>If it runs elsewhere,</strong> let the API server or a log shipper send the events. <a href="/signals/logs/webhook.yaml">Download the webhook file</a> for <code>--audit-webhook-config-file</code>{{if not .Address}}, and put the address of KubeHunt into it{{end}}. {{if .Accounts}}The address must use HTTPS, and it needs an <a href="/settings/keys">API key</a> with the scope <code>ingest</code> and nothing else.{{else}}This needs API keys, so start KubeHunt with <code>--auth</code> first.{{end}}</li>
+  </ol>
+  <p class="hint">Managed clusters write the audit log into the log service of the cloud provider. A log shipper can send it from there to <code>/api/v1/ingest/audit/NAME</code> as JSON lines.</p>
+</section>
+{{end}}
+
+{{define "signal-exceptions"}}
+<div class="toolbar">{{template "signal-tabs" .Tabs}}</div>
+<section class="panel list" aria-label="Exceptions">{{if .Items}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Name</th><th scope="col">Identities</th><th scope="col">Detections</th><th scope="col">State</th><th scope="col">Changed by</th>{{if .Frame.Can "configure"}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead><tbody>{{range .Items}}<tr><td class="wrap">{{text .Name}}{{if .Builtin}} <span class="badge">Built in</span>{{end}}</td><td class="wrap mono"><details><summary>{{if eq (len .Identities) 1}}{{text (index .Identities 0)}}{{else}}{{len .Identities}} identities{{end}}</summary><ul class="plain-list">{{range .Identities}}<li>{{text .}}</li>{{end}}</ul></details></td><td class="wrap">{{if .Rules}}<span class="mono">{{join .Rules ", "}}</span>{{else}}All{{end}}</td><td>{{if .Enabled}}On{{else}}<span class="badge badge-warning">Off</span>{{end}}</td><td>{{text .Author}}{{if not .Updated.IsZero}} <span class="hint">{{moment .Updated}}</span>{{end}}</td>{{if $.Frame.Can "configure"}}<td><div class="actions"><a class="secondary-button" href="/signals/exceptions?edit={{.ID}}#exception">Edit</a>{{if not .Builtin}}<form method="post" action="/signals/exceptions/{{.ID}}/delete">{{template "token" $.Frame}}<input type="hidden" name="version" value="{{.Version}}"><button type="submit" class="secondary-button">Delete</button></form>{{end}}</div></td>{{end}}</tr>{{end}}</tbody></table></div>{{else}}<div class="empty"><h2>No exceptions</h2><p>Every identity counts for every detection, also the control plane.</p></div>{{end}}</section>
+{{if .Frame.Can "configure"}}<section class="panel" id="exception"><h2>{{if .Edit.ID}}Edit {{text .Edit.Name}}{{else}}New exception{{end}}</h2>
+  <form method="post" action="/signals/exceptions" class="stack rule-form">{{template "token" .Frame}}{{if .Edit.ID}}<input type="hidden" name="id" value="{{.Edit.ID}}"><input type="hidden" name="version" value="{{.Edit.Version}}">{{end}}
+    <label>Name<input name="name" maxlength="100" value="{{.Edit.Name}}" required></label>
+    <label>Identities, one on each line<textarea name="identities" rows="4" class="mono" spellcheck="false" placeholder="system:serviceaccount:argocd:*" required>{{range .Edit.Identities}}{{.}}
+{{end}}</textarea></label><p class="hint">Write the complete name from the audit log. A star stands for any text.</p>
+    <fieldset class="signal-rules"><legend>Detections</legend>{{range .Rules}}<label class="check"><input type="checkbox" name="rule" value="{{.ID}}" {{if $.Limits .ID}}checked{{end}}>{{.Title}} <span class="hint mono">{{.ID}}</span></label>{{end}}<p class="hint">Choose as few as possible. Without a choice, the exception counts for every detection.</p></fieldset>
+    <label class="check"><input type="checkbox" name="enabled" value="yes" {{if .Edit.Enabled}}checked{{end}}>The exception is on</label>
+    <div class="actions"><button type="submit">Save exception</button>{{if .Edit.ID}}<a class="secondary-button" href="/signals/exceptions">Cancel</a>{{end}}</div></form></section>{{end}}
+{{end}}

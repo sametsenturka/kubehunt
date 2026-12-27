@@ -19,9 +19,9 @@ import (
 func TestRolesAndScopes(t *testing.T) {
 	person := func(bindings ...store.Binding) *Principal { return &Principal{Bindings: bindings} }
 	table := map[store.Role][]bool{
-		store.RoleViewer:  {true, false, false, false, false, false, false},
-		store.RoleAnalyst: {true, true, true, true, false, false, false},
-		store.RoleAdmin:   {true, true, true, true, true, true, true},
+		store.RoleViewer:  {true, false, false, false, false, false, false, false},
+		store.RoleAnalyst: {true, true, true, true, false, false, false, false},
+		store.RoleAdmin:   {true, true, true, true, true, true, true, true},
 	}
 	for role, allowed := range table {
 		for index, permission := range Grantable {
@@ -35,7 +35,7 @@ func TestRolesAndScopes(t *testing.T) {
 		t.Error("a request without a role was allowed")
 	}
 	scoped := person(store.Binding{Role: store.RoleAdmin, Namespaces: []string{"shop"}})
-	if !scoped.Can(Triage) || scoped.Can(Administer) || scoped.Can(Audit) || scoped.Can(Scan) {
+	if !scoped.Can(Triage) || scoped.Can(Administer) || scoped.Can(Audit) || scoped.Can(Ingest) || scoped.Can(Scan) {
 		t.Error("a scoped role can change the whole console")
 	}
 	both := person(store.Binding{Role: store.RoleViewer}, store.Binding{Role: store.RoleAnalyst, Teams: []string{"store"}})

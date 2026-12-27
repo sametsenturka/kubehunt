@@ -13,10 +13,13 @@ import (
 )
 
 // start is what a new monitor remembers: everything before now is old.
-func start(tx *store.Tx) (json.RawMessage, error) {
+func start(tx *store.Tx, kind string) (json.RawMessage, error) {
 	event, err := tx.LastFindingEvent()
 	if err != nil {
 		return nil, err
+	}
+	if kind == Signal {
+		event = 0 // The number belongs to findings. An open signal is news for a new monitor.
 	}
 	return json.Marshal(progress{Event: event, At: tx.Now})
 }
@@ -38,7 +41,7 @@ func Save(tx *store.Tx, item store.Monitor, actor string) (int64, error) {
 	if len(item.Owner) > longestName {
 		return 0, invalid("The name of the owner can have at most %d characters.", longestName)
 	}
-	progress, err := start(tx)
+	progress, err := start(tx, item.Kind)
 	if err != nil {
 		return 0, err
 	}

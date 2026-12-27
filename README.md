@@ -39,6 +39,7 @@ Current capabilities include:
 - Your own rules as YAML with CEL expressions, tests, and versions.
 - Coverage per OWASP category: evaluated, partial, or not assessed.
 - Compliance reports for the CIS Kubernetes Benchmark, the NSA/CISA hardening guide, the Pod Security Standards, and your own frameworks.
+- Detections of attacks in the audit log of the Kubernetes API server.
 - Connections to Splunk, Datadog, Elasticsearch, and any OCSF target, and tickets in Jira, ServiceNow, and GitHub.
 - Terminal, versioned JSON, and SARIF 2.1.0 reports, and a severity threshold for CI.
 - A web console with the history of every finding, dashboards, search, scheduled scans of several clusters, roles, single sign-on, an audit trail, and a REST API.
@@ -156,6 +157,7 @@ Then open `http://127.0.0.1:8080`. The console runs the same deterministic scan 
 | --- | --- |
 | Overview | What needs attention, open findings over time, what to fix first, and the state of each cluster |
 | Dashboards | Six ready dashboards and your own ones |
+| Signals | Signs of an attack in the audit logs of the API servers, what each detection can see, and the state of each log |
 | Findings | Search, filter, group, and export findings. Every list has its own address, so you can bookmark or share it. |
 | Attack paths | Correlated paths, verification, and optional AI-assisted hypotheses |
 | Network map | Permitted connections of one workload, with the same data in a table |
@@ -255,6 +257,7 @@ def valid(key: bytes, header: str, body: bytes) -> bool:
 
 For the systems that get events:
 
+- With **Also send the signs of an attack**, signals go out too, when they appear and when their status changes. In OCSF they are Detection Findings.
 - Only changes go out: a finding is new, resolved, back, or has another severity, status, owner, or mute. You can also ask for every open finding after each scan.
 - Every event arrives at least once. After a lost answer it can arrive twice with the same ID, so remove duplicates by `event_id`. The field is `metadata.uid` in OCSF, and `event.id` in Elasticsearch, which drops the copy itself.
 - A batch has at most 500 events or 1 MB.
@@ -286,6 +289,44 @@ A printable report is one HTML file for A4 or Letter without outside links, so i
 - An email channel can send the file. An administrator first allows the domains of recipients in **Settings > Report delivery**. The text of the email has only totals.
 - PDF files need a Chromium or Chrome browser: `kubehunt serve --chromium /usr/bin/chromium`. It runs without network access. Without it, a PDF report arrives as an HTML file that prints the same way.
 - Every export, scheduled file, and download is in the audit trail.
+
+### Signals
+
+The scans show what an attacker could use. Signals show what somebody does: KubeHunt reads the audit log of the Kubernetes API server and looks for signs of an attack in it.
+
+| Detection | What it reports |
+| --- | --- |
+| `KDET-001` | An anonymous request that succeeded |
+| `KDET-002` | A command or a shell in a pod |
+| `KDET-003` | 20 different Secrets read by one identity within 5 minutes |
+| `KDET-004` | An identity that reads Secrets for the first time |
+| `KDET-005` | The role `cluster-admin` granted to somebody |
+| `KDET-006` | A service account token for a new identity |
+| `KDET-007` | A privileged pod, or one with access to its node |
+| `KDET-008` | A new workload in `kube-system` |
+| `KDET-009` | 50 refused requests of one identity within 10 minutes |
+| `KDET-010` | Deleted events, admission webhooks, or admission policies |
+| `KDET-011` | A service account used from a new public address |
+| `KDET-012` | A new CronJob |
+
+The log gets to KubeHunt in one of three ways. KubeHunt never changes the API server.
+
+- **From a file.** On the control plane, start KubeHunt with `--audit-log /var/log/kubernetes/audit.log`. It follows the rotation, and continues where it stopped after a restart. With several clusters, write `--audit-log CONTEXT=PATH`, or `auditLog` in the file of `--config`.
+- **From the webhook of the API server, or a log shipper.** They send events to `/api/v1/ingest/audit/CLUSTER`, with an API key that has the scope `ingest` and nothing else. This needs `--auth` and HTTPS, because an API server leaves out the key over HTTP. **Signals > Audit logs** has the webhook file ready to download. One request can have 10 MB, and one cluster 100,000 events in a minute. What is over the limit gets the answer 429, and the page counts it.
+- **Once.** `kubehunt audit-log analyze FILE...` reads a log without a cluster and prints what it finds. Detections that compare with the past are not assessed there.
+
+`kubehunt audit-log policy` prints an audit policy with everything that the detections need. If your own policy leaves out something, the page names the detections that are not assessed.
+
+What you should know:
+
+- KubeHunt keeps no copy of the log. It drops the content of every request while it reads it, also the command of an exec session, and stores only who did what, when, and from where. The first 100 events of a signal stay for 30 days, and signals for 15 months.
+- Detections of something new watch for 14 days before they report. The page shows the time that is left.
+- Events of one detection and one identity within an hour are one signal. Findings of the same identity or workload get the label **Signs of exploitation** and move up in the inbox.
+- A log without an event for 15 minutes counts as silent, and the console says that nobody watches this cluster.
+- The control plane and the kubelets have exceptions for their normal work. You can change them, and add your own.
+- A monitor of the kind **Signs of an attack** sends a message, and a connection can send signals to your SIEM.
+- KubeHunt cannot block anything. It sees requests to the API, and not what a process does in a container.
+- The API server writes an exec session into the log when the session ends. A list of Secrets counts as one, because the log does not say how many were in it. Events older than 24 hours do not count. A stolen token that is used from another private network is not found.
 
 ### Compliance
 
@@ -656,6 +697,8 @@ kubehunt serve [flags]
 kubehunt rules test PATH
 kubehunt user create NAME --role ROLE
 kubehunt audit verify
+kubehunt audit-log analyze FILE... [--format json]
+kubehunt audit-log policy
 kubehunt db update [flags]
 kubehunt version
 ```
@@ -691,6 +734,7 @@ Namespace filtering applies to namespaced resources. Cluster-scoped resources su
 | `--listen <address>` | Address of the console. Defaults to `127.0.0.1:8080`. |
 | `--context <name>` | Repeat it to scan more than one cluster. |
 | `--config <path>` | Read the clusters from a YAML file. |
+| `--audit-log <path>` | Look for signs of an attack in this audit log of the API server. With several clusters, repeat it as `CONTEXT=PATH`. |
 | `--schedule <text>`, `--timezone <name>` | Repeat the scans, and show dates in this time zone. |
 | `--data <path>`, `--ephemeral` | Where to keep the history, or keep it in memory only. |
 | `--auth` | Ask people to sign in. |

@@ -35,6 +35,8 @@ var notHere = map[string]string{
 	"POST /api/v1/ownership/table/preview": "a preview stores nothing",
 	"POST /rules/try":                      "a try stores nothing",
 	"POST /api/v1/rules/try":               "a try stores nothing",
+	"POST /api/v1/ingest/audit":            "a record for each batch of a log would hide the others",
+	"POST /api/v1/ingest/audit/{target}":   "a record for each batch of a log would hide the others",
 	"POST /ai/analyze":                     "TestOperationsAreRecorded",
 	"POST /ai/verify":                      "TestOperationsAreRecorded",
 	"POST /paths/verify":                   "TestOperationsAreRecorded",
@@ -55,6 +57,9 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	give(t, target, oneFinding())
+	log := &auditLog{now: console.now().Add(-time.Minute)}
+	log.add("dana", "create", "pods/exec", "shop", "web-1", 101)
+	console.hear(t, target.snapshot().ClusterID, log)
 	admin := people["admin"]
 	items, _, err := console.database.Findings(t.Context(), store.FindingQuery{Access: store.Everything, Now: console.now()}, store.Page{Limit: 1})
 	if err != nil || len(items) != 1 {
@@ -132,6 +137,13 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 		{route: apiPrefix + "connections/{id}/test", path: apiPrefix + "connections/3/test", json: "{}"},
 		{route: apiPrefix + "connections/{id}/retry", path: apiPrefix + "connections/3/retry", json: "{}"},
 		{route: "DELETE " + apiPrefix + "connections/{id}", path: apiPrefix + "connections/3", json: "{}", headers: []string{"If-Match", `"3"`}},
+		{route: signalsPath + "/exceptions", form: url.Values{"name": {"Backup"}, "identities": {"system:serviceaccount:velero:*"}, "rule": {"KDET-003", "KDET-004"}, "enabled": {"yes"}}},
+		{route: signalsPath + "/exceptions/{id}/delete", path: signalsPath + "/exceptions/EXCEPTION/delete", form: url.Values{"version": {"1"}}},
+		{route: apiPrefix + "signal-exceptions", json: `{"name":"Backup","identities":["system:serviceaccount:velero:*"]}`},
+		{route: "PUT " + apiPrefix + "signal-exceptions/{id}", path: apiPrefix + "signal-exceptions/EXCEPTION", json: `{"name":"Backup","identities":["system:serviceaccount:velero:server"],"rules":["KDET-003"]}`, headers: []string{"If-Match", `"1"`}},
+		{route: "DELETE " + apiPrefix + "signal-exceptions/{id}", path: apiPrefix + "signal-exceptions/EXCEPTION", json: "{}", headers: []string{"If-Match", `"2"`}},
+		{route: signalsPath + "/{id}/status", path: signalsPath + "/1/status", form: url.Values{"version": {"1"}, "status": {"review"}, "note": {secret}}},
+		{route: apiPrefix + "signals/{id}/status", path: apiPrefix + "signals/1/status", json: `{"status":"closed","reason":"test","note":"` + secret + `"}`, headers: []string{"If-Match", `"2"`}},
 		{route: "/settings/frameworks", form: url.Values{"definition": {frameworkText}}},
 		{route: "/settings/frameworks/{id}", path: "/settings/frameworks/house", form: url.Values{"version": {"1"}, "definition": {frameworkText}}},
 		{route: "/settings/frameworks/{id}/delete", path: "/settings/frameworks/house/delete"},
@@ -264,6 +276,17 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 				t.Fatal(groups, err)
 			}
 			path = strings.Replace(path, "GROUP", fmt.Sprint(groups[0].ID), 1)
+		}
+		if strings.Contains(path, "EXCEPTION") {
+			exceptions, err := console.database.SignalExceptions(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var last int64
+			for _, item := range exceptions {
+				last = max(last, item.ID)
+			}
+			path = strings.Replace(path, "EXCEPTION", fmt.Sprint(last), 1)
 		}
 		if strings.Contains(path, "LAST") {
 			tasks, err := console.database.CaseTasks(t.Context(), 2)

@@ -36,6 +36,12 @@
      "required": true,
      "type": "integer_t"
     },
+    "count": {
+     "type": "integer_t"
+    },
+    "end_time": {
+     "type": "long_t"
+    },
     "finding_info": {
      "object": "finding_info",
      "required": true
@@ -70,6 +76,9 @@
      ],
      "required": true,
      "type": "integer_t"
+    },
+    "start_time": {
+     "type": "long_t"
     },
     "status": {
      "type": "string_t"
@@ -148,6 +157,12 @@
      "object": "compliance",
      "required": true
     },
+    "count": {
+     "type": "integer_t"
+    },
+    "end_time": {
+     "type": "long_t"
+    },
     "evidences": {
      "list": true,
      "object": "evidences"
@@ -189,6 +204,9 @@
      ],
      "required": true,
      "type": "integer_t"
+    },
+    "start_time": {
+     "type": "long_t"
     },
     "status": {
      "type": "string_t"
@@ -258,6 +276,12 @@
      "required": true,
      "type": "integer_t"
     },
+    "count": {
+     "type": "integer_t"
+    },
+    "end_time": {
+     "type": "long_t"
+    },
     "evidences": {
      "list": true,
      "object": "evidences"
@@ -300,6 +324,9 @@
      "required": true,
      "type": "integer_t"
     },
+    "start_time": {
+     "type": "long_t"
+    },
     "status": {
      "type": "string_t"
     },
@@ -338,6 +365,25 @@
   }
  },
  "objects": {
+  "actor": {
+   "attributes": {
+    "user": {
+     "object": "user"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "process",
+     "user",
+     "iam_role",
+     "invoked_by",
+     "session",
+     "application",
+     "app_name",
+     "app_uid"
+    ]
+   }
+  },
   "advisory": {
    "attributes": {
     "created_time": {
@@ -459,6 +505,26 @@
     "at_least_one": [
      "name",
      "uid"
+    ]
+   }
+  },
+  "attack": {
+   "attributes": {
+    "tactic": {
+     "object": "tactic"
+    },
+    "technique": {
+     "object": "technique"
+    },
+    "version": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "tactic",
+     "technique",
+     "sub_technique"
     ]
    }
   },
@@ -634,6 +700,9 @@
   },
   "evidences": {
    "attributes": {
+    "actor": {
+     "object": "actor"
+    },
     "data": {
      "type": "json_t"
     },
@@ -647,8 +716,14 @@
      "list": true,
      "object": "resource_details"
     },
+    "src_endpoint": {
+     "object": "network_endpoint"
+    },
     "uid": {
      "type": "string_t"
+    },
+    "user": {
+     "object": "user"
     }
    },
    "constraints": {
@@ -727,6 +802,10 @@
    "attributes": {
     "analytic": {
      "object": "analytic"
+    },
+    "attacks": {
+     "list": true,
+     "object": "attack"
     },
     "created_time": {
      "type": "long_t"
@@ -808,6 +887,36 @@
     }
    }
   },
+  "network_endpoint": {
+   "attributes": {
+    "ip": {
+     "type": "string_t"
+    },
+    "name": {
+     "type": "string_t"
+    },
+    "type": {
+     "type": "string_t"
+    },
+    "uid": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "ip",
+     "mac",
+     "uid",
+     "name",
+     "hostname",
+     "svc_name",
+     "instance_uid",
+     "interface_uid",
+     "interface_name",
+     "domain"
+    ]
+   }
+  },
   "object": {
    "any": true
   },
@@ -862,6 +971,9 @@
     "group": {
      "object": "group"
     },
+    "ip": {
+     "type": "string_t"
+    },
     "labels": {
      "list": true,
      "type": "string_t"
@@ -895,12 +1007,76 @@
     "uid": {
      "type": "string_t"
     },
+    "user": {
+     "object": "user"
+    },
     "version": {
      "type": "string_t"
     }
    },
    "constraints": {
     "at_least_one": [
+     "name",
+     "uid"
+    ]
+   }
+  },
+  "tactic": {
+   "attributes": {
+    "name": {
+     "type": "string_t"
+    },
+    "src_url": {
+     "type": "string_t"
+    },
+    "uid": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "name",
+     "uid"
+    ]
+   }
+  },
+  "technique": {
+   "attributes": {
+    "name": {
+     "type": "string_t"
+    },
+    "src_url": {
+     "type": "string_t"
+    },
+    "uid": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "name",
+     "uid"
+    ]
+   }
+  },
+  "user": {
+   "attributes": {
+    "name": {
+     "type": "string_t"
+    },
+    "risk_score": {
+     "type": "integer_t"
+    },
+    "type": {
+     "type": "string_t"
+    },
+    "uid": {
+     "type": "string_t"
+    }
+   },
+   "constraints": {
+    "at_least_one": [
+     "account",
      "name",
      "uid"
     ]

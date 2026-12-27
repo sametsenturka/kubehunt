@@ -25,6 +25,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/compliance"
 	"github.com/sametsenturka/kubehunt/internal/connect"
 	"github.com/sametsenturka/kubehunt/internal/custom"
+	"github.com/sametsenturka/kubehunt/internal/detect"
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/monitor"
 	"github.com/sametsenturka/kubehunt/internal/notify"
@@ -54,6 +55,7 @@ type console struct {
 	watcher     *monitor.Watcher
 	queue       *notify.Queue
 	connections *connect.Service
+	detect      *detect.Service
 	// printer is nil without a browser for PDF files.
 	printer *printer
 	shelf   shelf
@@ -162,6 +164,12 @@ func newConsole(ctx context.Context, database *store.Store, analyzer ai.Analyzer
 	console.queue = notify.NewQueue(database, &notify.Sender{Secrets: notify.Secrets{Directory: notify.DefaultSecrets}, Now: database.Now, Open: console.openReport})
 	console.connections = connect.New(database, console.queue.Sender)
 	console.watcher = monitor.NewWatcher(database)
+	console.detect = detect.New(database)
+	console.detect.Cluster = console.clusterID
+	console.detect.Found = func() {
+		console.watcher.Scanned()
+		console.connections.Wake()
+	}
 	console.watcher.Queued = console.queue.Wake
 	console.watcher.Targets = func() []string {
 		names := make([]string, len(console.targets))
@@ -194,6 +202,16 @@ func (console *console) addTarget(name string, scanner app.ClusterScanner, optio
 	target := &clusterTarget{console: console, name: name, scanner: scanner, scanOptions: options, csrfToken: console.local.CSRF}
 	console.targets = append(console.targets, target)
 	return target, nil
+}
+
+// clusterID returns the ID of a configured cluster, or nothing before its first
+// scan.
+func (console *console) clusterID(name string) string {
+	index := slices.IndexFunc(console.targets, func(target *clusterTarget) bool { return target.name == name })
+	if index < 0 {
+		return ""
+	}
+	return console.targets[index].snapshot().ClusterID
 }
 
 func (console *console) now() time.Time { return console.database.Now().In(console.zone) }
@@ -351,6 +369,9 @@ func (visit *visit) checkOrigin() error {
 func (visit *visit) bodyLimit(usual int64) int64 {
 	if visit.r.URL.Path == "/settings/frameworks" || strings.HasPrefix(visit.r.URL.Path, "/settings/frameworks/") || strings.HasPrefix(visit.r.URL.Path, apiPrefix+"frameworks") {
 		return 3*compliance.MaxBytes + usual
+	}
+	if strings.HasPrefix(visit.r.URL.Path, ingestPrefix) {
+		return detect.LargestBody
 	}
 	if visit.r.URL.Path == ownersPath || strings.HasPrefix(visit.r.URL.Path, apiPrefix+"ownership/table") {
 		return ownership.LargestTable + usual

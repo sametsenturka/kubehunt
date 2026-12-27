@@ -30,10 +30,13 @@ const (
 	Administer Permission = "administer"
 	// Audit shows the audit records.
 	Audit Permission = "audit"
+	// Ingest sends the audit log of a cluster. It is a permission of its own, so
+	// that the key on a control plane can do nothing else.
+	Ingest Permission = "ingest"
 )
 
 // Grantable lists the permissions that a role or an API key can have.
-var Grantable = []Permission{View, Scan, Triage, Report, Configure, Administer, Audit}
+var Grantable = []Permission{View, Scan, Triage, Report, Configure, Administer, Audit, Ingest}
 
 var rolePermissions = map[store.Role][]Permission{
 	store.RoleViewer:  {View},
@@ -43,7 +46,7 @@ var rolePermissions = map[store.Role][]Permission{
 
 // wide permissions affect the whole console, so a role with a namespace or team
 // scope never grants them.
-var wide = []Permission{Scan, Configure, Administer, Audit}
+var wide = []Permission{Scan, Configure, Administer, Audit, Ingest}
 
 // ParseRole rejects names that are not roles.
 func ParseRole(name string) (store.Role, error) {

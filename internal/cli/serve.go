@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -29,6 +30,7 @@ const maxSecretBytes = 64 << 10
 type serveFlags struct {
 	web.Options
 	contexts   []string
+	auditLogs  []string
 	config     string
 	ephemeral  bool
 	secret     string
@@ -68,6 +70,7 @@ func newServeCommand(server WebServer) *cobra.Command {
 	set.StringSliceVar(&flags.NotifyInternal, "notify-internal", nil, "host name, address, or network inside your own network that notifications may use (repeat for more)")
 	set.StringVar(&flags.Chromium, "chromium", "", "Chromium or Chrome browser that turns scheduled reports into PDF files (without it, they are HTML files)")
 	set.StringVar(&flags.NotifySecrets, "notify-secrets", notify.DefaultSecrets, "directory of the secret files that channels and connections can name")
+	set.StringArrayVar(&flags.auditLogs, "audit-log", nil, "audit log file of the API server on this computer, as a path, or as CONTEXT=PATH with more than one --context (repeat for more)")
 	set.StringVar(&flags.ExportDir, "export-dir", "", "directory in which connections may write findings as JSON lines (none by default)")
 	set.StringVar(&flags.OIDC.Issuer, "oidc-issuer", "", "issuer URL of an OpenID Connect provider for single sign-on")
 	set.StringVar(&flags.OIDC.ClientID, "oidc-client-id", "", "client ID at the provider")
@@ -135,7 +138,7 @@ func (flags *serveFlags) options(command *cobra.Command) (web.Options, error) {
 	}
 
 	if flags.config != "" {
-		for _, name := range []string{"context", "namespace", "code", "images"} {
+		for _, name := range []string{"context", "namespace", "code", "images", "audit-log"} {
 			if command.Flags().Changed(name) {
 				return options, fmt.Errorf("--%s belongs into the file of --config", name)
 			}
@@ -164,7 +167,30 @@ func (flags *serveFlags) options(command *cobra.Command) (web.Options, error) {
 			options.Clusters = append(options.Clusters, web.Cluster{Name: name, Scan: scan})
 		}
 	}
-	return options, nil
+	return options, flags.addAuditLogs(&options)
+}
+
+// addAuditLogs gives each log file to its cluster.
+func (flags *serveFlags) addAuditLogs(options *web.Options) error {
+	for _, text := range flags.auditLogs {
+		if len(options.Clusters) == 0 {
+			if options.AuditLog != "" {
+				return errors.New("--audit-log: one cluster has one log file")
+			}
+			options.AuditLog = strings.TrimPrefix(text, options.Scan.Context+"=")
+			continue
+		}
+		name, path, found := strings.Cut(text, "=")
+		index := slices.IndexFunc(options.Clusters, func(cluster web.Cluster) bool { return cluster.Name == name })
+		if !found || path == "" || index < 0 {
+			return fmt.Errorf("--audit-log %q: with more than one cluster, write CONTEXT=PATH with a name from --context", text)
+		}
+		if options.Clusters[index].AuditLog != "" {
+			return fmt.Errorf("--audit-log: %s has two log files", name)
+		}
+		options.Clusters[index].AuditLog = path
+	}
+	return nil
 }
 
 // clusterEntry is one cluster in the file of --config.
@@ -179,6 +205,7 @@ type clusterEntry struct {
 	Code                string   `yaml:"code"`
 	AllowPartial        *bool    `yaml:"allowPartial"`
 	AllowExecCredential *bool    `yaml:"allowExecCredential"`
+	AuditLog            string   `yaml:"auditLog"`
 }
 
 func parseClusters(data []byte, defaults app.ScanOptions) ([]web.Cluster, error) {
@@ -213,7 +240,7 @@ func parseClusters(data []byte, defaults app.ScanOptions) ([]web.Cluster, error)
 		if name == "" {
 			return nil, fmt.Errorf("cluster %d needs a name or a context", index+1)
 		}
-		clusters = append(clusters, web.Cluster{Name: name, Scan: scan, Schedule: entry.Schedule, Timezone: entry.Timezone})
+		clusters = append(clusters, web.Cluster{Name: name, Scan: scan, Schedule: entry.Schedule, Timezone: entry.Timezone, AuditLog: entry.AuditLog})
 	}
 	return clusters, nil
 }

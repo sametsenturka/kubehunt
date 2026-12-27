@@ -14,6 +14,12 @@ const (
 	dashboardVersionDays = 90
 	// goneAssetDays is how long the catalog at least shows what is gone.
 	goneAssetDays = 90
+	// auditEventDays is how long the counts of the audit log stay, and what a rule
+	// for new values remembers.
+	auditEventDays = 30
+	// AuditEventAge is the age up to which an event counts. KubeHunt remembers the
+	// IDs just as long, so an event that arrives again never counts twice.
+	AuditEventAge = 24 * time.Hour
 )
 
 // Retention is how long each kind of record is kept, in days.
@@ -80,6 +86,11 @@ func (store *Store) Expire(ctx context.Context) error {
 			{`DELETE FROM dashboard_versions WHERE at < ? AND version <> (SELECT version FROM dashboards WHERE id = dashboard_id)`, []any{ago(dashboardVersionDays)}},
 			{`DELETE FROM schedule_runs WHERE started_at < ?`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM system_events WHERE at < ?`, []any{ago(retention.Snapshots)}},
+			{`DELETE FROM audit_seen WHERE at < ?`, []any{millis(tx.Now.Add(-AuditEventAge))}},
+			{`DELETE FROM audit_hours WHERE hour < ?`, []any{ago(auditEventDays)}},
+			{`DELETE FROM audit_values WHERE last_at < ?`, []any{ago(auditEventDays)}},
+			{`DELETE FROM audit_windows WHERE last_at < ?`, []any{millis(tx.Now.Add(-AuditEventAge))}},
+			{`DELETE FROM signals WHERE last_at < ?`, []any{ago(retention.Measurements)}},
 			{`DELETE FROM notifications WHERE status <> 'queued' AND created_at < ?`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM monitor_states WHERE at < ? AND id NOT IN (SELECT MAX(id) FROM monitor_states GROUP BY monitor_id)`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM downtimes WHERE COALESCE(until, ends_at) < ? AND (repeat = '' OR until IS NOT NULL)`, []any{ago(retention.Snapshots)}},

@@ -210,7 +210,7 @@ func saveEntities(tx *store.Tx, cluster string, entities *entity.Index, links ma
 			return err
 		}
 	}
-	return tx.RefreshCriticalAssets(cluster)
+	return errors.Join(tx.RefreshCriticalAssets(cluster), tx.RefreshSignaled(cluster))
 }
 
 func modules(result domain.ScanResult) []string {

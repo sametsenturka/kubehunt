@@ -1,0 +1,52 @@
+# An audit policy for KubeHunt. It keeps what the detections need and leaves out
+# most of the rest. Give it to the API server with --audit-policy-file. The first
+# rule that matches a request decides.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+# KubeHunt reads only the end of a request.
+omitStages:
+  - RequestReceived
+  - ResponseStarted
+rules:
+  - level: None
+    nonResourceURLs: ["/healthz*", "/livez*", "/readyz*"]
+  - level: None
+    resources:
+      - group: coordination.k8s.io
+        resources: [leases]
+
+  # Only who, what, and when. The content of a Secret must never get into a log.
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [secrets, configmaps, serviceaccounts/token]
+      - group: authentication.k8s.io
+        resources: [tokenreviews]
+
+  # Without the response, KubeHunt cannot see which role a changed binding has.
+  - level: RequestResponse
+    verbs: [create, update, patch]
+    resources:
+      - group: rbac.authorization.k8s.io
+        resources: [clusterrolebindings, rolebindings]
+
+  # Without the request, KubeHunt cannot see if a pod is privileged.
+  - level: Request
+    verbs: [create, update, patch]
+    resources:
+      - group: ""
+        resources: [pods, replicationcontrollers]
+      - group: apps
+        resources: [deployments, daemonsets, statefulsets, replicasets]
+      - group: batch
+        resources: [jobs, cronjobs]
+
+  # What the control plane reads all the time.
+  - level: None
+    users: [system:apiserver, system:kube-controller-manager, system:kube-scheduler]
+    verbs: [get, list, watch]
+  - level: None
+    userGroups: [system:nodes]
+    verbs: [get, list, watch]
+
+  - level: Metadata
