@@ -29,6 +29,7 @@
 <ul class="chips" aria-label="Active filters">
   {{range .Chips}}<li><a class="chip mono" href="{{.URL}}" aria-label="Remove {{.Text}}">{{.Text}} <span aria-hidden="true">×</span></a></li>{{end}}
   {{if .OnlyOpen}}<li><a href="{{.Everything}}">Include resolved</a></li>{{else}}<li><a href="{{.Clear}}">Clear filters</a></li>{{end}}
+  {{if .MutedURL}}<li><a class="muted-count" href="{{.MutedURL}}">{{template "icon" "mute"}}{{exact .Muted}} muted</a></li>{{end}}
 </ul>
 <div class="list-layout">
   <details class="facets" open>
@@ -42,13 +43,15 @@
   </details>
   <div class="list-main">
     <section class="panel list" aria-label="Findings">
-      <div class="list-tools"><nav class="tabs" aria-label="Display">{{range .Displays}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav><span class="count" role="status">{{plural .Total "finding"}}</span></div>
+      <div class="list-tools"><nav class="tabs" aria-label="Display">{{range .Displays}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav><span class="actions"><span class="count" role="status">{{plural .Total "finding"}}</span>{{if .Change}}<a class="secondary-button" href="{{.Change}}">Change all</a>{{end}}</span></div>
       {{if eq .Display "list"}}
       {{with .Trend}}{{if .Chart}}<div class="list-chart"><p class="hint">New findings by severity</p>{{template "plain-chart" .}}</div>{{end}}{{end}}
       {{if .Rows}}
+      {{$pick := .Frame.Can "triage"}}
+      {{if $pick}}<form id="pick" class="pick-bar" method="get" action="/findings/change" data-pick><span data-picked>Select findings to change them together.</span><button type="submit" class="secondary-button">Change selected</button></form>{{end}}
       <div class="table-wrap"><table class="data findings-table">
-        <thead><tr>{{range .Columns}}<th scope="col" class="{{.Class}}" {{if .Active}}aria-sort="{{if .Rising}}ascending{{else}}descending{{end}}"{{end}}>{{if .URL}}<a href="{{.URL}}">{{.Label}}{{if .Active}} <span aria-hidden="true">{{if .Rising}}↑{{else}}↓{{end}}</span>{{end}}</a>{{else}}{{.Label}}{{end}}</th>{{end}}<th class="column-picker"><button type="button" class="info" popovertarget="column-menu" aria-label="Choose columns">{{template "icon" "columns"}}</button></th></tr></thead>
-        <tbody>{{range $row := .Rows}}<tr {{if .Open}}class="selected"{{end}}>{{range .Cells}}<td class="{{if .Number}}number{{end}} cell-{{.Name}}" {{if .Field}}data-field="{{.Field}}" data-value="{{.Value}}"{{end}}>{{if eq .Name "severity"}}{{template "mark" .Text}}{{else if eq .Name "title"}}<a class="row-link" data-panel href="{{$row.URL}}">{{text .Text}}</a> <span class="secondary mono">{{text $row.Rule}}</span>{{else if not .At.IsZero}}{{moment .At}}{{else}}{{text .Text}}{{end}}</td>{{end}}<td></td></tr>{{end}}</tbody>
+        <thead><tr>{{if $pick}}<th class="pick-cell"><span class="visually-hidden">Select</span><input type="checkbox" data-pick-all aria-label="Select all on this page" hidden></th>{{end}}{{range .Columns}}<th scope="col" class="{{.Class}}" {{if .Active}}aria-sort="{{if .Rising}}ascending{{else}}descending{{end}}"{{end}}>{{if .URL}}<a href="{{.URL}}">{{.Label}}{{if .Active}} <span aria-hidden="true">{{if .Rising}}↑{{else}}↓{{end}}</span>{{end}}</a>{{else}}{{.Label}}{{end}}</th>{{end}}<th class="column-picker"><button type="button" class="info" popovertarget="column-menu" aria-label="Choose columns">{{template "icon" "columns"}}</button></th></tr></thead>
+        <tbody>{{range $row := .Rows}}<tr {{if .Open}}class="selected"{{end}}>{{if $pick}}<td class="pick-cell"><input type="checkbox" form="pick" name="id" value="{{.ID}}" aria-label="Select {{text .Title}}"></td>{{end}}{{range .Cells}}<td class="{{if .Number}}number{{end}} cell-{{.Name}}" {{if .Field}}data-field="{{.Field}}" data-value="{{.Value}}"{{end}}>{{if eq .Name "severity"}}{{template "mark" .Text}}{{else if eq .Name "title"}}<a class="row-link" data-panel href="{{$row.URL}}">{{text .Text}}</a> <span class="secondary mono">{{text $row.Rule}}</span>{{else if eq .Name "due"}}{{template "due" (due $row.Finding)}}{{else if not .At.IsZero}}{{moment .At}}{{else}}{{text .Text}}{{end}}</td>{{end}}<td></td></tr>{{end}}</tbody>
       </table></div>
       <div id="column-menu" class="menu" popover><ul>{{range .Choices}}<li><a class="facet" href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}><span class="facet-box" aria-hidden="true"></span>{{.Label}}</a></li>{{end}}</ul></div>
       <nav class="pages" aria-label="Pages"><span role="status">{{exact .From}} to {{exact .To}} of {{exact .Total}}</span>{{if .Previous}}<a class="secondary-button" href="{{.Previous}}" rel="prev">Previous</a>{{end}}{{if .Next}}<a class="secondary-button" href="{{.Next}}" rel="next">Next</a>{{end}}</nav>
@@ -81,6 +84,7 @@
 {{define "finding-detail"}}
 <aside class="detail-panel" role="dialog" aria-labelledby="detail-title" tabindex="-1">
   <header><div>{{template "mark" .Severity}} <span class="badge state-{{.State}}">{{label "state" .State}}</span><h2 id="detail-title">{{text .Title}}</h2><p class="mono">{{text .Rule}}</p></div><div class="actions"><button type="button" class="icon-button" data-copy="{{.Link}}" aria-label="Copy link">{{template "icon" "link"}}</button><a id="close-detail" class="icon-button" href="{{.Close}}" aria-label="Close details">×</a></div></header>
+  {{template "triage-panel" .}}
   <dl class="facts">
     {{if .Finding.Object}}<div><dt>Object</dt><dd class="mono"><a href="{{$.Object}}">{{text .Finding.Object}}</a></dd></div>{{end}}
     <div><dt>Cluster</dt><dd>{{text .Cluster}}</dd></div>
@@ -119,7 +123,7 @@
   {{if .Trace}}<section><h3>How the data gets there</h3><ol class="steps">{{range .Trace}}<li>Line {{.Line}}: {{text .Message}}</li>{{end}}</ol></section>{{end}}
   <section class="remediation"><h3>How to fix</h3><p>{{text .Remediation}}</p></section>
   {{end}}
-  <section><h3>Timeline</h3><ol class="timeline">{{range .Events}}<li><span>{{if eq .Type "opened"}}Found{{else if eq .Type "resolved"}}Resolved{{else if eq .Type "reopened"}}Came back{{else if eq .Type "severity_changed"}}Severity changed from {{.Before}} to {{.After}}{{else}}{{title .Type}}{{end}}{{if .ScanID}} in {{if $.Whole}}<a href="/scans/{{.ScanID}}">scan {{.ScanID}}</a>{{else}}scan {{.ScanID}}{{end}}{{end}}</span> {{moment .At}}</li>{{end}}</ol></section>
+  <section><h3>Timeline</h3><ol class="timeline">{{range .Events}}<li><span>{{text (event .)}}{{if .ScanID}} in {{if $.Whole}}<a href="/scans/{{.ScanID}}">scan {{.ScanID}}</a>{{else}}scan {{.ScanID}}{{end}}{{end}}{{if .Actor}} <span class="hint">by {{text .Actor}}</span>{{end}}</span> {{moment .At}}</li>{{end}}</ol></section>
   {{if .Changes}}<section><h3>Latest changes on this object</h3><p class="hint">These changes are related by object. KubeHunt does not claim that they caused the finding.</p>{{template "change-list" .Changes}}</section>{{end}}
 </aside>
 {{end}}

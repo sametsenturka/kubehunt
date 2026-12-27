@@ -21,6 +21,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/query"
 	"github.com/sametsenturka/kubehunt/internal/report/machine"
 	"github.com/sametsenturka/kubehunt/internal/store"
+	"github.com/sametsenturka/kubehunt/internal/work"
 )
 
 const (
@@ -65,12 +66,18 @@ var findingColumns = []findingColumn{
 		}
 		return strconv.FormatFloat(item.EPSS*100, 'f', 1, 64) + "%"
 	}},
+	{name: "status", label: "Status", field: "status", text: func(item store.Finding) string { return valueLabel("status", item.Status) }},
+	{name: "assignee", label: "Assignee", field: "assignee", text: func(item store.Finding) string { return item.Assignee }},
+	{name: "assigned_team", label: "Assigned team", field: "assigned_team", text: func(item store.Finding) string { return item.AssignedTeam }},
+	{name: "due", label: "Due", field: "target", text: func(item store.Finding) string { return stampOf(item.DueAt) }},
+	{name: "working_severity", label: "Working severity", field: "working_severity", text: func(item store.Finding) string { return item.WorkingSeverity }},
+	{name: "tags", label: "Tags", text: func(item store.Finding) string { return strings.Join(item.Tags, ", ") }},
 	{name: "state", label: "State", field: "state", text: func(item store.Finding) string { return stateLabel(item.State) }},
 	{name: "first_seen", label: "First seen", at: func(item store.Finding) time.Time { return item.FirstSeen }},
 	{name: "last_seen", label: "Last seen", at: func(item store.Finding) time.Time { return item.LastSeen }},
 }
 
-var defaultColumns = []string{"severity", "title", "object", "risk", "state", "first_seen"}
+var defaultColumns = []string{"severity", "title", "object", "risk", "status", "due", "first_seen"}
 
 func stateLabel(state string) string {
 	switch state {
@@ -139,8 +146,12 @@ type findingsView struct {
 	Choices []columnChoice
 	Rows    []findingRow
 	Total   int
-	From    int
-	To      int
+	// Muted counts the findings that the default filter hides.
+	Muted    int
+	MutedURL string
+	Change   string
+	From     int
+	To       int
 	Previous,
 	Next string
 
@@ -191,6 +202,16 @@ type findingDetail struct {
 	Link          string
 	// Whole is set if the person can open the scan pages.
 	Whole bool
+
+	CSRFToken string
+	Return    string
+	CanTriage bool
+	Decisions map[string]store.Decision
+	Notes     []store.Note
+	People    []string
+	Owners    []string
+	Today     string
+	Latest    string
 }
 
 // CategoryTitle returns the full name of the OWASP category.
@@ -299,6 +320,17 @@ func (explorer explorer) facets(view *findingsView) error {
 	var err error
 	if view.Total, err = explorer.database.CountFindings(explorer.ctx(), explorer.selection()); err != nil {
 		return err
+	}
+	if !explorer.query.Selected("muted", "yes") && !explorer.query.Selected("muted", "no") {
+		hidden := explorer.selection()
+		hidden.Query = explorer.query.Drop("muted").And(mustParse("muted:yes"))
+		if view.Muted, err = explorer.database.CountFindings(explorer.ctx(), hidden); err != nil {
+			return err
+		}
+		view.MutedURL = explorer.with(hidden.Query)
+	}
+	if explorer.who.Can(auth.Triage) && view.Total > 0 && view.Total <= work.Largest {
+		view.Change = explorer.link("/findings/change", "q", explorer.query.String())
 	}
 	for _, field := range store.FindingSchema.Facets() {
 		if field.Name == "cluster" && !explorer.cluster.All {
@@ -512,6 +544,10 @@ func (explorer explorer) list(view *findingsView) error {
 				cell.Value = item.Rule
 			case "state":
 				cell.Value = item.State
+			case "status":
+				cell.Value = item.Status
+			case "due":
+				cell.Value = item.DueState
 			}
 			if cell.Value == "" && column.field != "" {
 				cell.Value = query.None
@@ -563,6 +599,9 @@ func (explorer explorer) detail(id string) (*findingDetail, error) {
 		}
 		detail.Changes = explorer.changeRows(changes)
 		detail.Object = explorer.with(openFindings.Where("object", item.Object))
+	}
+	if err := explorer.triage(detail); err != nil {
+		return nil, err
 	}
 	detail.SameRule = explorer.with(openFindings.Where("rule", item.Rule))
 	return detail, nil

@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/inventory"
 	"github.com/sametsenturka/kubehunt/internal/ownership"
 	"github.com/sametsenturka/kubehunt/internal/store"
+	"github.com/sametsenturka/kubehunt/internal/work"
 )
 
 // clusterIdentity returns the UID of the kube-system namespace, and an ID made
@@ -96,7 +98,11 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 			err = event(finding, store.EventOpened, "", finding.Severity)
 		case reopened:
 			scan.Reopened++
-			err = event(finding, store.EventReopened, store.StateResolved, store.StateOpen)
+			finding.Triage = previous.Triage
+			if previous.WorkingSeverity == previous.Severity {
+				finding.WorkingSeverity = finding.Severity
+			}
+			err = errors.Join(event(finding, store.EventReopened, store.StateResolved, store.StateOpen), work.Reopen(&finding, tx))
 		}
 		if err == nil && (!seen || reopened) {
 			err = tx.OpenPeriod(finding.ID, !scanned)
@@ -138,6 +144,9 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 		count(finding)
 	}
 
+	if err := work.Scanned(tx, cluster, id); err != nil {
+		return err
+	}
 	scan.Rules, scan.Score = posture(result.Coverage, failing)
 	if err := inventory.Record(tx, id, cluster, result.State); err != nil {
 		return err

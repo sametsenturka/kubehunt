@@ -1,0 +1,51 @@
+{{define "compliance-table"}}
+<div class="table-wrap free"><table class="data compact"><thead><tr><th scope="col">{{.Name}}</th><th scope="col" class="number">Fixed on time</th><th scope="col"><span class="visually-hidden">Share</span></th><th scope="col" class="number">On time</th><th scope="col" class="number">Late</th><th scope="col" class="number">Overdue</th></tr></thead>
+<tbody>{{range .Rows}}<tr><th scope="row">{{if .Severity}}{{template "mark" .Name}}{{else}}{{text .Name}}{{end}}</th><td class="number">{{.Share}}</td><td class="bar-cell">{{if .Known}}<svg class="top-bar color-1" aria-hidden="true" width="100%" height="6"><rect class="bar-track" width="100%" height="6" rx="2"></rect><rect class="fill" width="{{.Bar}}%" height="6" rx="2"></rect></svg>{{end}}</td><td class="number">{{exact .OnTime}}</td><td class="number">{{exact .Late}}</td><td class="number"><a href="{{.URL}}">{{exact .Overdue}}</a></td></tr>{{end}}</tbody></table></div>
+{{end}}
+
+{{define "goal-state"}}<span class="goal-state {{if .State}}goal-{{.State}}{{end}}">{{if eq .State "good"}}{{template "icon" "check"}}{{else if .State}}{{template "icon" "late"}}{{end}}{{.Text}}</span>{{end}}
+
+{{define "goal-fields"}}
+<label>Name<input name="name" maxlength="100" value="{{.Name}}" required></label>
+<label class="grow">Findings<input name="q" class="mono" value="{{.Query}}" placeholder="severity:critical team:payments" spellcheck="false"></label>
+<label>Goal in percent<input type="number" name="goal" min="1" max="100" step="0.1" value="{{.Goal}}" required></label>
+<label>Window<select name="days"><option value="7" {{if eq .Days 7}}selected{{end}}>7 days</option><option value="30" {{if eq .Days 30}}selected{{end}}>30 days</option><option value="90" {{if eq .Days 90}}selected{{end}}>90 days</option></select></label>
+{{end}}
+
+{{define "targets"}}
+<div class="toolbar">{{template "range" .Ranges}}<a class="secondary-button push" href="/targets/policy">{{template "icon" "clock"}}Target policy</a></div>
+{{template "tiles" .Tiles}}
+<section class="panel"><h2>Due in the next 14 days</h2>
+  <ol class="calendar">{{range .Calendar}}<li class="{{if .Today}}today{{end}}"><a href="{{.URL}}" aria-label="{{.Day.Format "Monday 2 January"}}: {{plural .Count "finding"}}"><span>{{.Day.Format "Mon"}}</span><span>{{.Day.Format "2 Jan"}}</span><strong class="{{if .Worst}}calendar-{{.Worst}}{{else}}none{{end}}">{{exact .Count}}</strong></a></li>{{end}}</ol>
+</section>
+<div class="grid-2">
+  <section class="panel list"><h2 class="list-title">By severity</h2>{{if .Severities}}{{template "compliance-table" (complianceTable "Severity" .Severities)}}{{else}}<div class="empty"><p>No finding with a target yet.</p></div>{{end}}</section>
+  <section class="panel list"><h2 class="list-title">By team</h2>{{if .Teams}}{{template "compliance-table" (complianceTable "Team" .Teams)}}{{else}}<div class="empty"><p>Nothing was due in this time.</p></div>{{end}}</section>
+</div>
+<p class="hint">Fixed on time is the number of findings that were resolved before their due date, divided by all that were resolved or are overdue. Without any of them, there is no rate.</p>
+<section class="panel list"><h2 class="list-title">Goals</h2>
+  {{if .Goals}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Goal</th><th scope="col">State</th><th scope="col" class="number">Now</th><th scope="col" class="number">Wanted</th><th scope="col" class="number">Budget left</th><th scope="col" class="number">Burn rate</th><th scope="col">Window</th></tr></thead><tbody>{{range .Goals}}<tr><td><a class="row-link" href="/targets/goals/{{.ID}}">{{text .Name}}</a>{{if .Query}} <span class="secondary mono">{{text .Query}}</span>{{end}}</td><td>{{template "goal-state" .}}</td><td class="number">{{.Percent}}</td><td class="number">{{.Goal.Goal}}%</td><td class="number">{{.BudgetLeft}}</td><td class="number">{{.BurnRate}}</td><td>{{plural .Days "day"}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<div class="empty"><h2>No goal yet</h2><p>A goal says which share must be fixed on time, and shows how much room is left.</p></div>{{end}}
+  {{if .CanChange}}<form method="post" action="/targets/goals" class="form-row list-form">{{template "token" .Frame}}{{template "goal-fields" .Goal}}<button type="submit">Add goal</button></form>{{end}}
+</section>
+<section class="panel list"><div class="panel-heading list-title"><h2>Longest overdue</h2><a href="{{.LateURL}}">All {{exact .LateCount}}</a></div>
+  {{if .Late}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Object</th><th scope="col">Due</th><th scope="col">Assignee</th></tr></thead><tbody>{{range .Late}}<tr><td>{{template "mark" .Severity}}</td><td><a class="row-link" href="/findings?open={{.ID}}">{{text .Title}}</a></td><td class="mono wrap">{{text .Object}}</td><td>{{template "due" (due .)}}</td><td>{{label "assignee" .Assignee}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<div class="empty"><p>No open finding is past its target.</p></div>{{end}}
+</section>
+{{end}}
+
+{{define "policy"}}
+<section class="panel list">
+<form method="post" action="/targets/policy">{{template "token" .Frame}}
+  <div class="table-wrap free"><table class="data policy-table"><thead><tr><th scope="col">Severity</th><th scope="col">Only if</th><th scope="col">Days</th><th scope="col">The time starts when</th></tr></thead>
+  <tbody>{{range .Rows}}<tr>{{if $.CanChange}}<td><select name="severity" aria-label="Severity"><option value="">No row</option>{{$severity := .Severity}}{{range severities}}<option value="{{.}}" {{if eq . $severity}}selected{{end}}>{{title .}}</option>{{end}}</select></td><td><input name="query" class="mono" value="{{.Query}}" placeholder="Always" aria-label="Condition" spellcheck="false"></td><td><input name="days" type="number" min="1" max="3650" value="{{if .Days}}{{.Days}}{{end}}" aria-label="Days"></td><td><select name="start" aria-label="Start"><option value="first_seen">The finding was first seen</option><option value="fix_published" {{if eq .Start "fix_published"}}selected{{end}}>A fix was published</option></select></td>{{else}}<td>{{template "mark" .Severity}}</td><td class="mono">{{text .Query}}</td><td>{{.Days}}</td><td>{{if eq .Start "fix_published"}}A fix was published{{else}}The finding was first seen{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+  {{if .CanChange}}<div class="list-form"><p class="hint">Saving recalculates every open finding. Resolved findings keep the date that they had. Info findings have no target unless you add a row.</p><button type="submit">Save policy</button></div>{{end}}
+</form></section>
+{{end}}
+
+{{define "goal"}}
+<ul class="tiles" aria-label="Summary"><li><div class="tile"><span class="tile-label">State</span><strong>{{.Row.Percent}}</strong><span class="tile-note">{{template "goal-state" .Row}}</span></div></li><li><div class="tile"><span class="tile-label">Budget left</span><strong>{{.Row.BudgetLeft}}</strong><span class="tile-note">Share of the allowed late fixes that is not used</span></div></li><li><div class="tile"><span class="tile-label">Burn rate</span><strong>{{.Row.BurnRate}}</strong><span class="tile-note">Above 1×, the budget ends before the window does</span></div></li><li><a class="tile" href="{{.Findings}}"><span class="tile-label">Overdue now</span><strong>Show</strong><span class="tile-note">Findings that count against this goal</span></a></li></ul>
+<section class="panel"><h2>Fixed on time</h2>{{if .Chart}}<ul class="chart-legend"><li class="color-1">Fixed on time</li><li class="color-other">Goal</li></ul><div class="chart-wrap">{{.Chart}}</div>{{else}}<div class="empty"><p>Nothing was due in this window, so there is no rate.</p></div>{{end}}</section>
+<section class="panel list"><h2 class="list-title">Day by day</h2><div class="table-wrap"><table class="data compact"><thead><tr><th scope="col">Day</th><th scope="col">State</th><th scope="col" class="number">Fixed on time</th><th scope="col" class="number">Budget left</th><th scope="col" class="number">On time</th><th scope="col" class="number">Late</th><th scope="col" class="number">Overdue</th></tr></thead><tbody>{{range .Days}}<tr><th scope="row">{{.Day.Format "2 Jan 2006"}}</th><td>{{template "goal-state" .}}</td><td class="number">{{.Percent}}</td><td class="number">{{.BudgetLeft}}</td><td class="number">{{exact .OnTime}}</td><td class="number">{{exact .Late}}</td><td class="number">{{exact .Overdue}}</td></tr>{{end}}</tbody></table></div></section>
+{{if .CanChange}}<section class="panel"><h2>Change this goal</h2><form method="post" action="/targets/goals/{{.Row.ID}}" class="form-row">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Row.Version}}">{{template "goal-fields" .Row.Goal}}<button type="submit">Save</button></form><form method="post" action="/targets/goals/{{.Row.ID}}/delete" class="danger-zone">{{template "token" .Frame}}<button type="submit" class="danger-button">Delete goal</button></form></section>{{end}}
+{{end}}

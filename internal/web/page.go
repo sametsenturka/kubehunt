@@ -42,6 +42,7 @@ type pageData struct {
 	Content     any
 	CSRFToken   string
 	Done        string
+	Undo        *undoView
 	RequestID   string
 
 	Person   string
@@ -106,6 +107,7 @@ var doneMessages = map[string]string{
 	"saved": "Saved.", "deleted": "Deleted.", "copied": "Copied. This dashboard is now yours to change.", "restored": "The older version is back as the newest one.",
 	"scan": "The scan has started.", "sessions": "The person is signed out everywhere.", "password": "The new password is set.", "revoked": "The key no longer works.",
 	"paused": "The schedule is paused.", "resumed": "The schedule is on again.", "expected": "The day is marked as expected.", "added": "The widget is on your dashboard.",
+	"changed": "Changed.", "undone": "The change is undone.", "undone_partly": "The change is undone, except for findings that someone changed again.", "ordered": "The new order applies now.",
 }
 
 type menuItem struct {
@@ -120,9 +122,9 @@ var menu = []struct {
 	items []menuItem
 }{
 	{"General", []menuItem{{name: "overview", label: "Overview", path: "/"}, {name: "dashboards", label: "Dashboards", path: "/dashboards"}}},
-	{"Investigate", []menuItem{{name: "findings", label: "Findings", path: "/findings"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
+	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "findings", label: "Findings", path: "/findings"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
 	{"Assets", []menuItem{{name: "vulnerabilities", label: "Images and packages", path: "/vulnerabilities"}, {name: "code", label: "Code security", path: "/code", whole: true}, {name: "inventory", label: "Inventory", path: "/inventory", whole: true}}},
-	{"Manage", []menuItem{{name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
+	{"Manage", []menuItem{{name: "targets", label: "Targets", path: "/targets"}, {name: "automation", label: "Automation", path: "/automation", permission: auth.Configure}, {name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
 	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
 }
 
@@ -164,11 +166,13 @@ func (visit *visit) shell(page page) pageData {
 	data := pageData{Page: page.name, Path: visit.r.URL.Path, Title: page.title, Description: page.description, RequestID: visit.id, Done: doneMessages[visit.r.URL.Query().Get("done")], Accounts: visit.signIn != nil}
 	back := visit.r.URL.Query()
 	back.Del("done")
+	back.Del("undo")
 	data.Return = pageQuery{path: visit.r.URL.Path, values: back}.String()
 	if visit.who == nil {
 		return data
 	}
 	data.CSRFToken, data.Person, data.Role = visit.who.CSRF, visit.who.Actor.Name, capitalize(string(visit.who.Role()))
+	data.Undo = visit.undo()
 	data.can = map[auth.Permission]bool{}
 	for _, permission := range auth.Grantable {
 		data.can[permission] = visit.who.Can(permission)
@@ -184,7 +188,7 @@ func (visit *visit) shell(page page) pageData {
 	if len(visit.cluster.options) > 1 {
 		for _, item := range append([]option{{Key: allClusters, Name: "All clusters"}}, visit.cluster.options...) {
 			values := visit.r.URL.Query()
-			for _, name := range []string{"open", "page", "done", "after", "focus"} {
+			for _, name := range []string{"open", "page", "done", "undo", "after", "focus"} {
 				values.Del(name)
 			}
 			values.Set("cluster", item.Key)
@@ -270,7 +274,7 @@ func mustParse(text string) query.Query {
 }
 
 // openFindings is what a list shows until the person chooses something else.
-var openFindings = mustParse("-state:resolved")
+var openFindings = mustParse("-state:resolved -muted:yes")
 
 // findingsURL returns the list of open findings with the given field values.
 func findingsURL(pairs ...string) string {
@@ -361,6 +365,11 @@ func (console *console) parseTemplates() (*template.Template, error) {
 		"exact64":           func(value int64) string { return chart.Exact(float64(value)) },
 		"categoryURL":       func(id string) string { return findingsURL("category", id) },
 		"label":             valueLabel,
+		"due":               func(item store.Finding) dueView { return newDue(item, console.now()) },
+		"event":             eventText,
+		"notes":             noteBlocks,
+		"complianceTable":   func(name string, rows []complianceRow) complianceTable { return complianceTable{name, rows} },
+		"severities":        func() []string { return []string{"critical", "high", "medium", "low", "info"} },
 		"round":             func(value float64) int { return int(math.Round(value)) },
 	})
 	return tmpl.ParseFS(embeddedFiles, "templates/*.html")

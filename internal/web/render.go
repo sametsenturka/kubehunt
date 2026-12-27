@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/sametsenturka/kubehunt/internal/analytics"
 	"github.com/sametsenturka/kubehunt/internal/dashboard"
@@ -85,11 +86,15 @@ func valueLabel(field, value string) string {
 		return stateLabel(value)
 	case "source":
 		return map[string]string{store.SourcePosture: "Configuration", store.SourceVulnerability: "Vulnerability", store.SourceCode: "Code", store.SourcePath: "Attack path"}[value]
-	case "severity", "exposed", "exploited", "fix":
+	case "status", "disposition", "mute_reason":
+		return capitalize(strings.ReplaceAll(value, "_", " "))
+	case "target":
+		return map[string]string{store.DueLate: "Past target", store.DueSoon: "Due soon", store.DueOnTime: "On time", store.DuePaused: "Paused by a mute", store.DueWaiting: "Waiting for a fix", store.DueNone: "No target"}[value]
+	case "severity", "exposed", "exploited", "fix", "working_severity", "muted":
 		return capitalize(value)
-	case "namespace", "team", "image", "package":
+	case "namespace", "team", "image", "package", "assignee", "assigned_team":
 		if value == query.None || value == "" {
-			return map[string]string{"namespace": "Whole cluster", "team": "No team"}[field] + map[string]string{"image": "No image", "package": "No package"}[field]
+			return map[string]string{"namespace": "Whole cluster", "team": "No team", "assignee": "Nobody", "assigned_team": "No team"}[field] + map[string]string{"image": "No image", "package": "No package"}[field]
 		}
 	}
 	return value

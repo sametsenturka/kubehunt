@@ -25,6 +25,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/query"
 	"github.com/sametsenturka/kubehunt/internal/schedule"
 	"github.com/sametsenturka/kubehunt/internal/store"
+	"github.com/sametsenturka/kubehunt/internal/work"
 )
 
 const (
@@ -308,9 +309,12 @@ func explain(err error) (int, string, map[string]any) {
 	var known *problem
 	var wrong *query.Error
 	var large *http.MaxBytesError
+	var refused *work.Problem
 	switch {
 	case errors.As(err, &known):
 		return known.status, known.message, known.fields
+	case errors.As(err, &refused):
+		return refused.Status, refused.Message, nil
 	case errors.As(err, &wrong):
 		fields := map[string]any{"start": wrong.Start, "end": wrong.End}
 		if wrong.Suggestion != "" {

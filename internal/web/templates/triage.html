@@ -1,0 +1,93 @@
+{{define "due"}}{{if .Text}}<span class="due due-{{.State}}">{{template "icon" .Icon}}{{.Text}}</span>{{else}}<span class="hint">No target</span>{{end}}{{end}}
+
+{{define "by-rule"}}{{if .}}<span class="hint">{{text .}}</span>{{end}}{{end}}
+
+{{define "note-text"}}{{range notes .}}{{if .Heading}}<h4>{{text .Heading}}</h4>{{else if .Items}}<ul>{{range .Items}}<li>{{text .}}</li>{{end}}</ul>{{else}}<p>{{text .Text}}</p>{{end}}{{end}}{{end}}
+
+{{define "mute-fields"}}
+<label>Reason<select name="mute_reason" required><option value="">Choose a reason</option>{{range .Reasons}}<option value="{{.}}">{{label "mute_reason" .}}</option>{{end}}</select></label>
+<label>Explanation<textarea name="mute_note" rows="2" minlength="10" maxlength="4000" required></textarea></label>
+<label>Until<input type="date" name="mute_until" min="{{.Today}}" max="{{.Latest}}" required></label>
+{{end}}
+
+{{define "triage-panel"}}
+<section class="triage" aria-label="Triage">
+  {{if .NotFixed}}<p class="notice notice-warning"><strong>Not fixed.</strong> Someone marked this finding as done, but a later scan still found it.</p>{{end}}
+  {{if .Muted}}<div class="notice"><strong>Muted until {{.MuteUntil.Format "2 Jan 2006"}}: {{label "mute_reason" .MuteReason}}</strong><p>{{text .MuteNote}}</p>{{template "by-rule" (.DecidedBy "mute")}}
+    {{if .CanTriage}}<form method="post" action="/findings/triage">{{template "token" .}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="{{.Return}}"><input type="hidden" name="unmute" value="yes"><button type="submit" class="secondary-button">Unmute</button></form>{{end}}</div>{{end}}
+  {{if and .CanTriage (ne .State "resolved")}}
+  <form method="post" action="/findings/triage" class="triage-form">{{template "token" .}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="{{.Return}}">
+    <input type="hidden" name="was_status" value="{{.Status}}"><input type="hidden" name="was_disposition" value="{{.Disposition}}"><input type="hidden" name="was_assignee" value="{{.Assignee}}"><input type="hidden" name="was_team" value="{{.AssignedTeam}}">
+    <label>Status<select name="status" id="triage-status">{{range .Statuses}}<option value="{{.}}" {{if eq . $.Status}}selected{{end}}>{{label "status" .}}</option>{{end}}</select></label>
+    <label>Assignee<select name="assignee" id="triage-assignee"><option value="">Nobody</option>{{range .People}}<option {{if eq . $.Assignee}}selected{{end}}>{{.}}</option>{{end}}</select>{{template "by-rule" (.DecidedBy "assignee")}}</label>
+    <label>Team<select name="team"><option value="">No team</option>{{range .Owners}}<option {{if eq . $.AssignedTeam}}selected{{end}}>{{.}}</option>{{end}}</select>{{template "by-rule" (.DecidedBy "team")}}</label>
+    <label>Disposition<select name="disposition">{{range .Dispositions}}<option value="{{.}}" {{if eq . $.Disposition}}selected{{end}}>{{label "disposition" .}}</option>{{end}}</select></label>
+    <label class="full">Note<textarea name="note" rows="2" maxlength="4000" placeholder="What did you find? Lines that start with - become a list."></textarea></label>
+    <div class="actions full"><button type="submit">Save</button>
+      {{if not .Muted}}<button type="button" class="secondary-button" id="triage-mute" popovertarget="mute-menu">{{template "icon" "mute"}}Mute</button>{{end}}
+      <button type="button" class="secondary-button" popovertarget="due-menu">{{template "icon" "clock"}}Due date</button>
+      <button type="button" class="secondary-button" popovertarget="tag-menu">Tags</button></div>
+  </form>
+  {{if not .Muted}}<div id="mute-menu" class="menu wide" popover><h3>Mute this finding</h3><form method="post" action="/findings/triage" class="stack">{{template "token" .}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="{{.Return}}">{{template "mute-fields" .}}<p class="hint">It leaves the lists until that day and then comes back by itself.</p><button type="submit">Mute</button></form></div>{{end}}
+  <div id="due-menu" class="menu wide" popover><h3>Due date</h3><form method="post" action="/findings/triage" class="stack">{{template "token" .}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="{{.Return}}"><label>Fix by<input type="date" name="due" min="{{.Today}}" required></label><button type="submit">Set date</button></form>
+    <form method="post" action="/findings/triage">{{template "token" .}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="{{.Return}}"><input type="hidden" name="due_policy" value="yes"><button type="submit" class="secondary-button">Use the target policy</button></form></div>
+  <div id="tag-menu" class="menu wide" popover><h3>Tags</h3><form method="post" action="/findings/triage" class="stack">{{template "token" .}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="return" value="{{.Return}}"><label>Add<input name="add_tags" placeholder="critical-asset" maxlength="600"></label><label>Remove<input name="remove_tags" maxlength="600"></label><p class="hint">Separate tags with a space. The tag critical-asset moves a finding up in the inbox.</p><button type="submit">Save tags</button></form></div>
+  {{else}}
+  <dl class="facts"><div><dt>Status</dt><dd>{{label "status" .Status}}</dd></div><div><dt>Assignee</dt><dd>{{label "assignee" .Assignee}}</dd></div><div><dt>Team</dt><dd>{{label "assigned_team" .AssignedTeam}}</dd></div><div><dt>Disposition</dt><dd>{{label "disposition" .Disposition}}</dd></div></dl>
+  {{end}}
+  <dl class="facts">
+    {{if ne .State "resolved"}}<div><dt>Due</dt><dd>{{template "due" (due .Finding)}}{{if not .DueAt.IsZero}} {{moment .DueAt}}{{end}} {{template "by-rule" (.DecidedBy "due")}}</dd></div>{{end}}
+    {{if ne .WorkingSeverity .Severity}}<div><dt>Working severity</dt><dd>{{template "mark" .WorkingSeverity}} {{template "by-rule" (.DecidedBy "severity")}}</dd></div>{{end}}
+    {{if .Tags}}<div><dt>Tags</dt><dd>{{range .Tags}}<span class="badge">{{.}}</span> {{end}}</dd></div>{{end}}
+  </dl>
+  {{if .Notes}}<section><h3>Notes</h3><ul class="notes">{{range .Notes}}<li><p class="hint">{{text .Actor}}, {{moment .At}}</p>{{template "note-text" .Text}}</li>{{end}}</ul></section>{{end}}
+</section>
+{{end}}
+
+{{define "change-ids"}}{{range .IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}<input type="hidden" name="return" value="{{.Back}}">{{end}}
+
+{{define "change"}}
+<section class="panel"><h2>What changes</h2>
+  <p>{{range $index, $item := .Counts}}{{if $index}}, {{end}}{{exact .Count}} {{.Value}}{{end}}.{{if .Muted}} {{exact .Muted}} of them are muted.{{end}}</p>
+  <ul class="plain-list">{{range .Examples}}<li>{{template "mark" .Severity}} {{text .Title}} <span class="secondary mono">{{text .Object}}</span></li>{{end}}{{if .More}}<li class="hint">and {{exact .More}} more</li>{{end}}</ul>
+</section>
+<div class="grid-2">
+<section class="panel"><h2>Assign and sort</h2>
+  <form method="post" action="/findings/triage" class="stack">{{template "token" .Frame}}{{template "change-ids" .}}
+    <label>Status<select name="status"><option value="=">Leave as it is</option>{{range .Fields.Statuses}}<option value="{{.}}">{{label "status" .}}</option>{{end}}</select></label>
+    <label>Assignee<select name="assignee"><option value="=">Leave as it is</option><option value="">Nobody</option>{{range .Fields.People}}<option>{{.}}</option>{{end}}</select></label>
+    <p class="hint">The list has only people who can see all of these findings.</p>
+    <label>Team<select name="team"><option value="=">Leave as it is</option><option value="">No team</option>{{range .Fields.Owners}}<option>{{.}}</option>{{end}}</select></label>
+    <label>Disposition<select name="disposition"><option value="=">Leave as it is</option>{{range .Fields.Dispositions}}<option value="{{.}}">{{label "disposition" .}}</option>{{end}}</select></label>
+    <label>Fix by<input type="date" name="due" min="{{.Fields.Today}}"></label>
+    <label>Add tags<input name="add_tags"></label>
+    <label>Note<textarea name="note" rows="2" maxlength="4000"></textarea></label>
+    <button type="submit">Change {{plural (len .IDs) "finding"}}</button>
+  </form></section>
+<section class="panel"><h2>Mute</h2>
+  <form method="post" action="/findings/triage" class="stack">{{template "token" .Frame}}{{template "change-ids" .}}{{template "mute-fields" .Fields}}<p class="hint">Muted findings leave the lists until that day. They still count as open for compliance.</p><button type="submit">Mute {{plural (len .IDs) "finding"}}</button></form>
+  {{if .Muted}}<form method="post" action="/findings/triage" class="stack danger-zone">{{template "token" .Frame}}{{template "change-ids" .}}<input type="hidden" name="unmute" value="yes"><button type="submit" class="secondary-button">Unmute all</button></form>{{end}}</section>
+</div>
+{{end}}
+
+{{define "inbox"}}
+<div class="toolbar"><nav class="segments" aria-label="Whose work">{{range .Views}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+  <span class="count" role="status">{{if gt .Total (len .Rows)}}The first {{len .Rows}} of {{exact .Total}}{{else}}{{plural .Total "item"}}{{end}}</span>
+  <a class="muted-count" href="{{.MutedURL}}">{{template "icon" "mute"}}{{exact .Muted}} muted</a>
+  <button type="button" class="secondary-button push" popovertarget="shortcut-help" id="shortcuts">{{template "icon" "keyboard"}}Shortcuts</button>
+  <div id="shortcut-help" class="menu wide" popover><h3>Keyboard shortcuts</h3><dl class="facts keys"><div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next and previous item</dd></div><div><dt><kbd>A</kbd></dt><dd>Assign</dd></div><div><dt><kbd>S</kbd></dt><dd>Change the status</dd></div><div><dt><kbd>M</kbd></dt><dd>Mute</dd></div><div><dt><kbd>?</kbd></dt><dd>Show this list</dd></div></dl><label class="check"><input type="checkbox" data-shortcuts checked>Use single-key shortcuts in this browser</label></div>
+</div>
+{{if .Rows}}
+<div class="inbox-layout">
+<ol class="inbox list" data-list aria-label="Inbox">
+  {{range .Rows}}<li class="inbox-item {{if .Open}}selected{{end}}" data-row>
+    <div class="inbox-head">{{template "mark" .WorkingSeverity}}{{range .Labels}}<span class="badge reason">{{.}}</span>{{end}}<span class="inbox-due">{{template "due" (due .Finding)}}</span></div>
+    <a class="row-link" data-panel href="{{.URL}}">{{text .Title}}</a>
+    <p class="secondary mono">{{text .Object}}</p>
+    <p class="inbox-foot"><span>{{label "status" .Status}}</span><span>{{if .Assignee}}{{text .Assignee}}{{else if .AssignedTeam}}{{text .AssignedTeam}}{{else}}Nobody{{end}}</span>{{if gt .Count 1}}<a href="{{.List}}">{{plural .Count "finding"}} with this cause</a>{{if $.Frame.Can "triage"}}<a href="{{.Change}}">Change together</a>{{end}}{{end}}</p>
+  </li>{{end}}
+</ol>
+<div id="detail" class="inbox-detail">{{with .Open}}{{template "finding-detail" .}}{{else}}<div class="empty inbox-hint"><h2>Choose an item</h2><p>Its evidence, fix, and history appear here. Press <kbd>J</kbd> to open the first one.</p></div>{{end}}</div>
+</div>
+{{else}}<section class="empty panel"><h2>{{if .View}}Nothing is waiting for you{{else}}The inbox is empty{{end}}</h2><p>Only severe, exploited, or added findings come here. <a href="{{.Everything}}">See all open findings</a>, or <a href="/coverage">what KubeHunt did not check</a>.</p></section>{{end}}
+{{end}}

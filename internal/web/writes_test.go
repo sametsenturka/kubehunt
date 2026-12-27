@@ -26,14 +26,20 @@ type write struct {
 
 // notHere are writes with a reason to be missing below.
 var notHere = map[string]string{
-	"POST /login":              "TestPasswordSignIn reads its records",
-	"POST /dashboards/preview": "a preview stores nothing",
-	"POST /ai/analyze":         "TestOperationsAreRecorded",
-	"POST /ai/verify":          "TestOperationsAreRecorded",
-	"POST /paths/verify":       "TestOperationsAreRecorded",
-	"POST /workflows/run":      "TestOperationsAreRecorded",
-	"POST /workflows/approve":  "TestOperationsAreRecorded",
-	"POST /workflows/cancel":   "TestOperationsAreRecorded",
+	"POST /login":                     "TestPasswordSignIn reads its records",
+	"POST /dashboards/preview":        "a preview stores nothing",
+	"POST /automation/preview":        "a preview stores nothing",
+	"POST /api/v1/automation/preview": "a preview stores nothing",
+	"POST /ai/analyze":                "TestOperationsAreRecorded",
+	"POST /ai/verify":                 "TestOperationsAreRecorded",
+	"POST /paths/verify":              "TestOperationsAreRecorded",
+	"POST /workflows/run":             "TestOperationsAreRecorded",
+	"POST /workflows/approve":         "TestOperationsAreRecorded",
+	"POST /workflows/cancel":          "TestOperationsAreRecorded",
+}
+
+func oneFinding() *domain.ScanResult {
+	return &domain.ScanResult{Findings: []domain.Finding{{RuleID: "KH-1", Title: "Problem", Severity: domain.SeverityCritical, Resource: domain.ResourceReference{Kind: "Deployment", Namespace: "shop", Name: "web"}}}}
 }
 
 // TestEveryWriteLeavesAnAuditRecord makes one change through every address.
@@ -43,12 +49,39 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	give(t, target, &domain.ScanResult{})
+	give(t, target, oneFinding())
 	admin := people["admin"]
+	items, _, err := console.database.Findings(t.Context(), store.FindingQuery{Access: store.Everything, Now: console.now()}, store.Page{Limit: 1})
+	if err != nil || len(items) != 1 {
+		t.Fatal(items, err)
+	}
+	finding := items[0].ID
+	goal := url.Values{"name": {"On time"}, "goal": {"95"}, "days": {"30"}}
 	definition := `{"schema":1,"title":"Mine","widgets":[]}`
 	viewer := fmt.Sprint(people["viewer"].id)
 	secret := "a password that must not be stored"
 	writes := []write{
+		{route: "/findings/triage", form: url.Values{"id": {finding}, "status": {"fixing"}, "note": {secret}}},
+		{route: "/findings/undo/{id}", path: "/findings/undo/1"},
+		{route: "PATCH " + apiPrefix + "findings/{id}", path: apiPrefix + "findings/" + finding, json: `{"status":"fixing"}`, headers: []string{"If-Match", "VERSION"}},
+		{route: apiPrefix + "findings/changes", json: `{"ids":["` + finding + `"],"change":{"status":"waiting"}}`},
+		{route: apiPrefix + "findings/changes/{id}/undo", path: apiPrefix + "findings/changes/3/undo", json: "{}"},
+		{route: "/automation", form: url.Values{"kind": {"tag"}, "name": {"First"}, "q": {"severity:critical"}, "tags": {"seen"}}},
+		{route: apiPrefix + "automation", json: `{"kind":"tag","name":"Second","query":"severity:critical","action":{"tags":["seen"]}}`},
+		{route: "/automation/order", form: url.Values{"kind": {"tag"}, "order": {"2,1"}}},
+		{route: "/automation/{id}", path: "/automation/1", form: url.Values{"version": {"1"}, "name": {"Other"}, "q": {"severity:critical"}, "tags": {"seen"}}},
+		{route: "/automation/{id}/enable", path: "/automation/1/enable", form: url.Values{"enabled": {"no"}}},
+		{route: "/automation/{id}/delete", path: "/automation/1/delete"},
+		{route: "PUT " + apiPrefix + "automation/{id}", path: apiPrefix + "automation/2", json: `{"name":"Second","query":"severity:critical","action":{"tags":["seen"]}}`, headers: []string{"If-Match", `"1"`}},
+		{route: "DELETE " + apiPrefix + "automation/{id}", path: apiPrefix + "automation/2", json: "{}", headers: []string{"If-Match", `"2"`}},
+		{route: "/targets/policy", form: url.Values{"severity": {"critical"}, "query": {""}, "days": {"5"}, "start": {"first_seen"}}},
+		{route: "PUT " + apiPrefix + "targets/policy", path: apiPrefix + "targets/policy", json: `{"policy":[]}`},
+		{route: "/targets/goals", form: goal},
+		{route: "/targets/goals/{id}", path: "/targets/goals/1", form: url.Values{"name": {"On time"}, "goal": {"90"}, "days": {"30"}, "version": {"1"}}},
+		{route: "/targets/goals/{id}/delete", path: "/targets/goals/1/delete"},
+		{route: apiPrefix + "targets/goals", json: `{"name":"On time","goal":95,"days":30}`},
+		{route: "PUT " + apiPrefix + "targets/goals/{id}", path: apiPrefix + "targets/goals/2", json: `{"name":"On time","goal":90,"days":30}`, headers: []string{"If-Match", `"1"`}},
+		{route: "DELETE " + apiPrefix + "targets/goals/{id}", path: apiPrefix + "targets/goals/2", json: "{}", headers: []string{"If-Match", `"2"`}},
 		{route: "/expected", form: url.Values{"series": {"a"}, "day": {"2026-01-02"}}},
 		{route: "/views", form: url.Values{"name": {"Mine"}, "address": {"/findings?q=risk:>50"}}},
 		{route: "/views/{id}/delete", path: "/views/1/delete"},
@@ -106,6 +139,15 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 		}
 		console.scans.Wait()
 		var answer *httptest.ResponseRecorder
+		for index, header := range item.headers {
+			if header == "VERSION" {
+				current, err := console.database.Finding(t.Context(), finding, store.Everything)
+				if err != nil {
+					t.Fatal(err)
+				}
+				item.headers[index] = etag(current.Version)
+			}
+		}
 		if item.json != "" {
 			answer = admin.json(method, path, item.json, item.headers...)
 		} else {

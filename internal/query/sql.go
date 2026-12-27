@@ -67,6 +67,9 @@ func escapeLike(input string) string {
 var symbols = map[operator]string{equal: " = ?", greater: " > ?", greaterEqual: " >= ?", less: " < ?", lessEqual: " <= ?"}
 
 func (compiler *compiler) value(field *Field, item value) string {
+	if field.Within != "" && item.none() {
+		return "NOT " + strings.Replace(field.Within, "%s", "1", 1)
+	}
 	condition := compiler.compare(field, item)
 	if field.Within != "" {
 		return strings.Replace(field.Within, "%s", condition, 1)

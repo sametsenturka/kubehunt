@@ -53,6 +53,9 @@ type Field struct {
 	Nullable bool
 	// Hidden fields work in a query, but help and suggestions leave them out.
 	Hidden bool
+	// Decision fields hold what people and automation rules decided. A rule
+	// cannot use them, because its result would change its own condition.
+	Decision bool
 }
 
 // Schema is the single list of fields of one kind of record.

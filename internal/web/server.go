@@ -20,6 +20,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/auth"
 	"github.com/sametsenturka/kubehunt/internal/schedule"
 	"github.com/sametsenturka/kubehunt/internal/store"
+	"github.com/sametsenturka/kubehunt/internal/work"
 )
 
 const (
@@ -151,6 +152,7 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 
 	console.scans.Go(func() { console.scheduler.Loop(ctx) })
 	console.scans.Go(func() { console.maintain(ctx) })
+	console.scans.Go(func() { console.keepTargets(ctx) })
 	console.firstScans()
 	serveErrors := make(chan error, 1)
 	go func() {
@@ -302,6 +304,29 @@ func (console *console) maintain(ctx context.Context) {
 		if now.Sub(refreshed) >= dayInterval {
 			console.refreshVulnerabilities(ctx)
 			refreshed = now
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// keepTargets ends mutes and moves targets when their time comes. It first gives
+// a target to findings that an older version recorded.
+func (console *console) keepTargets(ctx context.Context) {
+	if err := console.database.Write(ctx, work.Refresh); err != nil && ctx.Err() == nil {
+		slog.Error("cannot apply the rules and targets", "error", err)
+	}
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		if err := console.database.Write(ctx, func(tx *store.Tx) error {
+			_, err := work.Advance(tx)
+			return err
+		}); err != nil && ctx.Err() == nil {
+			slog.Error("cannot update mutes and targets", "error", err)
 		}
 		select {
 		case <-ctx.Done():

@@ -65,9 +65,25 @@ func (user User) Label() string {
 
 const userColumns = `id, username, display_name, password_hash, issuer, subject, groups, disabled, created_at, last_login, version, (SELECT COUNT(*) FROM sessions WHERE user_id = users.id)`
 
+// reader runs a query inside or outside a transaction.
+type reader func(scan func(*sql.Rows) error, statement string, arguments ...any) error
+
+func (store *Store) reader(ctx context.Context) reader {
+	return func(scan func(*sql.Rows) error, statement string, arguments ...any) error {
+		return store.query(ctx, scan, statement, arguments...)
+	}
+}
+
 func (store *Store) users(ctx context.Context, where string, arguments ...any) ([]User, error) {
+	return users(store.reader(ctx), where, arguments...)
+}
+
+// Users returns everyone who can sign in.
+func (tx *Tx) Users() ([]User, error) { return users(tx.query, "") }
+
+func users(query reader, where string, arguments ...any) ([]User, error) {
 	var users []User
-	err := store.query(ctx, func(rows *sql.Rows) error {
+	err := query(func(rows *sql.Rows) error {
 		var user User
 		if err := rows.Scan(&user.ID, &user.Username, &user.DisplayName, &user.PasswordHash, &user.Issuer, &user.Subject, document{&user.Groups}, &user.Disabled, instant{&user.CreatedAt}, instant{&user.LastLogin}, &user.Version, &user.Sessions); err != nil {
 			return err
@@ -82,7 +98,7 @@ func (store *Store) users(ctx context.Context, where string, arguments ...any) (
 	for index, user := range users {
 		positions[user.ID] = index
 	}
-	if err := store.query(ctx, func(rows *sql.Rows) error {
+	if err := query(func(rows *sql.Rows) error {
 		var binding Binding
 		var id int64
 		if err := rows.Scan(&binding.ID, &id, &binding.Role, document{&binding.Namespaces}, document{&binding.Teams}); err != nil {
@@ -95,7 +111,7 @@ func (store *Store) users(ctx context.Context, where string, arguments ...any) (
 	}, `SELECT id, user_id, role, namespaces, teams FROM role_bindings WHERE user_id IS NOT NULL ORDER BY id`); err != nil {
 		return nil, err
 	}
-	err = store.query(ctx, func(rows *sql.Rows) error {
+	err = query(func(rows *sql.Rows) error {
 		var id int64
 		var team string
 		if err := rows.Scan(&id, &team); err != nil {
@@ -210,6 +226,13 @@ func (tx *Tx) UpgradePassword(id int64, hash string) error {
 
 // DeleteUser removes a person. The audit records keep the name.
 func (tx *Tx) DeleteUser(id int64) error {
+	var username string
+	if err := tx.one(`SELECT username FROM users WHERE id = ?`, []any{id}, &username); err != nil {
+		return err
+	}
+	if err := tx.unassign(username); err != nil {
+		return err
+	}
 	if err := tx.exec(`DELETE FROM users WHERE id = ?`, id); err != nil {
 		return err
 	}
@@ -218,8 +241,14 @@ func (tx *Tx) DeleteUser(id int64) error {
 
 // GroupBindings returns the roles of identity provider groups.
 func (store *Store) GroupBindings(ctx context.Context) ([]Binding, error) {
+	return groupBindings(store.reader(ctx))
+}
+
+func (tx *Tx) GroupBindings() ([]Binding, error) { return groupBindings(tx.query) }
+
+func groupBindings(query reader) ([]Binding, error) {
 	var bindings []Binding
-	err := store.query(ctx, func(rows *sql.Rows) error {
+	err := query(func(rows *sql.Rows) error {
 		var binding Binding
 		if err := rows.Scan(&binding.ID, &binding.Group, &binding.Role, document{&binding.Namespaces}, document{&binding.Teams}); err != nil {
 			return err

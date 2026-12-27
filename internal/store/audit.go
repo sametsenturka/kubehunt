@@ -45,10 +45,10 @@ type Changes map[string]Change
 // auditFields lists the only fields that an audit record can contain. Secrets,
 // passwords, tokens, and finding evidence must never be added here.
 var auditFields = []string{
-	"assignee", "clusters", "color", "comment", "condition", "contexts", "count", "description", "destination", "disabled", "due_at", "enabled",
-	"endpoint", "expires_at", "expression", "filter", "format", "groups", "images", "interval", "kind", "model", "mode", "name", "namespaces",
+	"action", "assignee", "clusters", "color", "comment", "condition", "contexts", "count", "days", "description", "destination", "disabled", "disposition", "due_at", "enabled",
+	"endpoint", "expires_at", "expression", "filter", "format", "goal", "groups", "images", "interval", "kind", "model", "mode", "muted", "name", "namespaces", "order",
 	"priority", "query", "reason", "recipients", "resource", "retention_audit_days", "retention_measurement_days", "retention_snapshot_days",
-	"role", "rule", "scope", "scopes", "severity", "status", "target", "teams", "timezone", "title", "trigger", "type", "until", "username", "version",
+	"role", "rule", "scope", "scopes", "severity", "status", "tags", "target", "teams", "timezone", "title", "trigger", "type", "until", "username", "version",
 }
 
 // Event is one audit record.

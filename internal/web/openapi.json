@@ -3,7 +3,7 @@
   "info": {
     "title": "KubeHunt API",
     "version": "1",
-    "description": "Read findings, scans, changes, and analytics, start scans, and manage dashboards. Version 1 only gains fields, so ignore fields that you do not know."
+    "description": "Read findings, scans, changes, and analytics, work on findings, start scans, and manage dashboards, rules, and targets. Version 1 only gains fields, so ignore fields that you do not know."
   },
   "servers": [
     {
@@ -100,7 +100,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "A query in the language of the search page, such as severity:critical namespace:shop. Without it you get everything that is not resolved.",
+            "description": "A query in the language of the search page, such as severity:critical namespace:shop. Without it you get everything that is not resolved and not muted.",
             "schema": {
               "type": "string",
               "maxLength": 2000
@@ -219,6 +219,820 @@
           },
           "404": {
             "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeFinding",
+        "summary": "Change the triage of a finding",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/findings/changes": {
+      "post": {
+        "operationId": "changeFindings",
+        "summary": "Change up to 1,000 findings",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/findings/changes/{id}/undo": {
+      "post": {
+        "operationId": "undoChange",
+        "summary": "Take a change back within 10 minutes",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/inbox": {
+      "get": {
+        "operationId": "getInbox",
+        "summary": "What to work on first",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "Only your own work, or the work of your teams.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "me",
+                "team"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/automation": {
+      "get": {
+        "operationId": "listRules",
+        "summary": "Automation rules",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Rule"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createRule",
+        "summary": "Create a rule",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/automation/preview": {
+      "post": {
+        "operationId": "previewRule",
+        "summary": "What a rule would do, without saving it",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/automation/{id}": {
+      "get": {
+        "operationId": "getRule",
+        "summary": "One rule",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateRule",
+        "summary": "Replace a rule",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteRule",
+        "summary": "Delete a rule",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/targets": {
+      "get": {
+        "operationId": "getTargets",
+        "summary": "Policy, goals, and the share fixed on time",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "The time to look at.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                7,
+                30,
+                90
+              ],
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Targets"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/targets/policy": {
+      "put": {
+        "operationId": "updatePolicy",
+        "summary": "Replace the target policy",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Policy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/targets/goals": {
+      "post": {
+        "operationId": "createGoal",
+        "summary": "Create a goal",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Goal"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/targets/goals/{id}": {
+      "put": {
+        "operationId": "updateGoal",
+        "summary": "Replace a goal",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Goal"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteGoal",
+        "summary": "Delete a goal",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
           },
           "429": {
             "$ref": "#/components/responses/Problem429"
@@ -1325,7 +2139,16 @@
           "first_seen",
           "last_seen",
           "reopened_count",
-          "version"
+          "version",
+          "status",
+          "disposition",
+          "assignee",
+          "assigned_team",
+          "working_severity",
+          "tags",
+          "not_fixed",
+          "muted",
+          "due_state"
         ],
         "properties": {
           "id": {
@@ -1427,6 +2250,98 @@
           "version": {
             "type": "integer",
             "description": "Rises with every change. It is also the ETag."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "investigating",
+              "fixing",
+              "waiting",
+              "done"
+            ],
+            "description": "What people do about it. Only a scan can resolve a finding."
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "undetermined",
+              "real_problem",
+              "accepted",
+              "false_alarm_rule",
+              "false_alarm_data"
+            ],
+            "description": "What people found out about it."
+          },
+          "assignee": {
+            "type": "string",
+            "description": "User name, or empty."
+          },
+          "assigned_team": {
+            "type": "string"
+          },
+          "working_severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ],
+            "description": "The severity after automation rules. It orders the work."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "not_fixed": {
+            "type": "boolean",
+            "description": "It was marked as done, but a later scan still found it."
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "mute_reason": {
+            "type": "string",
+            "enum": [
+              "false_alarm",
+              "accepted_risk",
+              "pending_fix",
+              "no_fix",
+              "duplicate",
+              "other"
+            ]
+          },
+          "mute_note": {
+            "type": "string"
+          },
+          "muted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mute_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it should be fixed."
+          },
+          "due_state": {
+            "type": "string",
+            "enum": [
+              "late",
+              "soon",
+              "on_time",
+              "paused",
+              "waiting",
+              "none"
+            ],
+            "description": "Where it stands against its target."
           }
         }
       },
@@ -1456,6 +2371,15 @@
           "last_seen",
           "reopened_count",
           "version",
+          "status",
+          "disposition",
+          "assignee",
+          "assigned_team",
+          "working_severity",
+          "tags",
+          "not_fixed",
+          "muted",
+          "due_state",
           "events"
         ],
         "properties": {
@@ -1559,6 +2483,98 @@
             "type": "integer",
             "description": "Rises with every change. It is also the ETag."
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "investigating",
+              "fixing",
+              "waiting",
+              "done"
+            ],
+            "description": "What people do about it. Only a scan can resolve a finding."
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "undetermined",
+              "real_problem",
+              "accepted",
+              "false_alarm_rule",
+              "false_alarm_data"
+            ],
+            "description": "What people found out about it."
+          },
+          "assignee": {
+            "type": "string",
+            "description": "User name, or empty."
+          },
+          "assigned_team": {
+            "type": "string"
+          },
+          "working_severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ],
+            "description": "The severity after automation rules. It orders the work."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "not_fixed": {
+            "type": "boolean",
+            "description": "It was marked as done, but a later scan still found it."
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "mute_reason": {
+            "type": "string",
+            "enum": [
+              "false_alarm",
+              "accepted_risk",
+              "pending_fix",
+              "no_fix",
+              "duplicate",
+              "other"
+            ]
+          },
+          "mute_note": {
+            "type": "string"
+          },
+          "muted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mute_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it should be fixed."
+          },
+          "due_state": {
+            "type": "string",
+            "enum": [
+              "late",
+              "soon",
+              "on_time",
+              "paused",
+              "waiting",
+              "none"
+            ],
+            "description": "Where it stands against its target."
+          },
           "details": {
             "type": "object",
             "description": "The result of the rule, with evidence and advice. The fields depend on the source."
@@ -1596,7 +2612,22 @@
               "opened",
               "resolved",
               "reopened",
-              "severity_changed"
+              "severity_changed",
+              "status",
+              "disposition",
+              "assigned",
+              "team",
+              "due",
+              "muted",
+              "unmuted",
+              "mute_ended",
+              "note",
+              "tagged",
+              "untagged",
+              "working_severity",
+              "inbox",
+              "not_fixed",
+              "undone"
             ]
           },
           "at": {
@@ -1611,6 +2642,885 @@
           },
           "after": {
             "type": "string"
+          }
+        }
+      },
+      "FindingChange": {
+        "type": "object",
+        "description": "What to change. A field that is missing stays as it is.",
+        "required": [],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "investigating",
+              "fixing",
+              "waiting",
+              "done"
+            ],
+            "description": "What people do about it. Only a scan can resolve a finding."
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "undetermined",
+              "real_problem",
+              "accepted",
+              "false_alarm_rule",
+              "false_alarm_data"
+            ],
+            "description": "What people found out about it."
+          },
+          "assignee": {
+            "type": "string",
+            "description": "A user who can see the finding, or an empty text."
+          },
+          "team": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "due": {
+            "type": "string",
+            "description": "A time, or policy to use the target policy again."
+          },
+          "mute": {
+            "type": "object",
+            "description": "Takes the finding off the lists for a time.",
+            "required": [
+              "reason",
+              "note",
+              "until"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "false_alarm",
+                  "accepted_risk",
+                  "pending_fix",
+                  "no_fix",
+                  "duplicate",
+                  "other"
+                ]
+              },
+              "note": {
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 4000
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time",
+                "description": "At most 365 days ahead."
+              }
+            }
+          },
+          "unmute": {
+            "type": "boolean"
+          },
+          "add_tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          "remove_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        }
+      },
+      "BulkChange": {
+        "type": "object",
+        "description": "One change of many findings. If the key cannot change one of them, nothing changes.",
+        "required": [
+          "ids",
+          "change"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          },
+          "change": {
+            "$ref": "#/components/schemas/FindingChange"
+          }
+        }
+      },
+      "BulkResult": {
+        "type": "object",
+        "description": "What the change did.",
+        "required": [
+          "id",
+          "count",
+          "undo_until"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Undo the change with this number."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "undo_until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UndoResult": {
+        "type": "object",
+        "description": "What was taken back.",
+        "required": [
+          "undone",
+          "skipped"
+        ],
+        "properties": {
+          "undone": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Findings that somebody changed again since then."
+          }
+        }
+      },
+      "InboxItem": {
+        "type": "object",
+        "description": "Findings with one common fix. The fields of a finding describe the most urgent one.",
+        "required": [
+          "id",
+          "cluster_id",
+          "cluster",
+          "source",
+          "rule",
+          "title",
+          "severity",
+          "category",
+          "kind",
+          "namespace",
+          "name",
+          "object",
+          "team",
+          "risk",
+          "exposed",
+          "fix_available",
+          "known_exploited",
+          "state",
+          "first_seen",
+          "last_seen",
+          "reopened_count",
+          "version",
+          "status",
+          "disposition",
+          "assignee",
+          "assigned_team",
+          "working_severity",
+          "tags",
+          "not_fixed",
+          "muted",
+          "due_state",
+          "labels",
+          "count",
+          "finding_ids"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stays the same across scans."
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "The part of KubeHunt that found it, such as posture or vulnerability."
+          },
+          "rule": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "risk": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "exposed": {
+            "type": "boolean",
+            "description": "A route from outside the cluster may exist."
+          },
+          "image": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "fix_available": {
+            "type": "boolean"
+          },
+          "known_exploited": {
+            "type": "boolean"
+          },
+          "cvss": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "epss": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "not_observed",
+              "resolved"
+            ],
+            "description": "not_observed means that the last scan could not check the finding again."
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reopened_count": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Rises with every change. It is also the ETag."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "investigating",
+              "fixing",
+              "waiting",
+              "done"
+            ],
+            "description": "What people do about it. Only a scan can resolve a finding."
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "undetermined",
+              "real_problem",
+              "accepted",
+              "false_alarm_rule",
+              "false_alarm_data"
+            ],
+            "description": "What people found out about it."
+          },
+          "assignee": {
+            "type": "string",
+            "description": "User name, or empty."
+          },
+          "assigned_team": {
+            "type": "string"
+          },
+          "working_severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ],
+            "description": "The severity after automation rules. It orders the work."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "not_fixed": {
+            "type": "boolean",
+            "description": "It was marked as done, but a later scan still found it."
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "mute_reason": {
+            "type": "string",
+            "enum": [
+              "false_alarm",
+              "accepted_risk",
+              "pending_fix",
+              "no_fix",
+              "duplicate",
+              "other"
+            ]
+          },
+          "mute_note": {
+            "type": "string"
+          },
+          "muted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mute_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it should be fixed."
+          },
+          "due_state": {
+            "type": "string",
+            "enum": [
+              "late",
+              "soon",
+              "on_time",
+              "paused",
+              "waiting",
+              "none"
+            ],
+            "description": "Where it stands against its target."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why the item is high in the list."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "finding_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Inbox": {
+        "type": "object",
+        "description": "At most 25 items, the most urgent first.",
+        "required": [
+          "data",
+          "total"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items there are in total."
+          }
+        }
+      },
+      "RuleAction": {
+        "type": "object",
+        "description": "What the rule does. Each kind uses its own fields.",
+        "required": [],
+        "properties": {
+          "step": {
+            "type": "integer",
+            "enum": [
+              -1,
+              1
+            ],
+            "description": "severity: one step up or down."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "tag"
+          },
+          "assignee": {
+            "type": "string",
+            "description": "assign"
+          },
+          "team": {
+            "type": "string",
+            "description": "assign"
+          },
+          "due": {
+            "type": "object",
+            "description": "due: days for each severity.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "false_alarm",
+              "accepted_risk",
+              "pending_fix",
+              "no_fix",
+              "duplicate",
+              "other"
+            ],
+            "description": "mute"
+          },
+          "note": {
+            "type": "string",
+            "description": "mute"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "description": "mute"
+          },
+          "inbox": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove"
+            ],
+            "description": "inbox"
+          }
+        }
+      },
+      "Rule": {
+        "type": "object",
+        "description": "An automation rule.",
+        "required": [
+          "id",
+          "kind",
+          "position",
+          "name",
+          "query",
+          "action",
+          "enabled",
+          "version",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "affected"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "severity",
+              "tag",
+              "assign",
+              "due",
+              "mute",
+              "inbox"
+            ]
+          },
+          "position": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/components/schemas/RuleAction"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag."
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why the rule cannot run."
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "affected": {
+            "type": "integer",
+            "description": "Findings that the last run decided."
+          },
+          "matched_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RuleInput": {
+        "type": "object",
+        "description": "What to store.",
+        "required": [
+          "name",
+          "query",
+          "action"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "severity",
+              "tag",
+              "assign",
+              "due",
+              "mute",
+              "inbox"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "query": {
+            "type": "string",
+            "description": "Which open findings the rule covers."
+          },
+          "action": {
+            "$ref": "#/components/schemas/RuleAction"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Necessary for a rule that mutes more than half of the open findings."
+          }
+        }
+      },
+      "RulePreview": {
+        "type": "object",
+        "description": "What the rule would do now.",
+        "required": [
+          "open",
+          "matched",
+          "affected",
+          "needs_confirmation",
+          "examples"
+        ],
+        "properties": {
+          "open": {
+            "type": "integer"
+          },
+          "matched": {
+            "type": "integer"
+          },
+          "affected": {
+            "type": "integer"
+          },
+          "needs_confirmation": {
+            "type": "boolean"
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            }
+          }
+        }
+      },
+      "Target": {
+        "type": "object",
+        "description": "One row of the policy. The first row that matches decides.",
+        "required": [
+          "severity",
+          "query",
+          "days",
+          "start"
+        ],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "description": "Empty means always."
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650
+          },
+          "start": {
+            "type": "string",
+            "enum": [
+              "first_seen",
+              "fix_published"
+            ]
+          }
+        }
+      },
+      "Policy": {
+        "type": "object",
+        "description": "The target policy.",
+        "required": [
+          "policy"
+        ],
+        "properties": {
+          "policy": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            },
+            "maxItems": 50
+          }
+        }
+      },
+      "Goal": {
+        "type": "object",
+        "description": "A wanted share of findings that are fixed on time.",
+        "required": [
+          "id",
+          "name",
+          "query",
+          "goal",
+          "days",
+          "version",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "number"
+          },
+          "days": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GoalStatus": {
+        "type": "object",
+        "description": "A goal and how it is met.",
+        "required": [
+          "id",
+          "name",
+          "query",
+          "goal",
+          "days",
+          "version",
+          "created_by",
+          "created_at",
+          "status",
+          "budget_left",
+          "burn_rate"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "number"
+          },
+          "days": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null means that the value is not known, which is not the same as zero."
+          },
+          "budget_left": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null means that the value is not known, which is not the same as zero."
+          },
+          "burn_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null means that the value is not known, which is not the same as zero."
+          }
+        }
+      },
+      "GoalInput": {
+        "type": "object",
+        "description": "What to store.",
+        "required": [
+          "name",
+          "goal",
+          "days"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "query": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "days": {
+            "type": "integer",
+            "enum": [
+              7,
+              30,
+              90
+            ]
+          }
+        }
+      },
+      "Targets": {
+        "type": "object",
+        "description": "Whether findings are fixed in time.",
+        "required": [
+          "days",
+          "policy",
+          "on_time",
+          "late",
+          "overdue",
+          "rate",
+          "goals"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "policy": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Target"
+            }
+          },
+          "on_time": {
+            "type": "integer",
+            "description": "Resolved before the due date."
+          },
+          "late": {
+            "type": "integer",
+            "description": "Resolved after it."
+          },
+          "overdue": {
+            "type": "integer",
+            "description": "Open and past it."
+          },
+          "rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null means that the value is not known, which is not the same as zero."
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalStatus"
+            }
           }
         }
       },

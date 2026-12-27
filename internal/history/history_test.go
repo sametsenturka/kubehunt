@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/store"
+	"github.com/sametsenturka/kubehunt/internal/work"
 )
 
 type clock struct{ now time.Time }
@@ -132,7 +134,7 @@ func TestFindingComesBackAsTheSameRecord(t *testing.T) {
 	if item.Reopened != 1 || !item.FirstSeen.Equal(started) || item.State != store.StateOpen || !item.ResolvedAt.IsZero() || item.Team != "store" {
 		t.Errorf("finding = %+v", item)
 	}
-	if want := []string{"opened", "resolved", "reopened", "severity_changed"}; !reflect.DeepEqual(eventTypes(t, database, item.ID), want) {
+	if want := []string{"opened", "resolved", "reopened", "severity_changed", "due"}; !reflect.DeepEqual(eventTypes(t, database, item.ID), want) {
 		t.Errorf("events = %v, want %v", eventTypes(t, database, item.ID), want)
 	}
 	if first.Rules != 3 || first.Score == nil || *first.Score != 66 {
@@ -140,6 +142,54 @@ func TestFindingComesBackAsTheSameRecord(t *testing.T) {
 	}
 	if first.Opened != 1 || first.High != 1 || third.Reopened != 1 || third.Opened != 0 || third.Critical != 1 {
 		t.Errorf("first = %+v, third = %+v", first, third)
+	}
+}
+
+// TestDoneIsCheckedByTheNextScan covers the words of a person against what the
+// scanner sees.
+func TestDoneIsCheckedByTheNextScan(t *testing.T) {
+	database, clock := open(t, "")
+	problem := finding("KSCAN-K01-001", "shop", "web")
+	scan(t, database, result(problem))
+	id := findings(t, database)["KSCAN-K01-001 Deployment/shop/web"].ID
+	set := func(status string) {
+		t.Helper()
+		if err := database.Write(t.Context(), func(tx *store.Tx) error {
+			_, err := work.Apply(tx, work.Person{Name: "ada", Access: store.Everything}, []string{id}, work.Change{Status: &status})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() store.Finding { return findings(t, database)["KSCAN-K01-001 Deployment/shop/web"] }
+	clock.advance(time.Hour)
+	running := begin(t, database)
+	clock.advance(time.Minute)
+	set("done")
+	clock.advance(time.Minute)
+	if _, err := Record(t.Context(), database, running, result(problem)); err != nil {
+		t.Fatal(err)
+	}
+	if item := read(); item.Status != "done" || item.NotFixed {
+		t.Errorf("a scan that began before the fix undid it: %+v", item.Triage)
+	}
+	clock.advance(time.Hour)
+	scan(t, database, result(problem))
+	if item := read(); item.Status != "investigating" || !item.NotFixed || !slices.Contains(eventTypes(t, database, id), work.EventNotFixed) {
+		t.Errorf("a finding that is still there = %+v", item.Triage)
+	}
+	clock.advance(time.Hour)
+	set("fixing")
+	if read().NotFixed {
+		t.Error("the warning stays after a new status")
+	}
+	due := read().DueAt
+	clock.advance(time.Hour)
+	scan(t, database, result())
+	clock.advance(time.Hour)
+	scan(t, database, result(problem))
+	if item := read(); item.Status != "new" || !item.DueAt.After(due) {
+		t.Errorf("a finding that came back = %+v", item.Triage)
 	}
 }
 

@@ -71,6 +71,7 @@ type Finding struct {
 	ResolvedAt     time.Time `json:"resolved_at,omitzero"`
 	Reopened       int       `json:"reopened_count"`
 	Version        int       `json:"version"`
+	Triage
 	// Scope is the namespace scope of the scan that last saw the finding.
 	Scope []string `json:"-"`
 	// Payload is the complete result from the scanner.
@@ -80,14 +81,23 @@ type Finding struct {
 // Open reports whether the problem still counts.
 func (finding Finding) Open() bool { return finding.State != StateResolved }
 
-const findingColumns = `f.id, f.cluster_id, c.name, f.key, f.source, f.rule, f.title, f.severity, f.severity_rank, f.category, f.kind, f.namespace, f.name, f.object, f.team, f.risk, f.exposed, f.image, f.package, f.fix_available, f.exploited, f.cvss, f.epss, f.state, f.first_seen, f.last_seen, f.resolved_at, f.reopened_count, f.version, f.observed_scope`
+const findingColumns = `f.id, f.cluster_id, c.name, f.key, f.source, f.rule, f.title, f.severity, f.severity_rank, f.category, f.kind, f.namespace, f.name, f.object, f.team, f.risk, f.exposed, f.image, f.package, f.fix_available, f.exploited, f.cvss, f.epss, f.state, f.first_seen, f.last_seen, f.resolved_at, f.reopened_count, f.version, f.observed_scope, ` + triageColumns
 
 const findingTables = ` FROM findings f JOIN clusters c ON c.id = f.cluster_id`
 
 func scanFinding(rows *sql.Rows, extra ...any) (Finding, error) {
 	var item Finding
 	fields := []any{&item.ID, &item.ClusterID, &item.Cluster, &item.Key, &item.Source, &item.Rule, &item.Title, &item.Severity, &item.SeverityRank, &item.Category, &item.Kind, &item.Namespace, &item.Name, &item.Object, &item.Team, &item.Risk, &item.Exposed, &item.Image, &item.Package, &item.FixAvailable, &item.KnownExploited, &item.CVSS, &item.EPSS, &item.State, instant{&item.FirstSeen}, instant{&item.LastSeen}, instant{&item.ResolvedAt}, &item.Reopened, &item.Version, document{&item.Scope}}
-	return item, rows.Scan(append(fields, extra...)...)
+	tags := ""
+	fields = append(append(fields, item.Triage.fields(&tags)...), extra...)
+	if err := rows.Scan(fields...); err != nil {
+		return item, err
+	}
+	item.Tags = splitTags(tags)
+	if item.WorkingSeverity == "" {
+		item.WorkingSeverity = item.Severity
+	}
+	return item, nil
 }
 
 // ClusterFindings returns every finding of a cluster, without its details.
@@ -103,10 +113,15 @@ func (tx *Tx) ClusterFindings(cluster string) ([]Finding, error) {
 
 // SaveFinding inserts or replaces the scanner's view of a finding.
 func (tx *Tx) SaveFinding(item Finding) error {
-	return tx.exec(`INSERT INTO findings (id, cluster_id, key, source, rule, title, severity, severity_rank, category, kind, namespace, name, object, team, risk, exposed, image, package, fix_available, exploited, cvss, epss, state, first_seen, last_seen, resolved_at, reopened_count, observed_scope, payload)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET title = excluded.title, severity = excluded.severity, severity_rank = excluded.severity_rank, category = excluded.category, object = excluded.object, team = excluded.team, risk = excluded.risk, exposed = excluded.exposed, image = excluded.image, package = excluded.package, fix_available = excluded.fix_available, exploited = excluded.exploited, cvss = excluded.cvss, epss = excluded.epss, state = excluded.state, last_seen = excluded.last_seen, resolved_at = excluded.resolved_at, reopened_count = excluded.reopened_count, observed_scope = excluded.observed_scope, payload = excluded.payload`,
-		item.ID, item.ClusterID, item.Key, item.Source, item.Rule, item.Title, item.Severity, item.SeverityRank, item.Category, item.Kind, item.Namespace, item.Name, item.Object, item.Team, item.Risk, item.Exposed, item.Image, item.Package, item.FixAvailable, item.KnownExploited, item.CVSS, item.EPSS, item.State, millis(item.FirstSeen), millis(item.LastSeen), nullMillis(item.ResolvedAt), item.Reopened, list(item.Scope), []byte(item.Payload))
+	fixAt := time.Time{}
+	if item.FixAvailable {
+		fixAt = tx.Now
+	}
+	return tx.exec(`INSERT INTO findings (id, cluster_id, key, source, rule, title, severity, severity_rank, category, kind, namespace, name, object, team, risk, exposed, image, package, fix_available, exploited, cvss, epss, state, first_seen, last_seen, resolved_at, reopened_count, observed_scope, payload, fix_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET title = excluded.title, severity = excluded.severity, severity_rank = excluded.severity_rank, category = excluded.category, object = excluded.object, team = excluded.team, risk = excluded.risk, exposed = excluded.exposed, image = excluded.image, package = excluded.package, fix_available = excluded.fix_available, exploited = excluded.exploited, cvss = excluded.cvss, epss = excluded.epss, state = excluded.state, last_seen = excluded.last_seen, resolved_at = excluded.resolved_at, reopened_count = excluded.reopened_count, observed_scope = excluded.observed_scope, payload = excluded.payload,
+  fix_at = CASE WHEN excluded.fix_available THEN COALESCE(findings.fix_at, excluded.fix_at) END`,
+		item.ID, item.ClusterID, item.Key, item.Source, item.Rule, item.Title, item.Severity, item.SeverityRank, item.Category, item.Kind, item.Namespace, item.Name, item.Object, item.Team, item.Risk, item.Exposed, item.Image, item.Package, item.FixAvailable, item.KnownExploited, item.CVSS, item.EPSS, item.State, millis(item.FirstSeen), millis(item.LastSeen), nullMillis(item.ResolvedAt), item.Reopened, list(item.Scope), []byte(item.Payload), nullMillis(fixAt))
 }
 
 // SetFindingState changes only the state, when a scan did not see the finding.

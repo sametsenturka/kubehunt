@@ -74,6 +74,7 @@ func (store *Store) Expire(ctx context.Context) error {
 			{`DELETE FROM dashboard_versions WHERE at < ? AND version <> (SELECT version FROM dashboards WHERE id = dashboard_id)`, []any{ago(dashboardVersionDays)}},
 			{`DELETE FROM schedule_runs WHERE started_at < ?`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM system_events WHERE at < ?`, []any{ago(retention.Snapshots)}},
+			{`DELETE FROM triage_changes WHERE at < ?`, []any{millis(tx.Now.Add(-24 * time.Hour))}},
 			{`DELETE FROM idempotency_keys WHERE created_at < ?`, []any{millis(tx.Now.Add(-idempotencyLifetime))}},
 			{`DELETE FROM sessions WHERE created_at < ?`, []any{millis(tx.Now.Add(-24 * time.Hour))}},
 		}

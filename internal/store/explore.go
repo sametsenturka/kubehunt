@@ -36,6 +36,9 @@ var FindingSchema = &query.Schema{
 		{Name: "severity", Label: "Severity", Help: "How serious the rule rates the problem.", Type: query.Severity, Column: "f.severity", RankColumn: "f.severity_rank", SortColumn: "(f.severity_rank * 1000 + f.risk)", Facet: true, Sort: true, Values: severityNames},
 		{Name: "source", Label: "Source", Help: "The module that found the problem.", Column: "f.source", Facet: true, Values: []string{SourcePosture, SourceVulnerability, SourcePath, SourceCode}},
 		{Name: "state", Label: "State", Help: "What the last scan saw.", Column: "f.state", Facet: true, Values: []string{StateOpen, StateNotObserved, StateResolved}},
+		{Name: "status", Label: "Status", Help: "How far the work on the finding is.", Column: "f.status", Facet: true, Sort: true, Decision: true, Values: Statuses},
+		{Name: "assignee", Label: "Assignee", Help: "The person who works on the finding.", Column: "f.assignee", Facet: true, Sort: true, Decision: true},
+		{Name: "target", Label: "Target", Help: "Where the finding stands against its due date.", Column: "f.due_state", Facet: true, Decision: true, Values: DueStates},
 		{Name: "cluster", Label: "Cluster", Help: "The name of the cluster.", Column: "c.name", Facet: true, Sort: true},
 		{Name: "namespace", Label: "Namespace", Help: "The namespace of the object.", Column: "f.namespace", Facet: true, Sort: true},
 		{Name: "team", Label: "Team", Help: "The owner from labels.", Column: "f.team", Facet: true, Sort: true},
@@ -61,6 +64,16 @@ var FindingSchema = &query.Schema{
 		{Name: "came_back", Label: "Came back during", Help: "Findings that returned in a period after they had been resolved.", Type: query.Time, Column: "p.opened_at", Within: `EXISTS (SELECT 1 FROM finding_periods p WHERE p.finding_id = f.id AND p.opened_at > f.first_seen AND %s)`},
 		{Name: "closed", Label: "Closed during", Help: "Findings that were resolved in a period, even if they came back later.", Type: query.Time, Column: "p.closed_at", Within: inPeriod},
 		{Name: "open_at", Label: "Open at", Help: "Findings that were open at one point in time.", Type: query.Moment, Column: "p.opened_at", EndColumn: "p.closed_at", Within: inPeriod},
+		{Name: "due", Label: "Due", Help: "When the finding should be fixed. Use +7d for the next seven days.", Type: query.Time, Column: "f.due_at", SortColumn: "COALESCE(-f.due_at, -9e15)", Sort: true, Nullable: true, Decision: true},
+		{Name: "assigned_team", Label: "Assigned team", Help: "The team that works on the finding. The owner from labels is in team.", Column: "f.assigned_team", Group: true, Sort: true, Decision: true},
+		{Name: "disposition", Label: "Disposition", Help: "What the investigation concluded.", Column: "f.disposition", Group: true, Decision: true, Values: Dispositions},
+		{Name: "working_severity", Label: "Working severity", Help: "The severity after automation rules. The severity of the rule stays in severity.", Type: query.Severity, Column: workingSeverity, RankColumn: workingRank, SortColumn: "(" + workingRank + " * 1000 + f.risk)", Group: true, Sort: true, Values: severityNames},
+		{Name: "tag", Label: "Tag", Help: "A tag from a person or an automation rule.", Column: "t.tag", Within: `EXISTS (SELECT 1 FROM finding_tags t WHERE t.finding_id = f.id AND %s)`},
+		{Name: "muted", Label: "Muted", Help: "Whether someone took the finding off the lists for a time.", Type: query.Bool, Column: "f.muted", Group: true, Decision: true, Values: []string{"yes", "no"}},
+		{Name: "mute_reason", Label: "Mute reason", Help: "Why the finding is muted.", Column: "f.mute_reason", Group: true, Decision: true, Values: MuteReasons},
+		{Name: "mute_until", Label: "Muted until", Help: "When the mute ends.", Type: query.Time, Column: "f.mute_until", Nullable: true, Decision: true},
+		{Name: "inbox", Label: "Inbox", Help: "1 if a rule adds the finding to the inbox, and -1 if a rule removes it.", Type: query.Number, Column: "f.inbox", Hidden: true, Decision: true},
+		{Name: "not_fixed", Label: "Not fixed", Help: "Whether the finding was marked as done, and a later scan still found it.", Type: query.Bool, Column: "f.not_fixed", Decision: true, Values: []string{"yes", "no"}},
 		{Name: "id", Label: "ID", Help: "The lasting ID of the finding.", Column: "f.id"},
 	},
 }
@@ -70,7 +83,9 @@ type FindingQuery struct {
 	Query   query.Query
 	Access  Access
 	Cluster string
-	Now     time.Time
+	// IDs limits the findings to a list. Nil means every finding.
+	IDs []string
+	Now time.Time
 }
 
 func (selection FindingQuery) conditions() conditions {
@@ -78,6 +93,9 @@ func (selection FindingQuery) conditions() conditions {
 	conditions.access(selection.Access, "f.namespace", "f.team")
 	if selection.Cluster != "" {
 		conditions.add("f.cluster_id = ?", selection.Cluster)
+	}
+	if selection.IDs != nil {
+		conditions.add("f.id IN (SELECT value FROM json_each(?))", list(selection.IDs))
 	}
 	if !selection.Query.Empty() {
 		expression, arguments := selection.Query.SQL(selection.Now)

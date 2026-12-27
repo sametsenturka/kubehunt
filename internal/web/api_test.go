@@ -178,7 +178,7 @@ func (contract contract) answer(method, path string, answer *httptest.ResponseRe
 func TestAPIDocumentListsEveryRoute(t *testing.T) {
 	contract := readContract(t)
 	routes := map[string]bool{}
-	for _, route := range apiRoutes {
+	for _, route := range slices.Concat(apiRoutes, workRoutes) {
 		operation := contract.operation(route.method, "/"+route.pattern)
 		if operation == nil {
 			t.Errorf("%s %s is not in the document", route.method, route.pattern)
@@ -201,14 +201,14 @@ func TestAPIDocumentListsEveryRoute(t *testing.T) {
 func TestAPIAnswersFollowTheDocument(t *testing.T) {
 	console, people := newAccounts(t, everyone)
 	console.history(t, 8, &shop{name: "production", seed: 1}, &shop{name: "staging", seed: 2})
-	client := people["admin"].withKey(t, "view", "scan", "triage", "audit")
+	client := people["admin"].withKey(t, "view", "scan", "triage", "audit", "configure")
 	contract := readContract(t)
 	ask := func(method, path, body string, headers ...string) any {
 		t.Helper()
 		address, _, _ := strings.Cut(path, "?")
 		pattern := address
-		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/"} {
-			if strings.HasPrefix(address, resource) {
+		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/"} {
+			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" {
 				pattern = resource + "{id}"
 			}
 		}
@@ -274,6 +274,62 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Errorf("the dashboard is still there: %v", value)
 	}
 
+	// Work on findings from start to end.
+	item, _ := read("/findings/" + finding["id"].(string)).(object)
+	path = "/findings/" + finding["id"].(string)
+	version := etag(int(item["version"].(float64)))
+	changed, _ := ask(http.MethodPatch, path, `{"status":"investigating","assignee":"admin","mute":{"reason":"pending_fix","note":"The next release has the fix.","until":"`+console.now().AddDate(0, 0, 5).Format(time.RFC3339)+`"},"add_tags":["critical-asset"]}`, "If-Match", version).(object)
+	if changed["status"] != "investigating" || changed["muted"] != true || changed["due_state"] != "paused" {
+		t.Errorf("changed finding = %v", changed)
+	}
+	for body, status := range map[string]float64{`{"status":"resolved"}`: 400, `{}`: 400, `{"due":"soon"}`: 400, `{"state":"resolved"}`: 400} {
+		if value, _ := ask(http.MethodPatch, path, body, "If-Match", etag(int(changed["version"].(float64)))).(object); value["status"] != status {
+			t.Errorf("%s = %v", body, value)
+		}
+	}
+	if value, _ := ask(http.MethodPatch, path, `{"status":"new"}`, "If-Match", version).(object); value["status"] != 409.0 {
+		t.Errorf("a lost change = %v", value)
+	}
+	ask(http.MethodPatch, path, `{"status":"new"}`)
+	bulk, _ := ask(http.MethodPost, "/findings/changes", `{"ids":["`+finding["id"].(string)+`"],"change":{"unmute":true,"due":"policy"}}`).(object)
+	undo := fmt.Sprint(apiPrefix, "findings/changes/", bulk["id"], "/undo")
+	if value, _ := contract.answer(http.MethodPost, "/findings/changes/{id}/undo", client.json(http.MethodPost, undo, "")).(object); value["undone"] != 1.0 {
+		t.Errorf("undo = %v", value)
+	}
+	contract.answer(http.MethodPost, "/findings/changes/{id}/undo", client.json(http.MethodPost, undo, ""))
+	first(read("/inbox"))
+	read("/inbox?view=me")
+	read("/inbox?view=team")
+	read("/inbox?view=you")
+
+	rule := `{"kind":"mute","name":"Hide all","query":"severity:*","action":{"reason":"other","note":"Everything at once","days":3}`
+	if value, _ := ask(http.MethodPost, "/automation/preview", rule+"}").(object); value["needs_confirmation"] != true || len(value["examples"].(array)) == 0 {
+		t.Errorf("preview = %v", value)
+	}
+	if value, _ := ask(http.MethodPost, "/automation", rule+"}").(object); value["status"] != 409.0 {
+		t.Errorf("a wide mute without a confirmation = %v", value)
+	}
+	made, _ = ask(http.MethodPost, "/automation", rule+`,"confirm":true}`).(object)
+	path = fmt.Sprint("/automation/", made["id"])
+	read(path)
+	first(read("/automation"))
+	ask(http.MethodPut, path, `{"name":"Hide all","query":"severity:*","enabled":false,"action":{"reason":"other","note":"Everything at once","days":3}}`, "If-Match", `"1"`)
+	ask(http.MethodPut, path, `{"kind":"tag","name":"Hide all","query":"severity:*","action":{}}`, "If-Match", `"2"`)
+	ask(http.MethodDelete, path, "", "If-Match", `"1"`)
+	ask(http.MethodDelete, path, "", "If-Match", `"2"`)
+	read(path)
+
+	ask(http.MethodPut, "/targets/policy", `{"policy":[{"severity":"critical","query":"exploited:yes","days":1,"start":"first_seen"}]}`)
+	ask(http.MethodPut, "/targets/policy", `{"policy":[{"severity":"urgent","query":"","days":1,"start":"first_seen"}]}`)
+	made, _ = ask(http.MethodPost, "/targets/goals", `{"name":"Critical","query":"severity:critical","goal":95,"days":30}`).(object)
+	path = fmt.Sprint("/targets/goals/", made["id"])
+	read("/targets")
+	read("/targets?days=8")
+	ask(http.MethodPut, path, `{"name":"Critical","goal":101,"days":30}`, "If-Match", `"1"`)
+	ask(http.MethodPut, path, `{"name":"Critical","goal":100,"days":7}`, "If-Match", `"1"`)
+	read("/targets?days=7")
+	ask(http.MethodDelete, path, "", "If-Match", `"2"`)
+
 	ask(http.MethodPost, "/scans", "")
 	ask(http.MethodPost, "/scans?cluster=staging", "")
 	console.scans.Wait()
@@ -291,7 +347,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 func TestAPIDocumentNamesEveryParameter(t *testing.T) {
 	_, people := newAccounts(t, everyone)
 	contract := readContract(t)
-	for _, route := range apiRoutes {
+	for _, route := range slices.Concat(apiRoutes, workRoutes) {
 		if route.method != http.MethodGet || route.pattern == "openapi.json" {
 			continue
 		}

@@ -3,6 +3,7 @@ package web
 import (
 	"io"
 	"net/http"
+	"slices"
 
 	"github.com/sametsenturka/kubehunt/internal/auth"
 )
@@ -33,6 +34,29 @@ func (console *console) routeTable() []route {
 		{get, "/findings/suggest", auth.View, "", (*visit).handleSuggest},
 		{post, "/views", auth.View, "view.create", (*visit).handleSaveView},
 		{post, "/views/{id}/delete", auth.View, "view.delete", (*visit).handleDeleteView},
+
+		{get, "/findings/change", auth.Triage, "", (*visit).handleChangePage},
+		{post, "/findings/triage", auth.Triage, "finding.triage", (*visit).handleTriage},
+		{post, "/findings/undo/{id}", auth.Triage, "finding.undo", (*visit).handleUndo},
+		{get, "/inbox", auth.View, "", (*visit).handleInbox},
+
+		{get, "/automation", auth.Configure, "", (*visit).handleAutomation},
+		{post, "/automation", auth.Configure, "automation.create", (*visit).handleSaveRule},
+		{post, "/automation/preview", auth.Configure, "automation.preview", (*visit).handlePreviewRule},
+		{post, "/automation/order", auth.Configure, "automation.order", (*visit).handleOrderRules},
+		{get, "/automation/new", auth.Configure, "", (*visit).handleRule},
+		{get, "/automation/{id}", auth.Configure, "", (*visit).handleRule},
+		{post, "/automation/{id}", auth.Configure, "automation.update", (*visit).handleSaveRule},
+		{post, "/automation/{id}/enable", auth.Configure, "automation.update", (*visit).handleEnableRule},
+		{post, "/automation/{id}/delete", auth.Configure, "automation.delete", (*visit).handleDeleteRule},
+
+		{get, "/targets", auth.View, "", (*visit).handleTargets},
+		{get, "/targets/policy", auth.View, "", (*visit).handlePolicy},
+		{post, "/targets/policy", auth.Configure, "target.policy", (*visit).handleSavePolicy},
+		{post, "/targets/goals", auth.Configure, "target.create", (*visit).handleSaveGoal},
+		{get, "/targets/goals/{id}", auth.View, "", (*visit).handleGoal},
+		{post, "/targets/goals/{id}", auth.Configure, "target.update", (*visit).handleSaveGoal},
+		{post, "/targets/goals/{id}/delete", auth.Configure, "target.delete", (*visit).handleDeleteGoal},
 
 		{get, "/dashboards", auth.View, "", (*visit).handleBoards},
 		{post, "/dashboards", auth.View, "dashboard.create", (*visit).handleCreateBoard},
@@ -91,7 +115,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range apiRoutes {
+	for _, item := range slices.Concat(apiRoutes, workRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

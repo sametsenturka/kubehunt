@@ -142,7 +142,7 @@ func (visit *visit) headlines(view *overviewScreen) error {
 		if reason := missing[item.label]; reason != "" && now == 0 {
 			entry.Value, entry.Note = "–", reason
 		} else if !before.IsZero() {
-			earlier, err := visit.count(mustParse(item.filter).At("open_at", before))
+			earlier, err := visit.count(mustParse("-muted:yes").And(mustParse(item.filter)).At("open_at", before))
 			if err != nil {
 				return err
 			}

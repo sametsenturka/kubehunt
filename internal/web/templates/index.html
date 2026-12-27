@@ -9,7 +9,7 @@
   {{template "topbar" .}}
   <main id="main" class="page page-{{.Page}}" tabindex="-1">
     <p id="interaction-status" class="notice" role="status" hidden></p>
-    {{if .Done}}<p class="notice notice-done" role="status">{{.Done}}</p>{{end}}
+    {{if .Done}}<p class="notice notice-done" role="status">{{.Done}}{{with .Undo}} <span class="hint">{{plural .Count "finding"}}</span> <button type="submit" form="undo-form" class="link-button">Undo</button>{{end}}</p>{{if .Undo}}<form id="undo-form" method="post" action="/findings/undo/{{.Undo.ID}}" hidden>{{template "token" .}}<input type="hidden" name="return" value="{{.Return}}"></form>{{end}}{{end}}
     {{if ne .Page "dashboard"}}<header class="page-heading">
       <h1>{{text .Title}}</h1>
       {{if .Description}}<p>{{text .Description}}</p>{{end}}

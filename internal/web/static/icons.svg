@@ -32,4 +32,16 @@
   <symbol id="retention" viewBox="0 0 16 16"><path d="M2 3h12v3H2zM3 6v7.5h10V6M6.5 9h3"/></symbol>
   <symbol id="columns" viewBox="0 0 16 16"><path d="M2 3h12v10H2zM6 3v10M10 3v10"/></symbol>
   <symbol id="link" viewBox="0 0 16 16"><path d="M7 9.5a2.5 2.5 0 003.5 0l2.5-2.5a2.5 2.5 0 00-3.5-3.5L8.5 4.5M9 6.5a2.5 2.5 0 00-3.5 0L3 9a2.5 2.5 0 003.5 3.5l1-1"/></symbol>
+  <symbol id="inbox" viewBox="0 0 16 16"><path d="M2 9l2-6h8l2 6v4.5H2zM2 9h3.5l1 2h3l1-2H14"/></symbol>
+  <symbol id="automation" viewBox="0 0 16 16"><path d="M9 1.5L3 9h4.5L7 14.5 13 7H8.5z"/></symbol>
+  <symbol id="targets" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/><path d="M8 .8v2.4M8 12.8v2.4M.8 8h2.4M12.8 8h2.4"/></symbol>
+  <symbol id="cases" viewBox="0 0 16 16"><path d="M2 5h12v8.5H2zM5.5 5V2.8h5V5M2 9h12"/></symbol>
+  <symbol id="monitors" viewBox="0 0 16 16"><path d="M8 2a4 4 0 00-4 4v3l-1.5 2.5h11L12 9V6a4 4 0 00-4-4zM6.5 13.5a1.6 1.6 0 003 0"/></symbol>
+  <symbol id="reports" viewBox="0 0 16 16"><path d="M3.5 1.8h6L12.5 5v9.2h-9zM9.5 1.8V5h3M5.5 8h5M5.5 11h5"/></symbol>
+  <symbol id="mute" viewBox="0 0 16 16"><path d="M2 2l12 12M4 6v3l-1.5 2.5H10M5.6 2.8A4 4 0 0112 6v2.5M6.5 13.5a1.6 1.6 0 003 0"/></symbol>
+  <symbol id="pause" viewBox="0 0 16 16"><path d="M5.5 3v10M10.5 3v10"/></symbol>
+  <symbol id="check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8"/></symbol>
+  <symbol id="late" viewBox="0 0 16 16"><path d="M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5v.1"/></symbol>
+  <symbol id="up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></symbol>
+  <symbol id="keyboard" viewBox="0 0 16 16"><path d="M1.5 4h13v8.5h-13zM4 7h.1M7 7h.1M10 7h.1M12.5 7h.1M5 10h6"/></symbol>
 </svg>

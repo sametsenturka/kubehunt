@@ -100,7 +100,7 @@ func TestEveryPageRendersWithAndWithoutOptionalModules(t *testing.T) {
 		give(t, d, result)
 		for _, route := range d.console.routes {
 			path := strings.TrimSuffix(route.pattern, "{$}")
-			if route.method != http.MethodGet || strings.ContainsAny(path, "{.") || strings.HasPrefix(path, "/login") || strings.HasPrefix(path, apiPrefix) || slices.Contains([]string{"/healthz", "/metrics", "/findings/suggest", "/scans/compare", "/dashboards/rotate", "/workflows/snapshot", "/workflows/status"}, path) {
+			if route.method != http.MethodGet || strings.ContainsAny(path, "{.") || strings.HasPrefix(path, "/login") || strings.HasPrefix(path, apiPrefix) || slices.Contains([]string{"/healthz", "/metrics", "/findings/suggest", "/scans/compare", "/dashboards/rotate", "/workflows/snapshot", "/workflows/status", "/findings/change"}, path) {
 				continue
 			}
 			if body := get(path); !strings.Contains(body, "</html>") {

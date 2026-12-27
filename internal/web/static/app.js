@@ -44,7 +44,7 @@
       if (push) history.pushState({}, "", url);
     } catch { location.assign(url); return; }
     const open = new URL(url, location.href).searchParams.get("open");
-    for (const link of document.querySelectorAll("[data-panel]")) link.closest("tr").classList.toggle("selected", new URL(link.href).searchParams.get("open") === open);
+    for (const link of document.querySelectorAll("[data-panel]")) link.closest("tr, [data-row]").classList.toggle("selected", new URL(link.href).searchParams.get("open") === open);
     const panel = byID("detail").querySelector(".detail-panel");
     if (panel) panel.focus();
     else if (returnTo) [...document.querySelectorAll("[data-panel]")].find((link) => new URL(link.href).searchParams.get("open") === returnTo)?.focus();
@@ -55,7 +55,7 @@
     document.addEventListener("click", (event) => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       let link = event.target.closest("[data-panel], #close-detail");
-      if (!link && !event.target.closest("a, button, input") && !String(getSelection())) link = event.target.closest(".list tbody tr")?.querySelector("[data-panel]");
+      if (!link && !event.target.closest("a, button, input, label, .pick-cell") && !String(getSelection())) link = event.target.closest(".list tbody tr, [data-row]")?.querySelector("[data-panel]");
       if (!link) return;
       event.preventDefault();
       if (link.id !== "close-detail") returnTo = new URL(link.href).searchParams.get("open");
@@ -73,6 +73,73 @@
     }
     if (event.key === "Escape" && !typing) byID("close-detail")?.click();
   });
+
+  // Single keys move through a list and open the triage fields. People can turn
+  // them off, because speech input can trigger them by accident.
+  const keys = {get on() { try { return localStorage.getItem("kubehunt.shortcuts") !== "off"; } catch { return true; } }};
+  const choice = document.querySelector("[data-shortcuts]");
+  if (choice) {
+    choice.checked = keys.on;
+    choice.addEventListener("change", () => { try { if (choice.checked) localStorage.removeItem("kubehunt.shortcuts"); else localStorage.setItem("kubehunt.shortcuts", "off"); } catch { /* Storage is optional. */ } });
+  }
+  document.addEventListener("keydown", (event) => {
+    if (!byID("detail") || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !keys.on) return;
+    if (event.target.matches("input:not([type=checkbox]), select, textarea, [contenteditable]") || document.querySelector("dialog[open], .menu:popover-open")) return;
+    const key = event.key.toLowerCase();
+    if (key === "j" || key === "k") {
+      const links = [...document.querySelectorAll("[data-panel]")];
+      if (!links.length) return;
+      const now = links.findIndex((link) => new URL(link.href).searchParams.get("open") === openKey());
+      const next = links[now < 0 ? 0 : Math.max(0, Math.min(links.length - 1, now + (key === "j" ? 1 : -1)))];
+      event.preventDefault();
+      next.closest("tr, [data-row]").scrollIntoView({block: "nearest"});
+      if (next !== links[now]) next.click();
+      return;
+    }
+    const target = {a: "triage-assignee", s: "triage-status", m: "triage-mute", "?": "shortcuts"}[key];
+    if (!target || !byID(target)) return;
+    event.preventDefault();
+    if (key === "m" || key === "?") byID(target).click(); else { byID(target).scrollIntoView({block: "nearest"}); byID(target).focus(); }
+  });
+
+  // The selection of several findings.
+  const pick = document.querySelector("[data-pick]");
+  if (pick) {
+    const boxes = [...document.querySelectorAll('input[form="pick"]')], all = document.querySelector("[data-pick-all]"), button = pick.querySelector("button"), text = pick.querySelector("[data-picked]"), empty = text.textContent;
+    const count = () => {
+      const chosen = boxes.filter((box) => box.checked).length;
+      button.disabled = !chosen; pick.classList.toggle("active", chosen > 0);
+      text.textContent = chosen ? `${chosen} selected` : empty;
+      all.checked = chosen === boxes.length; all.indeterminate = chosen > 0 && chosen < boxes.length;
+    };
+    all.hidden = false;
+    all.addEventListener("change", () => { boxes.forEach((box) => { box.checked = all.checked; }); count(); });
+    boxes.forEach((box) => box.addEventListener("change", count));
+    addEventListener("pageshow", count);
+    count();
+  }
+
+  // Rules can be dragged. The arrows do the same with the keyboard.
+  const order = document.querySelector("[data-order]"), orderForm = byID("order-form");
+  if (order && orderForm && order.querySelector('[action="/automation/order"]')) {
+    const rows = () => [...order.children].map((row) => row.dataset.rule).join(",");
+    const before = rows();
+    let moving = null;
+    for (const row of order.children) row.draggable = true;
+    order.addEventListener("dragstart", (event) => { moving = event.target.closest("tr"); moving.classList.add("moving"); event.dataTransfer.effectAllowed = "move"; });
+    order.addEventListener("dragover", (event) => {
+      const over = event.target.closest("tr");
+      if (!moving || !over) return;
+      event.preventDefault();
+      if (over === moving) return;
+      const place = over.getBoundingClientRect();
+      over[event.clientY < place.top + place.height / 2 ? "before" : "after"](moving);
+    });
+    order.addEventListener("dragend", () => {
+      moving.classList.remove("moving"); moving = null;
+      if (rows() !== before) { orderForm.elements.order.value = rows(); orderForm.requestSubmit(); }
+    });
+  }
 
   const facets = document.querySelector(".facets");
   if (facets && matchMedia("(max-width: 900px)").matches) facets.open = false;

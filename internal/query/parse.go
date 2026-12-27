@@ -433,17 +433,21 @@ func truth(value string) (result, known bool) {
 	return false, false
 }
 
-// parseTime reads "now", "-7d", a date, or a full time. A date covers the whole
+// parseTime reads "now", "-7d", "+7d", a date, or a full time. A date covers the whole
 // day in the time zone of now, so its end differs from its start.
 func parseTime(input string, now time.Time) (start, end time.Time, err error) {
 	if strings.EqualFold(input, "now") {
 		return now, now, nil
 	}
-	if len(input) > 2 && input[0] == '-' {
+	if len(input) > 2 && (input[0] == '-' || input[0] == '+') {
 		units := map[byte]time.Duration{'m': time.Minute, 'h': time.Hour, 'd': 24 * time.Hour, 'w': 7 * 24 * time.Hour}
 		count, err := strconv.Atoi(input[1 : len(input)-1])
 		if unit := units[input[len(input)-1]]; err == nil && unit > 0 && count >= 0 && count <= 100000 {
-			at := now.Add(-time.Duration(count) * unit)
+			distance := time.Duration(count) * unit
+			if input[0] == '-' {
+				distance = -distance
+			}
+			at := now.Add(distance)
 			return at, at, nil
 		}
 	}
@@ -497,6 +501,9 @@ func (item value) String() string {
 	}
 	return item.text
 }
+
+// Quote writes any text as one value of a query.
+func Quote(input string) string { return quoteAlways(input) }
 
 func quoteAlways(input string) string {
 	if quoted := quote(input); quoted[0] == '"' {
