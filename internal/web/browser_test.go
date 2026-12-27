@@ -41,6 +41,7 @@ func TestBrowserFixture(t *testing.T) {
 	console.deliver(t)
 	console.exampleConnections(t)
 	console.exampleSignals(t, 30)
+	console.exampleModel(t).pause = 1500 * time.Millisecond
 	database.Now = time.Now
 	listener, err := net.Listen("tcp", address)
 	if err != nil {

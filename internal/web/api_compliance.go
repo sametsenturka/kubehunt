@@ -61,26 +61,35 @@ func (visit *visit) apiCompliance() error {
 	if err := visit.needsEverything(); err != nil {
 		return err
 	}
-	frameworks, err := visit.frameworks()
+	results, err := visit.frameworkResults()
 	if err != nil {
 		return err
 	}
+	return visit.json(http.StatusOK, list{Data: results})
+}
+
+// frameworkResults evaluates every framework that fits each selected cluster.
+func (visit *visit) frameworkResults() ([]frameworkResult, error) {
+	frameworks, err := visit.frameworks()
+	if err != nil {
+		return nil, err
+	}
 	scans, err := visit.lastScans()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	results := []frameworkResult{}
 	for _, scan := range scans {
 		cluster, err := visit.clusterRules(scan, complianceDays)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		selected, notes := compliance.Select(frameworks, scan.Kubernetes)
 		for _, framework := range selected {
 			results = append(results, newFrameworkResult(visit.frameworkState(framework, notes[framework.ID], cluster, complianceDays)))
 		}
 	}
-	return visit.json(http.StatusOK, list{Data: results})
+	return results, nil
 }
 
 type controlResult struct {

@@ -91,6 +91,7 @@ func (store *Store) Expire(ctx context.Context) error {
 			{`DELETE FROM audit_values WHERE last_at < ?`, []any{ago(auditEventDays)}},
 			{`DELETE FROM audit_windows WHERE last_at < ?`, []any{millis(tx.Now.Add(-AuditEventAge))}},
 			{`DELETE FROM signals WHERE last_at < ?`, []any{ago(retention.Measurements)}},
+			{`DELETE FROM investigations WHERE created_at < ?`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM notifications WHERE status <> 'queued' AND created_at < ?`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM monitor_states WHERE at < ? AND id NOT IN (SELECT MAX(id) FROM monitor_states GROUP BY monitor_id)`, []any{ago(retention.Snapshots)}},
 			{`DELETE FROM downtimes WHERE COALESCE(until, ends_at) < ? AND (repeat = '' OR until IS NOT NULL)`, []any{ago(retention.Snapshots)}},

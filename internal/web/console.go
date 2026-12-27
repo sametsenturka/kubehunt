@@ -90,6 +90,8 @@ type console struct {
 	trying chan struct{}
 	// scans waits for running scans at shutdown.
 	scans sync.WaitGroup
+	// assisting holds the investigations that run at the moment.
+	assisting investigators
 }
 
 // route is one address of the console. A route without a permission is refused,
@@ -135,6 +137,11 @@ type visit struct {
 func (visit *visit) ctx() context.Context { return visit.r.Context() }
 
 func (visit *visit) api() bool { return strings.HasPrefix(visit.r.URL.Path, apiPrefix) }
+
+// programs reports whether the address is for programs and not for people.
+func (visit *visit) programs() bool {
+	return visit.api() || visit.r.URL.Path == "/metrics" || visit.r.URL.Path == mcpPath
+}
 
 // access is what the person may read.
 func (visit *visit) access() store.Access { return visit.who.Access(auth.View) }
@@ -431,7 +438,7 @@ func (visit *visit) fail(err error) {
 	if status == http.StatusInternalServerError && !errors.Is(err, context.Canceled) {
 		slog.Error("request failed", "request_id", visit.id, "method", visit.r.Method, "path", visit.r.URL.Path, "error", err)
 	}
-	if visit.api() || visit.r.URL.Path == "/metrics" {
+	if visit.programs() {
 		visit.apiProblem(status, message, fields)
 		return
 	}

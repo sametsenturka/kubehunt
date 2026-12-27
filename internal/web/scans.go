@@ -292,7 +292,7 @@ func (visit *visit) handleCompareScans() error {
 		return err
 	}
 	view.Changes = visit.changeRows(changes)
-	if !slices.Equal(older.Scope, newer.Scope) || !slices.Equal(older.Modules, newer.Modules) || older.Rules != newer.Rules || newer.Gaps > older.Gaps {
+	if !sameCoverage(older, newer) {
 		view.Narrower = "These scans did not check the same things, so the numbers are not fully comparable."
 	}
 	return visit.show(screen, view)

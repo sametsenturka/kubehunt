@@ -147,7 +147,7 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 		}
 	}
 	console.connections.Exports, console.connections.Address = options.ExportDir, console.watcher.Address
-	if err := database.InterruptScans(ctx); err != nil {
+	if err := errors.Join(database.InterruptScans(ctx), database.InterruptInvestigations(ctx)); err != nil {
 		return err
 	}
 	if err := console.configure(server.Scanner, options); err != nil {

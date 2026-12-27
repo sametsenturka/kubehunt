@@ -169,8 +169,8 @@ func (visit *visit) identifyKey(header string) error {
 	if !found || !strings.HasPrefix(token, keyPrefix) {
 		return invalid
 	}
-	if !visit.api() && visit.r.URL.Path != "/metrics" {
-		return refuse(http.StatusForbidden, "API keys work only for addresses under %s and for /metrics.", apiPrefix)
+	if !visit.programs() {
+		return refuse(http.StatusForbidden, "API keys work only for addresses under %s, for %s, and for /metrics.", apiPrefix, mcpPath)
 	}
 	key, err := visit.database.APIKeyByHash(visit.ctx(), auth.HashToken(token))
 	if errors.Is(err, store.ErrNotFound) {

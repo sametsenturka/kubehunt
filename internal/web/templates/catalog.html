@@ -64,7 +64,7 @@
       <div><dt>First seen</dt><dd>{{moment .FirstSeen}}</dd></div>
       <div><dt>Last seen</dt><dd>{{moment .LastSeen}}</dd></div>
     </dl>
-    {{if .Contained}}<p><a class="secondary-button" href="{{.Contained}}">Show the assets inside</a></p>{{end}}
+    {{if or .Contained (.Frame.Can "triage")}}<p class="actions">{{if .Contained}}<a class="secondary-button" href="{{.Contained}}">Show the assets inside</a>{{end}}{{if .Frame.Can "triage"}}<a class="secondary-button" href="/investigations/new?subject=asset:{{.ID}}&amp;cluster={{.ClusterID}}">{{template "icon" "assistant"}}Investigate</a>{{end}}</p>{{end}}
   </section>
   <section class="panel"><h2>Owner</h2>
     {{if .Team}}<p class="owner-name">{{template "icon" "teams"}}<strong>{{text .Team}}</strong> <span class="badge">{{.SourceText}}</span></p>{{else}}<p class="owner-name">Nobody owns this asset.</p>{{end}}

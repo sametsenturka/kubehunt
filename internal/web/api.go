@@ -382,70 +382,92 @@ func (visit *visit) apiMetrics() error {
 	return visit.json(http.StatusOK, list{Data: analytics.Metrics})
 }
 
+// analysis is a question about numbers. The API and the tools for AI ask it.
+type analysis struct {
+	Metric string
+	Query  string
+	Groups []string
+	// Range is the name of a span. From and To choose another one.
+	Range, From, To   string
+	Timeline, Compare bool
+	Limit             int
+}
+
+type analysisAnswer struct {
+	Metric  analytics.Metric   `json:"metric"`
+	Range   analytics.Span     `json:"range"`
+	Buckets []analytics.Bucket `json:"buckets,omitempty"`
+	Series  []analytics.Series `json:"series,omitempty"`
+	Rows    []analytics.Row    `json:"rows,omitempty"`
+}
+
 func (visit *visit) apiAnalytics() error {
 	if err := visit.known("metric", "by", "q", "range", "from", "to", "timeline", "compare", "limit"); err != nil {
 		return err
 	}
 	values := visit.r.URL.Query()
-	metric := analytics.FindMetric(values.Get("metric"))
-	if metric == nil {
-		return refuse(http.StatusBadRequest, "There is no metric %q. The address %smetrics lists them.", values.Get("metric"), apiPrefix)
+	question := analysis{
+		Metric: values.Get("metric"), Query: values.Get("q"), Groups: values["by"], Range: values.Get("range"), From: values.Get("from"), To: values.Get("to"),
+		Timeline: values.Get("timeline") == "true", Compare: values.Get("compare") == "true",
 	}
-	groups := values["by"]
-	if len(groups) > 2 || len(groups) > 1 && values.Get("timeline") == "true" {
-		return refuse(http.StatusBadRequest, "Choose at most two groups, or one for a timeline.")
-	}
-	for _, name := range groups {
-		if !store.FindingSchema.Field(name).Groupable() || !metric.Filtered() {
-			return refuse(http.StatusBadRequest, "The metric %q cannot be grouped by %q.", metric.Name, name)
-		}
-	}
-	filter, err := query.Parse(store.FindingSchema, values.Get("q"))
-	if err != nil {
-		return err
-	}
-	span := analytics.NewSpan(values.Get("range"), visit.now)
-	if values.Has("from") || values.Has("to") {
-		if span, err = analytics.CustomSpan(values.Get("from"), values.Get("to"), visit.now); err != nil {
-			return refuse(http.StatusBadRequest, "%s.", capitalize(err.Error()))
-		}
-	} else if values.Has("range") && span.Name != values.Get("range") {
-		return refuse(http.StatusBadRequest, "There is no range %q.", values.Get("range"))
-	}
-	limit := 0
 	if values.Has("limit") {
-		if limit, err = strconv.Atoi(values.Get("limit")); err != nil || limit < 1 || limit > 50 {
+		var err error
+		if question.Limit, err = strconv.Atoi(values.Get("limit")); err != nil || question.Limit < 1 || question.Limit > 50 {
 			return refuse(http.StatusBadRequest, "The limit must be between 1 and 50.")
 		}
 	}
+	answer, err := visit.analyze(question)
+	if err != nil {
+		return err
+	}
+	return visit.json(http.StatusOK, answer)
+}
+
+func (visit *visit) analyze(question analysis) (analysisAnswer, error) {
+	var none analysisAnswer
+	metric := analytics.FindMetric(question.Metric)
+	if metric == nil {
+		return none, refuse(http.StatusBadRequest, "There is no metric %q. The address %smetrics lists them.", question.Metric, apiPrefix)
+	}
+	if len(question.Groups) > 2 || len(question.Groups) > 1 && question.Timeline {
+		return none, refuse(http.StatusBadRequest, "Choose at most two groups, or one for a timeline.")
+	}
+	for _, name := range question.Groups {
+		if !store.FindingSchema.Field(name).Groupable() || !metric.Filtered() {
+			return none, refuse(http.StatusBadRequest, "The metric %q cannot be grouped by %q.", metric.Name, name)
+		}
+	}
+	filter, err := query.Parse(store.FindingSchema, question.Query)
+	if err != nil {
+		return none, err
+	}
+	span := analytics.NewSpan(question.Range, visit.now)
+	if question.From != "" || question.To != "" {
+		if span, err = analytics.CustomSpan(question.From, question.To, visit.now); err != nil {
+			return none, refuse(http.StatusBadRequest, "%s.", capitalize(err.Error()))
+		}
+	} else if question.Range != "" && span.Name != question.Range {
+		return none, refuse(http.StatusBadRequest, "There is no range %q.", question.Range)
+	}
 	engine := analytics.Engine{Store: visit.database, Access: visit.access(), Cluster: visit.cluster.filter(), Now: visit.now}
-	request := analytics.Request{Metric: metric, Query: filter, Groups: groups, Span: span, Limit: limit, Compare: values.Get("compare") == "true"}
-	answer := struct {
-		Metric  analytics.Metric   `json:"metric"`
-		Range   analytics.Span     `json:"range"`
-		Buckets []analytics.Bucket `json:"buckets,omitempty"`
-		Series  []analytics.Series `json:"series,omitempty"`
-		Rows    []analytics.Row    `json:"rows,omitempty"`
-	}{Metric: *metric, Range: span}
+	request := analytics.Request{Metric: metric, Query: filter, Groups: question.Groups, Span: span, Limit: question.Limit, Compare: question.Compare}
+	answer := analysisAnswer{Metric: *metric, Range: span}
 	switch {
-	case values.Get("timeline") == "true":
+	case question.Timeline:
 		answer.Buckets = span.Buckets
 		answer.Series, err = engine.Timeline(visit.ctx(), request)
-	case len(groups) == 0:
+	case len(question.Groups) == 0:
 		var total analytics.Row
 		total, err = engine.Total(visit.ctx(), request)
 		total.Keys = []string{}
 		answer.Rows = []analytics.Row{total}
 	default:
 		answer.Rows, err = engine.Breakdown(visit.ctx(), request)
-		if limit > 0 {
-			answer.Rows = answer.Rows[:min(len(answer.Rows), limit)]
+		if question.Limit > 0 {
+			answer.Rows = answer.Rows[:min(len(answer.Rows), question.Limit)]
 		}
 	}
-	if err != nil {
-		return err
-	}
-	return visit.json(http.StatusOK, answer)
+	return answer, err
 }
 
 func (visit *visit) apiDashboards() error {

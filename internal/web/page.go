@@ -128,10 +128,10 @@ var menu = []struct {
 	items []menuItem
 }{
 	{"General", []menuItem{{name: "overview", label: "Overview", path: "/"}, {name: "dashboards", label: "Dashboards", path: "/dashboards"}}},
-	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "signals", label: "Signals", path: signalsPath, whole: true}, {name: "findings", label: "Findings", path: "/findings"}, {name: "cases", label: "Cases", path: "/cases"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "attack", label: "ATT&CK map", path: "/attack"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
+	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "signals", label: "Signals", path: signalsPath, whole: true}, {name: "findings", label: "Findings", path: "/findings"}, {name: "cases", label: "Cases", path: "/cases"}, {name: "assistant", label: "Assistant", path: investigationsPath, permission: auth.Triage}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "attack", label: "ATT&CK map", path: "/attack"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
 	{"Assets", []menuItem{{name: "catalog", label: "All assets", path: "/catalog"}, {name: "teams", label: "Teams", path: "/teams"}, {name: "asset-risk", label: "Asset risk", path: "/asset-risk"}, {name: "vulnerabilities", label: "Images and packages", path: "/vulnerabilities"}, {name: "code", label: "Code security", path: "/code", whole: true}, {name: "inventory", label: "Inventory", path: "/inventory", whole: true}}},
 	{"Manage", []menuItem{{name: "compliance", label: "Compliance", path: "/compliance", whole: true}, {name: "rules", label: "Rules", path: rulesPath, whole: true}, {name: "targets", label: "Targets", path: "/targets"}, {name: "automation", label: "Automation", path: "/automation", permission: auth.Configure}, {name: "monitors", label: "Monitors", path: "/monitors", whole: true}, {name: "reports", label: "Reports", path: "/reports", permission: auth.Report}, {name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
-	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "channels", label: "Channels", path: "/settings/channels", permission: auth.Administer}, {name: "integrations", label: "Connections", path: connectionsPath, permission: auth.Administer}, {name: "frameworks", label: "Frameworks", path: "/settings/frameworks", permission: auth.Administer}, {name: "ownership", label: "Ownership", path: "/settings/ownership", permission: auth.Administer}, {name: "delivery", label: "Report delivery", path: "/settings/reports", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
+	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "channels", label: "Channels", path: "/settings/channels", permission: auth.Administer}, {name: "integrations", label: "Connections", path: connectionsPath, permission: auth.Administer}, {name: "assistant-settings", label: "Assistant", path: assistantPath, permission: auth.Administer}, {name: "frameworks", label: "Frameworks", path: "/settings/frameworks", permission: auth.Administer}, {name: "ownership", label: "Ownership", path: "/settings/ownership", permission: auth.Administer}, {name: "delivery", label: "Report delivery", path: "/settings/reports", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
 }
 
 func (visit *visit) navigation(active string, counts map[string]int) []navigationGroup {
@@ -389,6 +389,8 @@ func (console *console) parseTemplates() (*template.Template, error) {
 		"duration":          duration,
 		"plural":            plural,
 		"exact":             exact,
+		"kilobytes":         func(size int) string { return strconv.Itoa((size+1023)>>10) + " KB" },
+		"share":             func(part, whole int) int { return part * 100 / max(1, whole) },
 		"outcome": func(name string) string {
 			return requestOutcomes[slices.IndexFunc(requestOutcomes, func(item requestOutcome) bool { return item.name == name })].label
 		},
@@ -444,6 +446,7 @@ func attackPathViews(cluster string, findings []domain.Finding) []attackPathView
 		}
 		view := attackPathView{
 			Case:         caseURL(history.PathIDs(cluster, finding)...),
+			Investigate:  investigateURL(findingRef(history.PathIDs(cluster, finding)[0]), cluster),
 			RuleID:       finding.RuleID,
 			Title:        finding.Title,
 			Severity:     finding.Severity,
@@ -530,7 +533,9 @@ func pathNodeLabel(node domain.AttackPathNode) string {
 // It does not traverse the graph or infer any additional relationship.
 type attackPathView struct {
 	// Case is the address that opens a case with the path and its findings.
-	Case         string
+	Case string
+	// Investigate asks the assistant about it.
+	Investigate  string
 	RuleID       string
 	Title        string
 	Severity     domain.Severity
