@@ -32,9 +32,12 @@ type ClusterState struct {
 }
 
 type ClusterMetadata struct {
-	Context        string
-	Name           string
-	Server         string
+	Context string
+	Name    string
+	Server  string
+	// Version is the Kubernetes version of the API server, such as v1.35.1. It
+	// is empty if the server did not tell.
+	Version        string
 	NamespaceScope []string
 	StartedAt      time.Time
 	EndedAt        time.Time
@@ -161,6 +164,7 @@ type PodSecurityContext struct {
 	RunAsNonRoot   *bool
 	RunAsUser      *int64
 	SeccompProfile string
+	HostProcess    *bool
 }
 
 type Container struct {
@@ -183,6 +187,8 @@ type ContainerPort struct {
 	Name     string
 	Protocol string
 	Port     int32
+	// HostPort is the port on the node, or zero.
+	HostPort int32
 }
 
 // ClusterComponentConfiguration is a data-minimized projection of explicit,
@@ -226,6 +232,7 @@ type ContainerSecurityContext struct {
 	AddedCapabilities        []string
 	DroppedCapabilities      []string
 	SeccompProfile           string
+	HostProcess              *bool
 }
 
 type Volume struct {

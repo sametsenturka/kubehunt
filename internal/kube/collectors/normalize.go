@@ -3,6 +3,7 @@ package collectors
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -155,6 +156,9 @@ func normalizePodSpec(spec corev1.PodSpec) domain.PodSpec {
 		if spec.SecurityContext.SeccompProfile != nil {
 			securityContext.SeccompProfile = string(spec.SecurityContext.SeccompProfile.Type)
 		}
+		if spec.SecurityContext.WindowsOptions != nil {
+			securityContext.HostProcess = copyBool(spec.SecurityContext.WindowsOptions.HostProcess)
+		}
 	}
 
 	osName := ""
@@ -212,7 +216,7 @@ func normalizeContainerPorts(ports []corev1.ContainerPort) []domain.ContainerPor
 		if protocol == "" {
 			protocol = "TCP"
 		}
-		result = append(result, domain.ContainerPort{Name: port.Name, Protocol: protocol, Port: port.ContainerPort})
+		result = append(result, domain.ContainerPort{Name: port.Name, Protocol: protocol, Port: port.ContainerPort, HostPort: port.HostPort})
 	}
 	return result
 }
@@ -316,15 +320,23 @@ func normalizeComponentFlags(component string, tokens []string) map[string]strin
 	return result
 }
 
+var authorizationModes = []string{"AlwaysDeny", "Node", "RBAC", "ABAC", "Webhook"}
+
 func safeComponentFlagValue(name, value string) (string, bool) {
 	switch name {
 	case "authorization-mode":
-		for _, mode := range strings.Split(value, ",") {
-			if strings.EqualFold(strings.TrimSpace(mode), "AlwaysAllow") {
-				return "AlwaysAllow", true
-			}
+		var modes []string
+		if strings.Contains(strings.ToLower(","+strings.ReplaceAll(value, " ", "")+","), ",alwaysallow,") {
+			return "AlwaysAllow", true
 		}
-		return "", false
+		for _, mode := range strings.Split(value, ",") {
+			index := slices.IndexFunc(authorizationModes, func(known string) bool { return strings.EqualFold(strings.TrimSpace(mode), known) })
+			if index < 0 {
+				return "", false
+			}
+			modes = append(modes, authorizationModes[index])
+		}
+		return strings.Join(modes, ","), true
 	case "anonymous-auth", "client-cert-auth":
 		parsed, err := strconv.ParseBool(strings.TrimSpace(value))
 		if err != nil {
@@ -410,6 +422,9 @@ func normalizeContainerSecurityContext(context *corev1.SecurityContext) domain.C
 	}
 	if context.SeccompProfile != nil {
 		result.SeccompProfile = string(context.SeccompProfile.Type)
+	}
+	if context.WindowsOptions != nil {
+		result.HostProcess = copyBool(context.WindowsOptions.HostProcess)
 	}
 	return result
 }

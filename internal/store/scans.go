@@ -42,15 +42,17 @@ type Scan struct {
 	Target    string   `json:"target"`
 	Scope     []string `json:"namespaces"`
 	// Modules are the optional parts of the scan, such as images.
-	Modules   []string  `json:"modules"`
-	Status    string    `json:"status"`
-	Trigger   string    `json:"trigger"`
-	Actor     string    `json:"actor"`
-	Version   string    `json:"kubehunt_version"`
-	StartedAt time.Time `json:"started_at"`
-	EndedAt   time.Time `json:"ended_at,omitzero"`
-	Error     string    `json:"error,omitempty"`
-	Gaps      int       `json:"gaps"`
+	Modules []string `json:"modules"`
+	Status  string   `json:"status"`
+	Trigger string   `json:"trigger"`
+	Actor   string   `json:"actor"`
+	Version string   `json:"kubehunt_version"`
+	// Kubernetes is the version of the API server, if it is known.
+	Kubernetes string    `json:"kubernetes_version,omitempty"`
+	StartedAt  time.Time `json:"started_at"`
+	EndedAt    time.Time `json:"ended_at,omitzero"`
+	Error      string    `json:"error,omitempty"`
+	Gaps       int       `json:"gaps"`
 	// Rules is the number of rules that the scan could assess.
 	Rules int `json:"rules"`
 	// Score is the posture score from 0 to 100. It is nil if no rule was assessed.
@@ -86,8 +88,8 @@ func (tx *Tx) EndScan(id int64, status, message string) error {
 
 // CompleteScan records the totals of a successful scan.
 func (tx *Tx) CompleteScan(scan Scan) error {
-	return tx.exec(`UPDATE scans SET cluster_id = ?, scope = ?, modules = ?, status = ?, ended_at = ?, gaps = ?, rules = ?, score = ?, open = ?, critical = ?, high = ?, exploited = ?, opened = ?, reopened = ?, resolved = ?, not_observed = ? WHERE id = ?`,
-		scan.ClusterID, list(scan.Scope), list(scan.Modules), ScanSucceeded, millis(tx.Now), scan.Gaps, scan.Rules, scan.Score, scan.Open, scan.Critical, scan.High, scan.Exploited, scan.Opened, scan.Reopened, scan.Resolved, scan.NotObserved, scan.ID)
+	return tx.exec(`UPDATE scans SET cluster_id = ?, scope = ?, modules = ?, status = ?, ended_at = ?, gaps = ?, rules = ?, score = ?, open = ?, critical = ?, high = ?, exploited = ?, opened = ?, reopened = ?, resolved = ?, not_observed = ?, kubernetes = ? WHERE id = ?`,
+		scan.ClusterID, list(scan.Scope), list(scan.Modules), ScanSucceeded, millis(tx.Now), scan.Gaps, scan.Rules, scan.Score, scan.Open, scan.Critical, scan.High, scan.Exploited, scan.Opened, scan.Reopened, scan.Resolved, scan.NotObserved, scan.Kubernetes, scan.ID)
 }
 
 // InterruptScans closes the scans that a stopped process left behind.
@@ -203,7 +205,7 @@ type ScanFilter struct {
 	Limit    int
 }
 
-const scanColumns = `s.id, COALESCE(s.cluster_id, ''), COALESCE(c.name, ''), s.target, s.scope, s.modules, s.status, s.trigger, s.actor, s.version, s.started_at, s.ended_at, s.error, s.gaps, s.rules, s.score, s.open, s.critical, s.high, s.exploited, s.opened, s.reopened, s.resolved, s.not_observed`
+const scanColumns = `s.id, COALESCE(s.cluster_id, ''), COALESCE(c.name, ''), s.target, s.scope, s.modules, s.status, s.trigger, s.actor, s.version, s.started_at, s.ended_at, s.error, s.gaps, s.rules, s.score, s.open, s.critical, s.high, s.exploited, s.opened, s.reopened, s.resolved, s.not_observed, s.kubernetes`
 
 // Scans returns the newest scans first.
 func (store *Store) Scans(ctx context.Context, filter ScanFilter) ([]Scan, error) {
@@ -224,7 +226,7 @@ func (store *Store) Scans(ctx context.Context, filter ScanFilter) ([]Scan, error
 	var scans []Scan
 	err := store.query(ctx, func(rows *sql.Rows) error {
 		var scan Scan
-		if err := rows.Scan(&scan.ID, &scan.ClusterID, &scan.Cluster, &scan.Target, document{&scan.Scope}, document{&scan.Modules}, &scan.Status, &scan.Trigger, &scan.Actor, &scan.Version, instant{&scan.StartedAt}, instant{&scan.EndedAt}, &scan.Error, &scan.Gaps, &scan.Rules, &scan.Score, &scan.Open, &scan.Critical, &scan.High, &scan.Exploited, &scan.Opened, &scan.Reopened, &scan.Resolved, &scan.NotObserved); err != nil {
+		if err := rows.Scan(&scan.ID, &scan.ClusterID, &scan.Cluster, &scan.Target, document{&scan.Scope}, document{&scan.Modules}, &scan.Status, &scan.Trigger, &scan.Actor, &scan.Version, instant{&scan.StartedAt}, instant{&scan.EndedAt}, &scan.Error, &scan.Gaps, &scan.Rules, &scan.Score, &scan.Open, &scan.Critical, &scan.High, &scan.Exploited, &scan.Opened, &scan.Reopened, &scan.Resolved, &scan.NotObserved, &scan.Kubernetes); err != nil {
 			return err
 		}
 		scans = append(scans, scan)

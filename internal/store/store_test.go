@@ -193,3 +193,32 @@ func TestLastAdministratorCannotBeRemoved(t *testing.T) {
 	}
 	_ = bob
 }
+
+func TestFrameworkIsNotOverwrittenByAnOldCopy(t *testing.T) {
+	database := open(t, "")
+	save := func(version int, definition string) error {
+		return database.Write(t.Context(), func(tx *Tx) error {
+			return tx.SaveFramework(Framework{ID: "house", Definition: []byte(definition), Author: "ada", Version: version})
+		})
+	}
+	if err := save(0, `{"a":1}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := save(0, `{"a":2}`); !errors.Is(err, ErrConflict) {
+		t.Errorf("a second framework with the ID: %v", err)
+	}
+	if err := save(1, `{"a":3}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := save(1, `{"a":4}`); !errors.Is(err, ErrConflict) {
+		t.Errorf("an old version: %v", err)
+	}
+	items, err := database.Frameworks(t.Context(), "house")
+	if err != nil || len(items) != 1 || items[0].Version != 2 || string(items[0].Definition) != `{"a":3}` {
+		t.Errorf("frameworks = %+v, %v", items, err)
+	}
+	if err := database.Write(t.Context(), func(tx *Tx) error { return tx.DeleteFramework("house", 1) }); !errors.Is(err, ErrConflict) {
+		t.Errorf("delete an old version: %v", err)
+	}
+	write(t, database, func(tx *Tx) error { return tx.DeleteFramework("house", 0) })
+}

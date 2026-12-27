@@ -21,6 +21,8 @@ func (rule testRule) Evaluate(context.Context, domain.ClusterState) ([]domain.Fi
 	return rule.findings, rule.err
 }
 
+func (rule testRule) Checked(state domain.ClusterState) int { return len(state.Pods) }
+
 func TestEngineAppliesMetadataFingerprintAndDeduplicates(t *testing.T) {
 	t.Parallel()
 

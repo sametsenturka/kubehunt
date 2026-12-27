@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/rules"
+	"github.com/sametsenturka/kubehunt/internal/rules/population"
 	workloadtarget "github.com/sametsenturka/kubehunt/internal/rules/workload"
 )
 
@@ -22,10 +24,15 @@ type namedContainer = workloadtarget.Container
 
 type workloadRule struct {
 	metadata rules.Metadata
+	applies  func(workloadTarget) bool
 	evaluate func(context.Context, workloadTarget) []domain.Finding
 }
 
 func (rule workloadRule) Metadata() rules.Metadata { return rule.metadata }
+
+func (rule workloadRule) Checked(state domain.ClusterState) int {
+	return population.Workloads(rule.applies)(state)
+}
 
 func (rule workloadRule) Evaluate(ctx context.Context, state domain.ClusterState) ([]domain.Finding, error) {
 	var findings []domain.Finding
@@ -56,6 +63,10 @@ func Rules() []rules.Rule {
 		newRule("KSCAN-K01-008", "1.0.0", "Sensitive hostPath mount", "A container mounts a sensitive host filesystem path.", domain.SeverityHigh, "Remove the hostPath volume. If host access is unavoidable, restrict it to a reviewed path and mount it read-only.", evaluateHostPath),
 		newRule("KSCAN-K01-009", "1.0.0", "Seccomp explicitly unconfined", "A container explicitly disables seccomp confinement.", domain.SeverityMedium, "Use RuntimeDefault or an approved Localhost seccomp profile at pod or container level.", evaluateSeccomp),
 		newRule("KSCAN-K01-010", "1.0.0", "Writable root filesystem", "A container root filesystem is writable.", domain.SeverityMedium, "Set securityContext.readOnlyRootFilesystem=true and use explicit writable volumes for required paths.", evaluateWritableRoot),
+		newRule("KSCAN-K01-011", "1.0.0", "NET_RAW capability kept", "A container keeps the NET_RAW capability, which lets a process forge packets and spoof other addresses on the Pod network.", domain.SeverityLow, "Drop ALL capabilities, or at least NET_RAW, in securityContext.capabilities.drop of every container.", evaluateNetRaw),
+		newRule("KSCAN-K01-012", "1.0.0", "Windows HostProcess container", "A Windows container runs as a HostProcess container with access to the node.", domain.SeverityHigh, "Set securityContext.windowsOptions.hostProcess to false unless the workload manages the node and was reviewed.", evaluateHostProcess),
+		newRule("KSCAN-K01-013", "1.0.0", "Host port used", "A container binds a port on the network address of its node, outside Services and most network policies.", domain.SeverityMedium, "Remove hostPort and expose the workload with a Service.", evaluateHostPort),
+		newRule("KSCAN-K01-014", "1.0.0", "Workload in the default namespace", "A workload runs in the default namespace, where policies, quotas, and permissions of different applications mix.", domain.SeverityLow, "Move the workload to a namespace of its own with its own policies and permissions.", evaluateDefaultNamespace),
 	}
 }
 
@@ -84,7 +95,15 @@ func newRule(id, version, title, description string, severity domain.Severity, r
 			Rationale:  "Host-networked workloads may bypass or receive CNI-specific handling outside ordinary Pod NetworkPolicy enforcement.",
 		})
 	}
-	return workloadRule{metadata: metadata, evaluate: evaluate}
+	rule := workloadRule{metadata: metadata, evaluate: evaluate}
+	switch id {
+	case "KSCAN-K01-005", "KSCAN-K01-006", "KSCAN-K01-007", "KSCAN-K01-013", "KSCAN-K01-014":
+	case "KSCAN-K01-012":
+		rule.applies = func(target workloadTarget) bool { return !strings.EqualFold(target.Spec.OSName, "linux") }
+	default:
+		rule.applies = linuxWorkload
+	}
+	return rule
 }
 
 func containers(target workloadTarget) []namedContainer {
@@ -312,4 +331,63 @@ func evaluateWritableRoot(_ context.Context, target workloadTarget) []domain.Fin
 		result = append(result, finding(target, domain.Evidence{Field: field, Value: evidenceValue, Message: message}))
 	}
 	return result
+}
+
+func evaluateNetRaw(_ context.Context, target workloadTarget) []domain.Finding {
+	if !linuxWorkload(target) {
+		return nil
+	}
+	var result []domain.Finding
+	for _, item := range containers(target) {
+		if hasCapability(item.Value.SecurityContext.DroppedCapabilities, "NET_RAW") && !hasCapability(item.Value.SecurityContext.AddedCapabilities, "NET_RAW") {
+			continue
+		}
+		result = append(result, finding(target, domain.Evidence{Field: containerField(item, "securityContext.capabilities.drop"), Value: "NET_RAW kept", Message: fmt.Sprintf("%s %q: the NET_RAW capability is not dropped", item.Display, item.Value.Name)}))
+	}
+	return result
+}
+
+func hasCapability(capabilities []string, name string) bool {
+	return slices.ContainsFunc(capabilities, func(item string) bool {
+		item = strings.TrimPrefix(strings.ToUpper(item), "CAP_")
+		return item == "ALL" || item == name
+	})
+}
+
+func evaluateHostProcess(_ context.Context, target workloadTarget) []domain.Finding {
+	var result []domain.Finding
+	for _, item := range containers(target) {
+		value, field := item.Value.SecurityContext.HostProcess, containerField(item, "securityContext.windowsOptions.hostProcess")
+		if value == nil {
+			value, field = target.Spec.SecurityContext.HostProcess, containerField(item, "effectiveSecurityContext.windowsOptions.hostProcess")
+		}
+		if value != nil && *value {
+			result = append(result, finding(target, domain.Evidence{Field: field, Value: "true", Message: fmt.Sprintf("%s %q: effective hostProcess=true", item.Display, item.Value.Name)}))
+		}
+	}
+	return result
+}
+
+func evaluateHostPort(_ context.Context, target workloadTarget) []domain.Finding {
+	var result []domain.Finding
+	for _, item := range containers(target) {
+		for _, port := range item.Value.Ports {
+			// A host-network Pod gets a host port for each port by itself, and
+			// has a finding for its network already.
+			if port.HostPort == 0 || target.Spec.HostNetwork {
+				continue
+			}
+			value := fmt.Sprintf("%d/%s", port.HostPort, port.Protocol)
+			result = append(result, finding(target, domain.Evidence{Field: containerField(item, "ports[].hostPort"), Value: value, Message: fmt.Sprintf("%s %q: binds port %s of its node", item.Display, item.Value.Name, value)}))
+		}
+	}
+	return result
+}
+
+func evaluateDefaultNamespace(_ context.Context, target workloadTarget) []domain.Finding {
+	// A Pod with only its ephemeral containers stands for a listed controller.
+	if target.Ref.Namespace != "default" || len(target.Spec.Containers) == 0 {
+		return nil
+	}
+	return []domain.Finding{finding(target, domain.Evidence{Field: "metadata.namespace", Value: "default", Message: "the workload runs in the default namespace"})}
 }

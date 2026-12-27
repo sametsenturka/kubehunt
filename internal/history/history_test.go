@@ -367,3 +367,44 @@ func TestLargeScanIsRecordedQuickly(t *testing.T) {
 		t.Logf("recorded in %s", elapsed)
 	}
 }
+
+func TestScanKeepsTheResultOfEveryRule(t *testing.T) {
+	database, clock := open(t, "")
+	first := result(finding("KSCAN-K01-001", "shop", "web"), finding("KSCAN-K01-001", "shop", "api"))
+	first.State.Cluster.Version = "v1.35.1"
+	first.Coverage[0].Rules[0].Checked = 7
+	first.Coverage[1].Rules[0].Status, first.Coverage[1].Rules[0].Reason = domain.CoverageNotAssessed, "roles could not be read"
+	begun := clock.now
+	recorded := scan(t, database, first)
+	if recorded.Kubernetes != "v1.35.1" {
+		t.Errorf("Kubernetes version = %q", recorded.Kubernetes)
+	}
+	checks, err := database.Checks(t.Context(), recorded.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check := checks["KSCAN-K01-001"]; check.Checked != 7 || check.Failed != 2 || check.Excepted != 0 {
+		t.Errorf("check = %+v", check)
+	}
+	if check := checks["KSCAN-K02-001"]; check.Status != domain.CoverageNotAssessed || check.Reason == "" {
+		t.Errorf("check = %+v", check)
+	}
+
+	// Two more scans on the next day: only the last one of a day counts.
+	clock.advance(24 * time.Hour)
+	scan(t, database, first)
+	clock.advance(time.Hour)
+	last := scan(t, database, result())
+	past, err := database.CheckHistory(t.Context(), recorded.ClusterID, begun.Add(-time.Hour), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(past) != 2 || past[0].ID != recorded.ID || past[1].ID != last.ID || past[0].Checks["KSCAN-K01-001"].Failed != 2 || past[1].Checks["KSCAN-K01-001"].Failed != 0 {
+		t.Errorf("history = %+v", past)
+	}
+	// The day ends at midnight of the time zone: 09:00 and 10:00 in UTC are two
+	// days where it is 14 hours later.
+	if past, err = database.CheckHistory(t.Context(), recorded.ClusterID, begun.Add(-time.Hour), 14*time.Hour+30*time.Minute); err != nil || len(past) != 3 {
+		t.Errorf("history in another time zone = %d scans, %v", len(past), err)
+	}
+}

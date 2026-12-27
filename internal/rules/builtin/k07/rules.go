@@ -8,6 +8,7 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/rules"
+	"github.com/sametsenturka/kubehunt/internal/rules/population"
 	workloadtarget "github.com/sametsenturka/kubehunt/internal/rules/workload"
 )
 
@@ -24,6 +25,10 @@ type workloadRule struct {
 }
 
 func (rule workloadRule) Metadata() rules.Metadata { return rule.metadata }
+
+func (rule workloadRule) Checked(state domain.ClusterState) int {
+	return population.Component(rule.component, rule.flag)(state)
+}
 
 func (rule workloadRule) Evaluate(ctx context.Context, state domain.ClusterState) ([]domain.Finding, error) {
 	var findings []domain.Finding

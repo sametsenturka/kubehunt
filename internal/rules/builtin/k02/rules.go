@@ -8,6 +8,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/rbac"
 	"github.com/sametsenturka/kubehunt/internal/rules"
+	"github.com/sametsenturka/kubehunt/internal/rules/population"
 )
 
 var (
@@ -21,6 +22,8 @@ type assignmentRule struct {
 }
 
 func (rule assignmentRule) Metadata() rules.Metadata { return rule.metadata }
+
+func (rule assignmentRule) Checked(state domain.ClusterState) int { return population.Bindings(state) }
 
 func (rule assignmentRule) Evaluate(ctx context.Context, state domain.ClusterState) ([]domain.Finding, error) {
 	if err := ctx.Err(); err != nil {
@@ -42,6 +45,11 @@ func Rules() []rules.Rule {
 		newPermissionRule("KSCAN-K02-009", "RBAC escalate permission", "A subject can use the RBAC escalate verb on Roles or ClusterRoles.", domain.SeverityHigh, "Remove the escalate verb unless the subject is a tightly controlled RBAC administrator.", 65, true, matchesEscalate),
 		newPermissionRule("KSCAN-K02-010", "Identity impersonation permission", "A subject can impersonate Kubernetes users, groups, ServiceAccounts, UIDs, or user extras.", domain.SeverityHigh, "Remove impersonate access or restrict it to explicitly named identities and a tightly controlled administrative workflow.", 65, true, matchesImpersonate),
 		newPermissionRule("KSCAN-K02-011", "RBAC object modification permission", "A subject can create, update, patch, or delete RBAC Roles or bindings.", domain.SeverityHigh, "Remove RBAC mutation permissions or isolate them to a tightly controlled administrative identity with least privilege.", 55, true, matchesRBACModification),
+		newRule("KSCAN-K02-012", "Binding for the system:masters group", "A binding that Kubernetes does not create by itself names the system:masters group. Members of that group bypass authorization, and their access cannot be withdrawn by RBAC.", domain.SeverityHigh, "Bind a named group instead, and stop issuing client certificates for system:masters outside emergency access.", evaluateMasters),
+		newPermissionRule("KSCAN-K02-013", "PersistentVolume creation permission", "A subject can create PersistentVolumes, and with a hostPath volume reach the file system of a node.", domain.SeverityMedium, "Remove create access to persistentvolumes and let a storage provisioner create volumes for reviewed StorageClasses.", 45, true, clusterWide("", "persistentvolumes", "create")),
+		newPermissionRule("KSCAN-K02-014", "Node proxy permission", "A subject can reach the kubelet API through the nodes/proxy subresource, which runs commands in Pods without admission control or a matching audit record.", domain.SeverityHigh, "Remove access to nodes/proxy. Monitoring needs only nodes/metrics and nodes/stats.", 60, true, clusterWide("", "nodes/proxy", "get", "create", "update", "patch", "delete")),
+		newPermissionRule("KSCAN-K02-015", "Certificate approval permission", "A subject can approve certificate signing requests, and so create credentials for other identities.", domain.SeverityHigh, "Remove update access to certificatesigningrequests/approval from everyone except the certificate controller and its administrators.", 60, true, clusterWide("certificates.k8s.io", "certificatesigningrequests/approval", "update", "patch")),
+		newPermissionRule("KSCAN-K02-016", "Webhook configuration permission", "A subject can change admission webhooks, and so read or modify every object that is sent to the API server.", domain.SeverityHigh, "Remove write access to validating and mutating webhook configurations from everyone except the operators that own them.", 55, true, matchesWebhooks),
 	}
 }
 
@@ -367,6 +375,45 @@ func matchesRBACModification(assignment rbac.Assignment, permission rbac.Permiss
 		}
 	}
 	return false
+}
+
+// clusterWide matches a resource without a namespace, which only a
+// ClusterRoleBinding can grant.
+func clusterWide(apiGroup, resource string, verbs ...string) permissionMatcher {
+	return func(assignment rbac.Assignment, permission rbac.Permission) bool {
+		return assignment.Scope == rbac.ScopeCluster && allowsAny(permission, apiGroup, resource, verbs...)
+	}
+}
+
+func matchesWebhooks(assignment rbac.Assignment, permission rbac.Permission) bool {
+	for _, resource := range []string{"validatingwebhookconfigurations", "mutatingwebhookconfigurations"} {
+		if clusterWide("admissionregistration.k8s.io", resource, "create", "update", "patch")(assignment, permission) {
+			return true
+		}
+	}
+	return false
+}
+
+func evaluateMasters(ctx context.Context, model rbac.Model) []domain.Finding {
+	var findings []domain.Finding
+	seen := map[domain.ResourceReference]bool{}
+	for _, assignment := range model.Assignments {
+		if ctx.Err() != nil {
+			return findings
+		}
+		// Kubernetes creates the binding cluster-admin, and restores it.
+		builtin := assignment.Binding.Kind == "ClusterRoleBinding" && assignment.Binding.Name == "cluster-admin"
+		if !assignment.SubjectValid || assignment.Subject.Kind != "Group" || assignment.Subject.Name != "system:masters" || builtin || seen[assignment.Binding] {
+			continue
+		}
+		seen[assignment.Binding] = true
+		findings = append(findings, domain.Finding{Resource: assignment.Binding, Evidence: []domain.Evidence{{
+			Field:   "subjects[kind=Group,name=system:masters]",
+			Value:   assignment.Role.Kind + "/" + assignment.Role.Name,
+			Message: fmt.Sprintf("%s %q grants %s %q to the group system:masters", assignment.Binding.Kind, assignment.Binding.Name, assignment.Role.Kind, assignment.Role.Name),
+		}}})
+	}
+	return findings
 }
 
 func allowsAny(permission rbac.Permission, apiGroup, resource string, verbs ...string) bool {

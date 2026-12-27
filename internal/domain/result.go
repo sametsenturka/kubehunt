@@ -41,6 +41,8 @@ type RuleCoverage struct {
 	// CrossNamespace rules can use data from other namespaces, so a scan of one
 	// namespace cannot prove that their findings are gone.
 	CrossNamespace bool `json:"crossNamespace,omitempty"`
+	// Checked is the number of objects that the rule applies to.
+	Checked int `json:"checked"`
 }
 
 // RiskFactor explains one contribution to a contextual risk score.

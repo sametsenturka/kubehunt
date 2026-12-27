@@ -77,3 +77,8 @@ td[class*="heat-"] { background: var(--c); color: var(--t); border: 1px solid #f
   @bottom-left { content: "KubeHunt report"; color: #545c6e; font: 9px system-ui, sans-serif; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #545c6e; font: 9px system-ui, sans-serif; }
 }
+
+.result { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: center; } .result { margin: 12px 0; } .result .numbers { margin-top: 0; } .limits { margin: 8px 0; padding-left: 18px; }
+.controls th:nth-child(2) { width: 120px; } .controls th:nth-child(3) { width: 76px; } .controls th:nth-child(4), .controls th:nth-child(5) { width: 60px; }
+.objects td { padding-top: 0; } .objects ul { margin: 0; padding: 4px 10px; list-style: none; border-left: 2px solid var(--border); } .objects li { overflow-wrap: anywhere; }
+@media screen and (max-width: 800px) { .result { grid-template-columns: minmax(0, 1fr); } }

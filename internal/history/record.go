@@ -53,7 +53,7 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 	for _, finding := range known {
 		byKey[finding.Key] = finding
 	}
-	scan := store.Scan{ID: id, ClusterID: cluster, Scope: result.State.Cluster.NamespaceScope, Modules: modules(result), Gaps: len(result.State.Gaps)}
+	scan := store.Scan{ID: id, ClusterID: cluster, Scope: result.State.Cluster.NamespaceScope, Modules: modules(result), Gaps: len(result.State.Gaps), Kubernetes: result.State.Cluster.Version}
 	failing := map[string]bool{}
 	event := func(finding store.Finding, kind, before, after string) error {
 		return tx.AddFindingEvent(store.FindingEvent{FindingID: finding.ID, ScanID: id, Type: kind, Before: before, After: after})
@@ -149,6 +149,9 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 	}
 	scan.Rules, scan.Score = posture(result.Coverage, failing)
 	if err := inventory.Record(tx, id, cluster, result.State); err != nil {
+		return err
+	}
+	if err := tx.SaveChecks(id, cluster, result.Coverage); err != nil {
 		return err
 	}
 	if err := tx.SaveSnapshot(id, result); err != nil {

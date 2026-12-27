@@ -178,7 +178,7 @@ func (contract contract) answer(method, path string, answer *httptest.ResponseRe
 func TestAPIDocumentListsEveryRoute(t *testing.T) {
 	contract := readContract(t)
 	routes := map[string]bool{}
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes) {
 		operation := contract.operation(route.method, "/"+route.pattern)
 		if operation == nil {
 			t.Errorf("%s %s is not in the document", route.method, route.pattern)
@@ -207,7 +207,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Helper()
 		address, _, _ := strings.Cut(path, "?")
 		pattern := address
-		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/"} {
+		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/"} {
 			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" && address != "/monitors/preview" {
 				pattern = resource + "{id}"
 			}
@@ -361,6 +361,22 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 	read(path)
 	first(read("/plans"))
 
+	first(read("/compliance"))
+	first(read("/compliance?cluster=production"))
+	read("/compliance/cis-2.0.0")
+	read("/compliance/nothing?cluster=production")
+	read("/compliance/nsa-cisa?cluster=production")
+	ask(http.MethodPost, "/frameworks", `{"definition":{"id":"house"}}`)
+	ask(http.MethodPost, "/frameworks", definitionOf(frameworkText))
+	first(read("/frameworks"))
+	read("/frameworks/house")
+	read("/compliance/house?cluster=production")
+	ask(http.MethodPut, "/frameworks/house", definitionOf(frameworkText))
+	ask(http.MethodPut, "/frameworks/house", definitionOf(frameworkText), "If-Match", `"1"`)
+	ask(http.MethodPut, "/frameworks/house", definitionOf(frameworkText), "If-Match", `"1"`)
+	ask(http.MethodDelete, "/frameworks/house", "", "If-Match", `"2"`)
+	read("/frameworks/house")
+
 	hook := `"config":{"url":"https://example.com/hook","secret":"env:KUBEHUNT_HOOK"}`
 	ask(http.MethodPost, "/channels", `{"name":"Hook","kind":"webhook","config":{"url":"http://example.com"}}`)
 	made, _ = ask(http.MethodPost, "/channels", `{"name":"Hook","kind":"webhook",`+hook+`}`).(object)
@@ -415,7 +431,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 func TestAPIDocumentNamesEveryParameter(t *testing.T) {
 	_, people := newAccounts(t, everyone)
 	contract := readContract(t)
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes) {
 		if route.method != http.MethodGet || route.pattern == "openapi.json" {
 			continue
 		}

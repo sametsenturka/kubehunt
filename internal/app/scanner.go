@@ -16,16 +16,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/kube/collectors"
 	"github.com/sametsenturka/kubehunt/internal/reach"
 	"github.com/sametsenturka/kubehunt/internal/risk"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k01"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k02"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k03"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k04"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k05"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k06"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k07"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k08"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k09"
-	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k10"
+	"github.com/sametsenturka/kubehunt/internal/rules/catalog"
 	"github.com/sametsenturka/kubehunt/internal/rules/engine"
 	"github.com/sametsenturka/kubehunt/internal/sast"
 	"github.com/sametsenturka/kubehunt/internal/supply"
@@ -93,16 +84,7 @@ type Scanner struct {
 }
 
 func NewScanner() *Scanner {
-	registeredRules := append(k01.Rules(), k02.Rules()...)
-	registeredRules = append(registeredRules, k03.Rules()...)
-	registeredRules = append(registeredRules, k04.Rules()...)
-	registeredRules = append(registeredRules, k05.Rules()...)
-	registeredRules = append(registeredRules, k06.Rules()...)
-	registeredRules = append(registeredRules, k07.Rules()...)
-	registeredRules = append(registeredRules, k08.Rules()...)
-	registeredRules = append(registeredRules, k09.Rules()...)
-	registeredRules = append(registeredRules, k10.Rules()...)
-	ruleEngine, err := engine.New(registeredRules...)
+	ruleEngine, err := engine.New(catalog.Rules()...)
 	return &Scanner{
 		Clients:             kubeclient.DefaultProvider{},
 		Collector:           collectors.NewClusterCollector(),

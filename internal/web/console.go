@@ -22,6 +22,8 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/ai"
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/auth"
+	"github.com/sametsenturka/kubehunt/internal/compliance"
+	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/monitor"
 	"github.com/sametsenturka/kubehunt/internal/notify"
 	"github.com/sametsenturka/kubehunt/internal/query"
@@ -65,6 +67,11 @@ type console struct {
 	localOnly bool
 
 	zone *time.Location
+	// builtin holds the frameworks that are part of the program, knownRules the
+	// severity of every rule, and ruleTitles its name.
+	builtin    []compliance.Framework
+	knownRules map[string]domain.Severity
+	ruleTitles map[string]string
 	// repeats runs requests with an idempotency key one after the other.
 	repeats sync.Mutex
 	// scans waits for running scans at shutdown.
@@ -127,6 +134,9 @@ func newConsole(ctx context.Context, database *store.Store, analyzer ai.Analyzer
 	var err error
 	if console.local.CSRF, _, err = auth.NewToken(); err != nil {
 		return nil, fmt.Errorf("create CSRF token: %w", err)
+	}
+	if err = console.loadFrameworks(); err != nil {
+		return nil, fmt.Errorf("load compliance frameworks: %w", err)
 	}
 	if console.template, err = console.parseTemplates(); err != nil {
 		return nil, fmt.Errorf("parse dashboard template: %w", err)
@@ -287,7 +297,7 @@ func (visit *visit) checkOrigin() error {
 		return nil
 	}
 	if visit.who != nil && visit.who.KeyScopes != nil {
-		visit.r.Body = http.MaxBytesReader(visit.w, visit.r.Body, maxJSONBodyBytes)
+		visit.r.Body = http.MaxBytesReader(visit.w, visit.r.Body, visit.bodyLimit(maxJSONBodyBytes))
 		return nil
 	}
 	if err := visit.origins.Check(visit.r); err != nil {
@@ -295,13 +305,13 @@ func (visit *visit) checkOrigin() error {
 	}
 	token := visit.r.Header.Get("X-CSRF-Token")
 	if strings.HasPrefix(visit.r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
-		visit.r.Body = http.MaxBytesReader(visit.w, visit.r.Body, maxFormBodyBytes)
+		visit.r.Body = http.MaxBytesReader(visit.w, visit.r.Body, visit.bodyLimit(maxFormBodyBytes))
 		if err := visit.r.ParseForm(); err != nil {
 			return refuse(http.StatusBadRequest, "invalid form")
 		}
 		token = visit.r.PostForm.Get("csrf_token")
 	} else {
-		visit.r.Body = http.MaxBytesReader(visit.w, visit.r.Body, maxJSONBodyBytes)
+		visit.r.Body = http.MaxBytesReader(visit.w, visit.r.Body, visit.bodyLimit(maxJSONBodyBytes))
 	}
 	expected := ""
 	if visit.who != nil && visit.r.URL.Path != "/login" {
@@ -313,6 +323,14 @@ func (visit *visit) checkOrigin() error {
 		return refuse(http.StatusForbidden, "invalid request token")
 	}
 	return nil
+}
+
+// bodyLimit makes room for a framework, whose text grows inside a form.
+func (visit *visit) bodyLimit(usual int64) int64 {
+	if visit.r.URL.Path == "/settings/frameworks" || strings.HasPrefix(visit.r.URL.Path, "/settings/frameworks/") || strings.HasPrefix(visit.r.URL.Path, apiPrefix+"frameworks") {
+		return 3*compliance.MaxBytes + usual
+	}
+	return usual
 }
 
 func clientAddress(r *http.Request) string {

@@ -58,6 +58,8 @@ type document struct {
 	Columns []findingColumn
 	List    [][]findingCell
 	Note    string
+	// Framework is set for a compliance report.
+	Framework *sheetFramework
 
 	Paper string
 	Wide  bool

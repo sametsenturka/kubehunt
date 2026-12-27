@@ -6,6 +6,7 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/rules"
+	"github.com/sametsenturka/kubehunt/internal/rules/population"
 	workloadtarget "github.com/sametsenturka/kubehunt/internal/rules/workload"
 )
 
@@ -20,6 +21,10 @@ type componentRule struct {
 }
 
 func (rule componentRule) Metadata() rules.Metadata { return rule.metadata }
+
+func (rule componentRule) Checked(state domain.ClusterState) int {
+	return population.Component("kube-apiserver", rule.flag)(state)
+}
 
 func (rule componentRule) Evaluate(ctx context.Context, state domain.ClusterState) ([]domain.Finding, error) {
 	var findings []domain.Finding

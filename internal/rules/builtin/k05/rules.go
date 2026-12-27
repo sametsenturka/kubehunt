@@ -8,16 +8,20 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/rules"
+	"github.com/sametsenturka/kubehunt/internal/rules/population"
 )
 
 var category = domain.OWASPCategory{ID: "K05", Version: "2025", Title: "Missing Network Segmentation Controls"}
 
 type stateRule struct {
 	metadata rules.Metadata
+	checked  population.Count
 	evaluate func(context.Context, domain.ClusterState) []domain.Finding
 }
 
 func (rule stateRule) Metadata() rules.Metadata { return rule.metadata }
+
+func (rule stateRule) Checked(state domain.ClusterState) int { return rule.checked(state) }
 
 func (rule stateRule) Evaluate(ctx context.Context, state domain.ClusterState) ([]domain.Finding, error) {
 	if err := ctx.Err(); err != nil {
@@ -40,6 +44,7 @@ func Rules() []rules.Rule {
 			[]string{"Pod"},
 			[]domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityNetworkPoliciesList},
 			"Add an ingress-isolating NetworkPolicy that selects the Pod, start from default deny, and allow only reviewed sources and ports required by the workload.",
+			countPods,
 			func(ctx context.Context, state domain.ClusterState) []domain.Finding {
 				return evaluateMissingIsolation(ctx, state, "Ingress")
 			},
@@ -52,6 +57,7 @@ func Rules() []rules.Rule {
 			[]string{"Pod"},
 			[]domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityNetworkPoliciesList},
 			"Add an egress-isolating NetworkPolicy that selects the Pod, start from default deny, and allow only reviewed destinations and ports including required DNS and control-plane access.",
+			countPods,
 			func(ctx context.Context, state domain.ClusterState) []domain.Finding {
 				return evaluateMissingIsolation(ctx, state, "Egress")
 			},
@@ -64,6 +70,7 @@ func Rules() []rules.Rule {
 			[]string{"NetworkPolicy"},
 			[]domain.CapabilityID{domain.CapabilityNetworkPoliciesList},
 			"Replace the empty from peer list with reviewed pod, namespace, or IP block selectors and restrict destination ports to those required.",
+			countPolicies("Ingress"),
 			evaluateAllSourcesIngress,
 		),
 		newRule(
@@ -74,12 +81,13 @@ func Rules() []rules.Rule {
 			[]string{"NetworkPolicy"},
 			[]domain.CapabilityID{domain.CapabilityNetworkPoliciesList},
 			"Replace the empty to peer list with reviewed pod, namespace, or IP block selectors and restrict destination ports to those required.",
+			countPolicies("Egress"),
 			evaluateAllDestinationsEgress,
 		),
 	}
 }
 
-func newRule(id, title, description string, severity domain.Severity, affected []string, capabilities []domain.CapabilityID, remediation string, evaluate func(context.Context, domain.ClusterState) []domain.Finding) rules.Rule {
+func newRule(id, title, description string, severity domain.Severity, affected []string, capabilities []domain.CapabilityID, remediation string, checked population.Count, evaluate func(context.Context, domain.ClusterState) []domain.Finding) rules.Rule {
 	return stateRule{
 		metadata: rules.Metadata{
 			ID:                    id,
@@ -97,8 +105,17 @@ func newRule(id, title, description string, severity domain.Severity, affected [
 				Rationale:  "The rule identifies missing or overly broad native Kubernetes network segmentation intent.",
 			}},
 		},
+		checked:  checked,
 		evaluate: evaluate,
 	}
+}
+
+func countPods(state domain.ClusterState) int {
+	return population.Of(func(state domain.ClusterState) []domain.Pod { return state.Pods }, eligibleForNativePolicyAssessment)(state)
+}
+
+func countPolicies(direction string) population.Count {
+	return population.Of(func(state domain.ClusterState) []domain.NetworkPolicy { return state.NetworkPolicies }, func(policy domain.NetworkPolicy) bool { return hasEffectivePolicyType(policy, direction) })
 }
 
 func evaluateMissingIsolation(ctx context.Context, state domain.ClusterState, direction string) []domain.Finding {

@@ -88,6 +88,10 @@ func (console *console) routeTable() []route {
 		{post, "/downtimes", auth.Configure, "downtime.create", (*visit).handleSaveDowntime},
 		{post, "/downtimes/{id}/delete", auth.Configure, "downtime.delete", (*visit).handleDeleteDowntime},
 
+		{get, "/compliance", auth.View, "", (*visit).handleCompliance},
+		{get, "/compliance/{id}", auth.View, "", (*visit).handleFramework},
+		{get, "/compliance/{id}/controls.csv", auth.View, "", (*visit).handleFrameworkCSV},
+		{get, "/compliance/{id}/report", auth.View, "", (*visit).handleFrameworkReport},
 		{get, "/targets", auth.View, "", (*visit).handleTargets},
 		{get, "/targets/policy", auth.View, "", (*visit).handlePolicy},
 		{post, "/targets/policy", auth.Configure, "target.policy", (*visit).handleSavePolicy},
@@ -148,6 +152,12 @@ func (console *console) routeTable() []route {
 		{post, "/settings/channels/{id}", auth.Administer, "channel.update", (*visit).handleSaveChannel},
 		{post, "/settings/channels/{id}/test", auth.Administer, "channel.test", (*visit).handleTestChannel},
 		{post, "/settings/channels/{id}/delete", auth.Administer, "channel.delete", (*visit).handleDeleteChannel},
+		{get, "/settings/frameworks", auth.Administer, "", (*visit).handleFrameworks},
+		{post, "/settings/frameworks", auth.Administer, "framework.create", (*visit).handleSaveFramework},
+		{get, "/settings/frameworks/new", auth.Administer, "", (*visit).handleFrameworkForm},
+		{get, "/settings/frameworks/{id}", auth.Administer, "", (*visit).handleFrameworkForm},
+		{post, "/settings/frameworks/{id}", auth.Administer, "framework.update", (*visit).handleSaveFramework},
+		{post, "/settings/frameworks/{id}/delete", auth.Administer, "framework.delete", (*visit).handleDeleteFramework},
 		{get, "/settings/reports", auth.Administer, "", (*visit).handleDelivery},
 		{post, "/settings/reports", auth.Administer, "report.delivery", (*visit).handleSaveDelivery},
 		{get, "/settings/users", auth.Administer, "", (*visit).handleUsers},
@@ -173,7 +183,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)
