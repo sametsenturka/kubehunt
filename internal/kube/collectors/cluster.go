@@ -11,6 +11,7 @@ import (
 
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -28,6 +29,9 @@ const (
 
 type Scope struct {
 	Namespaces []string
+	// AllowPartial records authorization and availability failures as gaps
+	// instead of failing the whole collection.
+	AllowPartial bool
 }
 
 type Collector interface {
@@ -65,6 +69,9 @@ func (collector *ClusterCollector) Collect(ctx context.Context, client kubernete
 		collector.deploymentTask(client, namespaces, pageSize, &state),
 		collector.statefulSetTask(client, namespaces, pageSize, &state),
 		collector.daemonSetTask(client, namespaces, pageSize, &state),
+		collector.replicaSetTask(client, namespaces, pageSize, &state),
+		collector.jobTask(client, namespaces, pageSize, &state),
+		collector.cronJobTask(client, namespaces, pageSize, &state),
 		collector.serviceTask(client, namespaces, pageSize, &state),
 		collector.ingressTask(client, namespaces, pageSize, &state),
 		collector.serviceAccountTask(client, namespaces, pageSize, &state),
@@ -89,6 +96,14 @@ func (collector *ClusterCollector) Collect(ctx context.Context, client kubernete
 			if tasks[index].optionalAPI && apierrors.IsNotFound(result.err) {
 				continue
 			}
+			// Additive kinds were introduced after the documented reader role.
+			// Clusters still using that role keep working and see the gap.
+			denied := apierrors.IsForbidden(result.err) || apierrors.IsUnauthorized(result.err)
+			missing := apierrors.IsNotFound(result.err)
+			if ctx.Err() == nil && (scope.AllowPartial || (tasks[index].additive && (denied || missing))) {
+				state.Gaps = append(state.Gaps, domain.CollectionGap{Kind: tasks[index].kind, Reason: gapReason(result.err)})
+				continue
+			}
 			collectionErrors = append(collectionErrors, fmt.Errorf("collect %s: %w", tasks[index].kind, result.err))
 			continue
 		}
@@ -98,6 +113,9 @@ func (collector *ClusterCollector) Collect(ctx context.Context, client kubernete
 			EndedAt:         result.endedAt,
 			Count:           state.Count(tasks[index].kind),
 		}
+	}
+	if len(state.Gaps) == len(tasks) {
+		return state, fmt.Errorf("cluster inventory is empty: no resource kind could be collected (%s)", state.Gaps[0].Reason)
 	}
 	if len(collectionErrors) > 0 {
 		return state, fmt.Errorf("cluster inventory is incomplete: %w", errors.Join(collectionErrors...))
@@ -110,7 +128,25 @@ func (collector *ClusterCollector) Collect(ctx context.Context, client kubernete
 type collectionTask struct {
 	kind        domain.ResourceKind
 	optionalAPI bool
+	additive    bool
 	run         func(context.Context) (string, error)
+}
+
+// gapReason keeps the classification and drops the server message, which can
+// carry the scanner's own identity into shared reports.
+func gapReason(err error) string {
+	switch {
+	case apierrors.IsForbidden(err):
+		return "forbidden: the scanner identity lacks list permission"
+	case apierrors.IsUnauthorized(err):
+		return "unauthorized: the API server rejected the credentials"
+	case apierrors.IsNotFound(err):
+		return "unavailable: the API server does not serve this resource"
+	case apierrors.IsTimeout(err), apierrors.IsServerTimeout(err), errors.Is(err, context.DeadlineExceeded):
+		return "timeout: the API server did not answer in time"
+	default:
+		return "error: the resource could not be listed"
+	}
 }
 
 type collectionTaskResult struct {
@@ -296,6 +332,63 @@ func (collector *ClusterCollector) daemonSetTask(client kubernetes.Interface, na
 			return "", err
 		}
 		state.DaemonSets = mapItems(items, normalizeDaemonSet)
+		return version, nil
+	}}
+}
+
+func (collector *ClusterCollector) replicaSetTask(client kubernetes.Interface, namespaces []string, pageSize int64, state *domain.ClusterState) collectionTask {
+	return collectionTask{kind: domain.KindReplicaSets, additive: true, run: func(ctx context.Context) (string, error) {
+		items, version, err := listNamespaced(ctx, namespaces, pageSize, func(namespace string) pageFetcher[appsv1.ReplicaSet] {
+			return func(ctx context.Context, options metav1.ListOptions) ([]appsv1.ReplicaSet, string, string, error) {
+				page, err := client.AppsV1().ReplicaSets(namespace).List(ctx, options)
+				if err != nil {
+					return nil, "", "", err
+				}
+				return page.Items, page.ResourceVersion, page.Continue, nil
+			}
+		})
+		if err != nil {
+			return "", err
+		}
+		state.ReplicaSets = mapItems(items, normalizeReplicaSet)
+		return version, nil
+	}}
+}
+
+func (collector *ClusterCollector) jobTask(client kubernetes.Interface, namespaces []string, pageSize int64, state *domain.ClusterState) collectionTask {
+	return collectionTask{kind: domain.KindJobs, additive: true, run: func(ctx context.Context) (string, error) {
+		items, version, err := listNamespaced(ctx, namespaces, pageSize, func(namespace string) pageFetcher[batchv1.Job] {
+			return func(ctx context.Context, options metav1.ListOptions) ([]batchv1.Job, string, string, error) {
+				page, err := client.BatchV1().Jobs(namespace).List(ctx, options)
+				if err != nil {
+					return nil, "", "", err
+				}
+				return page.Items, page.ResourceVersion, page.Continue, nil
+			}
+		})
+		if err != nil {
+			return "", err
+		}
+		state.Jobs = mapItems(items, normalizeJob)
+		return version, nil
+	}}
+}
+
+func (collector *ClusterCollector) cronJobTask(client kubernetes.Interface, namespaces []string, pageSize int64, state *domain.ClusterState) collectionTask {
+	return collectionTask{kind: domain.KindCronJobs, additive: true, run: func(ctx context.Context) (string, error) {
+		items, version, err := listNamespaced(ctx, namespaces, pageSize, func(namespace string) pageFetcher[batchv1.CronJob] {
+			return func(ctx context.Context, options metav1.ListOptions) ([]batchv1.CronJob, string, string, error) {
+				page, err := client.BatchV1().CronJobs(namespace).List(ctx, options)
+				if err != nil {
+					return nil, "", "", err
+				}
+				return page.Items, page.ResourceVersion, page.Continue, nil
+			}
+		})
+		if err != nil {
+			return "", err
+		}
+		state.CronJobs = mapItems(items, normalizeCronJob)
 		return version, nil
 	}}
 }
@@ -538,6 +631,9 @@ func sortState(state *domain.ClusterState) {
 	sortByMetadata(state.Deployments, func(item domain.Workload) domain.Metadata { return item.Metadata })
 	sortByMetadata(state.StatefulSets, func(item domain.Workload) domain.Metadata { return item.Metadata })
 	sortByMetadata(state.DaemonSets, func(item domain.Workload) domain.Metadata { return item.Metadata })
+	sortByMetadata(state.ReplicaSets, func(item domain.Workload) domain.Metadata { return item.Metadata })
+	sortByMetadata(state.Jobs, func(item domain.Workload) domain.Metadata { return item.Metadata })
+	sortByMetadata(state.CronJobs, func(item domain.Workload) domain.Metadata { return item.Metadata })
 	sortByMetadata(state.Services, func(item domain.Service) domain.Metadata { return item.Metadata })
 	sortByMetadata(state.Ingresses, func(item domain.Ingress) domain.Metadata { return item.Metadata })
 	sortByMetadata(state.ServiceAccounts, func(item domain.ServiceAccount) domain.Metadata { return item.Metadata })

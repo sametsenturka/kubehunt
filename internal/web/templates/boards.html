@@ -1,0 +1,169 @@
+{{define "widget"}}
+{{if eq .Type "section"}}<section class="widget-section {{.Place}}"><h2>{{text .Title}}</h2>{{if .Text}}<p>{{text .Text}}</p>{{end}}</section>
+{{else}}
+<section class="widget {{.Place}}" id="widget-{{.ID}}" data-widget="{{.ID}}" data-url="{{.Address}}" data-w="{{.W}}" data-h="{{.H}}" aria-labelledby="title-{{.ID}}">
+  <header>
+    <h2 id="title-{{.ID}}" title="{{text .Title}}">{{text .Title}}</h2>
+    {{if .Help}}<button class="info" type="button" popovertarget="help-{{.ID}}" aria-label="What {{text .Title}} means">{{template "icon" "info"}}</button><div id="help-{{.ID}}" class="menu help" popover>{{range .HelpLines}}<p>{{.}}</p>{{end}}</div>{{end}}
+    {{if ne .Type "note"}}<button class="info more" type="button" popovertarget="menu-{{.ID}}" aria-label="Actions for {{text .Title}}">{{template "icon" "more"}}</button>
+    <div id="menu-{{.ID}}" class="menu" popover><ul>
+      {{if and .Table.Rows (not .Visible)}}<li><button type="button" class="menu-item" data-table-toggle aria-pressed="false">View as table</button></li>{{end}}
+      {{if .Explore}}<li><a href="{{.Explore}}">Open in findings</a></li>{{end}}
+      {{if and .CSV .Table.Rows}}<li><a href="{{.CSV}}" download>Download CSV</a></li>{{end}}
+      {{if .SVG}}<li><a href="{{.SVG}}" download>Download SVG</a></li>{{end}}
+      <li><button type="button" class="menu-item" data-refresh>Refresh</button></li>
+    </ul></div>{{end}}
+  </header>
+  <div class="widget-body">{{template "widget-body" .}}</div>
+</section>
+{{end}}
+{{end}}
+
+{{define "widget-body"}}
+{{if .Notice}}<p class="widget-notice">{{.Notice}}</p>{{end}}
+{{if .State}}
+<div class="state state-{{.State}}" {{if eq .State "error"}}role="alert"{{end}}>
+  {{if eq .State "error"}}{{template "icon" "findings"}}{{else if eq .State "not_assessed"}}{{template "icon" "coverage"}}{{else}}{{template "icon" "empty"}}{{end}}
+  <strong>{{if eq .State "error"}}Error{{else if eq .State "not_assessed"}}Not assessed{{else if eq .State "no_scan"}}No scan yet{{else}}Nothing to show{{end}}</strong>
+  <p>{{.Message}}</p>
+  {{if eq .State "error"}}<button type="button" class="secondary-button" data-refresh>Try again</button>{{else if eq .State "not_assessed"}}<a href="/coverage">See the coverage</a>{{end}}
+</div>
+{{else}}
+{{if .Message}}<p class="widget-message">{{.Message}}</p>{{end}}
+{{with .Number}}
+<div class="value">
+  <div><a class="value-text" href="{{.Link}}" title="{{.Exact}}">{{.Text}}</a>{{if .Compared}}<p>{{if .Delta}}{{template "delta" .}} {{end}}<span class="hint">{{.Compared}}</span></p>{{end}}</div>
+  {{.Spark}}
+</div>
+{{end}}
+{{if .Bars}}
+<ol class="top-list">
+  {{range .Bars}}<li><a href="{{.Link}}"><span class="top-name" title="{{text .Name}}">{{text .Name}}</span><span class="number">{{.Text}}</span><svg class="top-bar {{.Color}}" aria-hidden="true" width="100%" height="6"><rect class="bar-track" width="100%" height="6" rx="2"></rect><rect class="fill" width="{{.Share}}%" height="6" rx="2"></rect></svg></a></li>{{end}}
+</ol>
+{{end}}
+{{if .Legend}}<ul class="legend" aria-label="Series">{{range .Legend}}<li><button type="button" class="key {{.Color}}" data-key="{{.Index}}" aria-pressed="true" title="Click to hide. Double-click to show only this.">{{text .Name}}</button></li>{{end}}</ul>{{end}}
+{{if .Chart}}<div class="chart-wrap">{{.Chart}}</div>{{end}}
+{{if .Table.Rows}}
+<div class="table-wrap widget-table" {{if not .Visible}}hidden{{end}} tabindex="0" role="group" aria-label="Data of this widget"><table class="data compact">
+  <thead><tr>{{range $index, $name := .Table.Columns}}<th scope="col" {{if and $index (index (index $.Table.Rows 0) $index).Number}}class="number"{{end}}>{{text $name}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Table.Rows}}<tr>{{range $index, $cell := .}}{{if $index}}<td class="{{if .Number}}number{{end}} {{if .Heat}}heat-{{.Heat}}{{end}}">{{else}}<th scope="row">{{end}}{{if .Severity}}{{template "mark" .Severity}}{{else if .Link}}<a href="{{.Link}}">{{text .Text}}</a>{{else}}{{text .Text}}{{end}}{{if $index}}</td>{{else}}</th>{{end}}{{end}}</tr>{{end}}</tbody>
+</table></div>
+{{end}}
+{{if .More}}<p class="widget-more"><a href="{{.More}}">All of these findings</a></p>{{end}}
+{{if .Unusual}}<ul class="feed">{{range .Unusual}}<li><strong>{{text .Label}}</strong> <span>{{exact (round .Value)}} on {{.Day.Format "2 January"}}. Usual: {{exact (round .Expected.Low)}} to {{exact (round .Expected.High)}}.{{if .CoverageNew}} The coverage changed too.{{end}}</span></li>{{end}}</ul>{{end}}
+{{if .Recent}}<ul class="feed">{{range .Recent}}<li><span class="change-type change-{{.Type}}">{{change .Type}}</span> <span class="mono clip">{{text .Object}}</span> <span class="hint">{{range $index, $field := .Fields}}{{if $index}}, {{end}}{{text $field.Field}}{{end}}</span> <span class="change-when">{{moment .At}}</span></li>{{end}}</ul><p class="widget-more"><a href="/changes">All changes</a></p>{{end}}
+{{if .Gaps}}<ul class="feed">{{range .Gaps}}<li><strong>{{text .Area}}</strong> <span>{{text .Reason}}</span> <a href="{{.Link}}">{{text .Cluster}}</a></li>{{end}}</ul>{{end}}
+{{if eq .Type "note"}}<div class="note">{{range .Paragraphs}}{{if .Heading}}<h3>{{text .Heading}}</h3>{{else if .Items}}<ul>{{range .Items}}<li>{{text .}}</li>{{end}}</ul>{{else}}<p>{{text .Text}}</p>{{end}}{{end}}</div>{{end}}
+{{end}}
+{{end}}
+
+{{define "board-row"}}
+<tr>
+  <td class="star-cell"><form method="post" action="/dashboards/{{.Item.Key}}/favorite">{{template "token" .Frame}}<input type="hidden" name="return" value="/dashboards"><input type="hidden" name="marked" value="{{if .Item.Favorite}}no{{else}}yes{{end}}"><button type="submit" class="info star" aria-pressed="{{.Item.Favorite}}" aria-label="Favorite: {{text .Item.Definition.Title}}">{{template "icon" "star"}}</button></form></td>
+  <td><a class="row-link" href="/dashboards/{{.Item.Key}}">{{text .Item.Definition.Title}}</a>{{if .Item.Definition.Description}}<p class="hint">{{text .Item.Definition.Description}}</p>{{end}}</td>
+  <td>{{text .Item.Owner}}{{if and .Item.Mine .Item.Shared}} <span class="badge">Shared</span>{{end}}</td>
+  <td>{{if .Item.Ready}}<span class="badge">Ready-made</span>{{else}}{{moment .Item.Updated.UpdatedAt}}{{end}}</td>
+  <td class="number">{{len .Item.Definition.Widgets}}</td>
+</tr>
+{{end}}
+
+{{define "board-table"}}
+{{if .Items}}<section class="panel list"><h2 class="list-title">{{.Name}}</h2><div class="table-wrap free"><table class="data boards">
+  <thead><tr><th scope="col"><span class="visually-hidden">Favorite</span></th><th scope="col">Dashboard</th><th scope="col">Owner</th><th scope="col">Last change</th><th scope="col" class="number">Widgets</th></tr></thead>
+  <tbody>{{$frame := .Frame}}{{range .Items}}{{template "board-row" (boardRow $frame .)}}{{end}}</tbody>
+</table></div></section>{{end}}
+{{end}}
+
+{{define "dashboards"}}
+<div class="toolbar">
+  <form method="post" action="/dashboards">{{template "token" .Frame}}<button type="submit">New dashboard</button></form>
+  <button type="button" class="secondary-button" popovertarget="import-board">Import</button>
+  <div id="import-board" class="menu wide" popover>
+    <form method="post" action="/dashboards" class="stack">{{template "token" .Frame}}<label>Definition from an export (JSON)<textarea name="import" rows="8" required spellcheck="false"></textarea></label><button type="submit">Import</button></form>
+  </div>
+  <button type="button" class="secondary-button" popovertarget="tv-board">Start TV mode</button>
+  <div id="tv-board" class="menu wide" popover>
+    <form method="get" action="/dashboards/rotate" class="stack"><fieldset><legend>Show one after the other</legend>
+      {{range .Mine}}<label class="check"><input type="checkbox" name="d" value="{{.Key}}">{{text .Definition.Title}}</label>{{end}}{{range .Shared}}<label class="check"><input type="checkbox" name="d" value="{{.Key}}">{{text .Definition.Title}}</label>{{end}}{{range .Ready}}<label class="check"><input type="checkbox" name="d" value="{{.Key}}">{{text .Definition.Title}}</label>{{end}}</fieldset>
+      <label>Change every<select name="every"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="300">5 minutes</option></select></label>
+      <button type="submit">Start</button></form>
+  </div>
+</div>
+{{template "board-table" (boardTable .Frame "Favorites" .Favorites)}}
+{{template "board-table" (boardTable .Frame "Your dashboards" .Mine)}}
+{{template "board-table" (boardTable .Frame "Shared with you" .Shared)}}
+{{template "board-table" (boardTable .Frame "Ready-made" .Ready)}}
+{{end}}
+
+{{define "dashboard"}}
+{{if .TV}}<div id="tv" data-every="{{.Every}}" data-next="{{.Next}}" data-exit="{{.Exit}}"></div>{{end}}
+<header class="board-heading">
+  <div><h1>{{text .Definition.Title}}</h1>{{if .Definition.Description}}<p>{{text .Definition.Description}}{{if .Scoped}} {{.Scoped}}{{end}}</p>{{else if .Scoped}}<p>{{.Scoped}}</p>{{end}}</div>
+  {{if .TV}}<a class="secondary-button" href="{{.Exit}}">Leave TV mode</a>{{else}}
+  <div class="actions">
+    <form method="post" action="/dashboards/{{.Key}}/favorite">{{template "token" .Frame}}<input type="hidden" name="return" value="{{.Frame.Return}}"><input type="hidden" name="marked" value="{{if .Favorite}}no{{else}}yes{{end}}"><button type="submit" class="icon-button star" aria-pressed="{{.Favorite}}" aria-label="Favorite">{{template "icon" "star"}}</button></form>
+    {{if .Editable}}<a class="secondary-button" href="/dashboards/{{.Key}}/edit">{{template "icon" "edit"}}Edit</a>{{end}}
+    <button type="button" class="icon-button" popovertarget="board-menu" aria-label="More actions">{{template "icon" "more"}}</button>
+    <div id="board-menu" class="menu" popover><ul>
+      <li><form method="post" action="/dashboards">{{template "token" .Frame}}<input type="hidden" name="copy" value="{{.Key}}"><button type="submit" class="menu-item">{{if .Ready}}Copy to change it{{else}}Make a copy{{end}}</button></form></li>
+      <li><button type="button" class="menu-item" data-copy-link>Copy link</button></li>
+      <li><a href="{{.Export}}" download>Export JSON</a></li>
+      <li><a href="/dashboards/rotate?d={{.Key}}&amp;every=60">TV mode</a></li>
+    </ul></div>
+  </div>{{end}}
+</header>
+{{if .Problem}}<p class="notice notice-error" role="alert">{{.Problem}}</p>{{end}}
+<div class="board-controls" role="group" aria-label="Time and filters">
+  <button type="button" class="secondary-button" popovertarget="range-menu">{{template "icon" "clock"}}{{.RangeText}}{{template "icon" "down"}}</button>
+  <div id="range-menu" class="menu" popover>
+    <ul>{{range .Ranges}}<li><a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a></li>{{end}}</ul>
+    <form method="get" action="/dashboards/{{.Key}}" class="stack">{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<input type="hidden" name="range" value="custom"><label>From<input type="date" name="from" value="{{.From}}" required></label><label>To<input type="date" name="to" value="{{.To}}" required></label><button type="submit" class="secondary-button">Use these days</button></form>
+  </div>
+  <a class="toggle" href="{{.Compare.URL}}" role="switch" aria-checked="{{.Compare.Active}}">Compare with the period before</a>
+  {{range .Variables}}
+  <button type="button" class="secondary-button {{if .Chosen}}chosen{{end}}" popovertarget="var-{{.Field}}"><span class="hint">{{.Label}}</span> <span class="clip">{{if .Chosen}}{{text .Chosen}}{{else}}All{{end}}</span>{{template "icon" "down"}}</button>
+  <div id="var-{{.Field}}" class="menu" popover data-filterable>
+    {{if .Chosen}}<a href="{{.Clear}}">Clear</a>{{end}}
+    <ul>{{range .Values}}<li><a class="facet" href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}><span class="facet-box" aria-hidden="true"></span><span class="facet-label" title="{{text .Label}}">{{text .Label}}</span><span class="facet-count">{{exact .Count}}</span></a></li>{{else}}<li class="hint">No values</li>{{end}}</ul>
+    {{if .Hidden}}<p class="hint">{{.Hidden}} more values are not listed.</p>{{end}}
+  </div>
+  {{end}}
+  {{if .Filter}}<a href="{{.Clear}}">Clear filters</a>{{end}}
+</div>
+{{if .Widgets}}
+<div class="board" id="board" data-zoom>{{range .Widgets}}{{template "widget" .}}{{end}}</div>
+{{else}}
+<section class="empty"><h2>This dashboard is empty</h2><p>{{if .Editable}}Add the first widget in the editor, or send a chart here from the findings page.{{else}}The owner has not added a widget yet.{{end}}</p>{{if .Editable}}<p class="actions centered"><a class="secondary-button" href="/dashboards/{{.Key}}/edit">Edit</a></p>{{end}}</section>
+{{end}}
+{{end}}
+
+{{define "editor"}}
+<div id="editor" data-key="{{.Key}}" data-version="{{.Version}}" data-shared="{{.Shared}}" data-can-share="{{.Frame.Can "triage"}}" data-definition="{{.Definition}}" data-catalog="{{.Catalog}}" data-cancel="{{.Cancel}}">
+  <noscript><p class="notice notice-warning">The editor needs JavaScript. You can also export the dashboard, change the file, and import it.</p></noscript>
+  <div class="editor-bar panel">
+    <label>Title<input id="board-title" maxlength="100" required></label>
+    <label class="grow">Description<input id="board-description" maxlength="300"></label>
+    <label>Default range<select id="board-range"></select></label>
+    <label class="check"><input type="checkbox" id="board-compare">Compare</label>
+    <label class="check"><input type="checkbox" id="board-shared">Shared</label>
+    <button type="button" class="secondary-button" popovertarget="board-variables">Filters</button>
+    <div id="board-variables" class="menu" popover></div>
+    <span class="spacer"></span>
+    <button type="button" class="secondary-button" popovertarget="add-widget">{{template "icon" "add"}}Add widget</button>
+    <div id="add-widget" class="menu wide" popover></div>
+    <a class="secondary-button" id="cancel-edit" href="{{.Cancel}}">Cancel</a>
+    <button type="button" id="save-board">Save</button>
+  </div>
+  <p id="editor-status" class="notice" role="status" hidden></p>
+  <div class="editor-layout">
+    <div class="board editing" id="canvas" role="application" aria-label="Widgets. Select one with Tab, move it with the arrow keys, and resize it with Shift and the arrow keys."></div>
+    <aside class="panel editor-side" id="widget-form" aria-label="Widget settings" hidden></aside>
+  </div>
+  <details class="panel"><summary>Versions and removal</summary>
+    <div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Version</th><th scope="col">Saved</th><th scope="col">By</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead><tbody>
+    {{$view := .}}{{range $index, $item := .Versions}}<tr><td>{{.Version}}</td><td>{{moment .At}}</td><td>{{text .Actor}}</td><td>{{if $index}}<form method="post" action="/dashboards/{{$view.Key}}/restore">{{template "token" $view.Frame}}<input type="hidden" name="version" value="{{.Version}}"><button type="submit" class="secondary-button">Restore</button></form>{{else}}Current{{end}}</td></tr>{{end}}
+    </tbody></table></div>
+    <form method="post" action="/dashboards/{{.Key}}/delete" class="tool-row danger-zone">{{template "token" .Frame}}<label>Type <strong>{{text .Board.Title}}</strong> to delete this dashboard<input name="confirm" autocomplete="off" required></label><button type="submit" class="danger-button">Delete dashboard</button></form>
+  </details>
+</div>
+{{end}}

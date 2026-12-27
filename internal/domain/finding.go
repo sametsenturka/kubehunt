@@ -8,6 +8,8 @@ const (
 	SeverityMedium   Severity = "medium"
 	SeverityHigh     Severity = "high"
 	SeverityCritical Severity = "critical"
+	// SeverityUnknown is used for advisories that publish no severity.
+	SeverityUnknown Severity = "unknown"
 )
 
 func (severity Severity) Rank() int {
@@ -49,81 +51,76 @@ const (
 )
 
 type ResourceReference struct {
-	APIVersion string
-	Kind       string
-	Namespace  string
-	Name       string
-	UID        string
+	APIVersion string `json:"apiVersion,omitempty"`
+	Kind       string `json:"kind"`
+	Namespace  string `json:"namespace,omitempty"`
+	Name       string `json:"name"`
+	UID        string `json:"uid,omitempty"`
 }
 
 type Evidence struct {
-	Field   string
-	Value   string
-	Message string
+	Field   string `json:"field,omitempty"`
+	Value   string `json:"value,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 type OWASPCategory struct {
-	ID      string
-	Version string
-	Title   string
+	ID      string `json:"id"`
+	Version string `json:"version"`
+	Title   string `json:"title"`
 }
 
 type RiskScore struct {
-	Score   int
-	Model   string
-	Factors map[string]int
+	Score   int          `json:"score"`
+	Model   string       `json:"model"`
+	Factors []RiskFactor `json:"factors,omitempty"`
 }
 
 // AttackPathNode is a report-safe projection of a graph node. Resource is nil
 // for abstract authorization targets such as API resources.
 type AttackPathNode struct {
-	ID         string
-	Type       string
-	Kind       string
-	Resource   *ResourceReference
-	Attributes map[string]string
+	ID         string             `json:"id"`
+	Type       string             `json:"type"`
+	Kind       string             `json:"kind"`
+	Resource   *ResourceReference `json:"resource,omitempty"`
+	Attributes map[string]string  `json:"attributes,omitempty"`
 }
 
 type AttackPathStep struct {
-	EdgeID       string
-	From         AttackPathNode
-	Relationship string
-	To           AttackPathNode
-	Confidence   string
-	Evidence     []Evidence
+	EdgeID       string         `json:"edgeId"`
+	From         AttackPathNode `json:"from"`
+	Relationship string         `json:"relationship"`
+	To           AttackPathNode `json:"to"`
+	Confidence   string         `json:"confidence"`
+	Evidence     []Evidence     `json:"evidence,omitempty"`
 }
 
 // SupportingFinding is deliberately non-recursive: it carries the facts used
 // by a correlation without embedding another complete Finding.
 type SupportingFinding struct {
-	Fingerprint  string
-	RuleID       string
-	Title        string
-	Severity     Severity
-	Resource     ResourceReference
-	Evidence     []Evidence
-	PrimaryOWASP OWASPCategory
+	Fingerprint  string            `json:"fingerprint,omitempty"`
+	RuleID       string            `json:"ruleId"`
+	Title        string            `json:"title"`
+	Severity     Severity          `json:"severity"`
+	Resource     ResourceReference `json:"resource"`
+	Evidence     []Evidence        `json:"evidence,omitempty"`
+	PrimaryOWASP OWASPCategory     `json:"primaryOWASP"`
 }
 
 type Finding struct {
-	Fingerprint        string
-	RuleID             string
-	Title              string
-	Severity           Severity
-	Resource           ResourceReference
-	Namespace          string
-	Evidence           []Evidence
-	Description        string
-	Remediation        string
-	PrimaryOWASP       OWASPCategory
-	RelatedOWASP       []OWASPCategory
-	RiskScore          *RiskScore
-	AttackPath         []AttackPathStep
-	AffectedResources  []ResourceReference
-	SupportingFindings []SupportingFinding
-}
-
-type ScanResult struct {
-	State    ClusterState
-	Findings []Finding
+	Fingerprint        string              `json:"fingerprint,omitempty"`
+	RuleID             string              `json:"ruleId"`
+	Title              string              `json:"title"`
+	Severity           Severity            `json:"severity"`
+	Resource           ResourceReference   `json:"resource"`
+	Namespace          string              `json:"namespace,omitempty"`
+	Evidence           []Evidence          `json:"evidence,omitempty"`
+	Description        string              `json:"description"`
+	Remediation        string              `json:"remediation"`
+	PrimaryOWASP       OWASPCategory       `json:"primaryOWASP"`
+	RelatedOWASP       []OWASPCategory     `json:"relatedOWASP,omitempty"`
+	RiskScore          *RiskScore          `json:"riskScore,omitempty"`
+	AttackPath         []AttackPathStep    `json:"attackPath,omitempty"`
+	AffectedResources  []ResourceReference `json:"affectedResources,omitempty"`
+	SupportingFindings []SupportingFinding `json:"supportingFindings,omitempty"`
 }

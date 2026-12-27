@@ -197,6 +197,8 @@ func NewRun(id string, d Definition, scan domain.ScanResult, revision uint64) (*
 		}
 	}
 	for i, f := range scan.Findings {
+		// The model input is size limited, and the score repeats other facts.
+		f.RiskScore = nil
 		r.source.Findings = append(r.source.Findings, Finding{Index: i, Value: f})
 	}
 	return r, nil

@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "title": "Scan health",
+  "description": "Do the scans run, and what could they not assess?",
+  "range": "30d",
+  "compare": true,
+  "variables": [
+    "cluster"
+  ],
+  "widgets": [
+    {
+      "id": "scans",
+      "type": "value",
+      "title": "Successful scans",
+      "x": 0,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "scans"
+      ]
+    },
+    {
+      "id": "failed",
+      "type": "value",
+      "title": "Failed scans",
+      "x": 3,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "scans_failed"
+      ]
+    },
+    {
+      "id": "time",
+      "type": "value",
+      "title": "Median scan time",
+      "x": 6,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "scan_time"
+      ]
+    },
+    {
+      "id": "changes",
+      "type": "value",
+      "title": "Cluster changes",
+      "x": 9,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "changes"
+      ]
+    },
+    {
+      "id": "trend",
+      "type": "timeseries",
+      "title": "Successful scans",
+      "x": 0,
+      "y": 2,
+      "width": 6,
+      "height": 4,
+      "metrics": [
+        "scans"
+      ],
+      "display": "bars"
+    },
+    {
+      "id": "duration",
+      "type": "timeseries",
+      "title": "Median scan time in seconds",
+      "x": 6,
+      "y": 2,
+      "width": 6,
+      "height": 4,
+      "metrics": [
+        "scan_time"
+      ]
+    },
+    {
+      "id": "coverage",
+      "type": "coverage",
+      "title": "Not assessed",
+      "x": 0,
+      "y": 6,
+      "width": 12,
+      "height": 5
+    }
+  ]
+}

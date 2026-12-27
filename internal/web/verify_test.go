@@ -24,7 +24,7 @@ func TestVerifyActionUsesFreshScanAndRejectsStaleForms(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		d.state.Result = &domain.ScanResult{}
+		give(t, d, &domain.ScanResult{})
 		d.state.AIPaths = []ai.AttackPath{{Title: "test", Steps: []ai.Step{{From: "Pod/prod/app", Relationship: "uses", To: "ServiceAccount/prod/app"}}}}
 		d.state.AIRevision = 2
 		form := url.Values{"csrf_token": {d.csrfToken}, "path_index": {"0"}, "revision": {"1"}}

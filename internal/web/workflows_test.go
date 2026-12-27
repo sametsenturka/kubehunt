@@ -16,7 +16,7 @@ func TestWorkflowRoutesAndSecurity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.state.Result = &domain.ScanResult{}
+	give(t, d, &domain.ScanResult{})
 	d.state.ScanRevision = 7
 	valid := `{"definition":{"version":1,"nodes":[{"id":"s","type":"source"},{"id":"r","type":"report"}],"edges":[{"from":"s","to":"r"}]},"revision":7,"consent":true}`
 	for _, tc := range []struct {

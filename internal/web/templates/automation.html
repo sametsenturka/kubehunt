@@ -1,0 +1,43 @@
+{{define "automation"}}
+<div class="toolbar"><nav class="segments" aria-label="Kind of rule">{{range .Kinds}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav><a class="primary-button push" href="/automation/new?kind={{.Kind.Name}}">{{template "icon" "add"}}New rule</a></div>
+<p class="hint">{{.Kind.Help}} {{.Kind.Order}}</p>
+<section class="panel list">
+  {{if .Rows}}<div class="table-wrap free"><table class="data rules-table">
+    <thead><tr><th scope="col">Order</th><th scope="col">Rule</th><th scope="col">Condition</th><th scope="col" class="number">Affected</th><th scope="col">Last match</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody data-order>{{range $index, $row := .Rows}}<tr data-rule="{{.ID}}"><td><div class="order"><span class="number">{{.Position}}</span>{{if .Up}}<form method="post" action="/automation/order">{{template "token" $.Frame}}<input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="order" value="{{.Up}}"><button type="submit" class="info" aria-label="Move {{text .Name}} up">{{template "icon" "up"}}</button></form>{{end}}{{if .Down}}<form method="post" action="/automation/order">{{template "token" $.Frame}}<input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="order" value="{{.Down}}"><button type="submit" class="info" aria-label="Move {{text .Name}} down">{{template "icon" "down"}}</button></form>{{end}}</div></td>
+      <td><a class="row-link" href="/automation/{{.ID}}">{{text .Name}}</a>{{if not .Enabled}} <span class="badge">Off</span>{{end}}{{if .Problem}} <span class="badge badge-error">Faulty</span><p class="hint">{{text .Problem}}</p>{{end}}{{if .Quiet}} <span class="badge badge-warning">No match in 30 days</span>{{end}}<p class="hint">{{text .Does}}</p></td>
+      <td class="mono wrap">{{text .Query}}</td><td class="number"><a href="{{.Findings}}">{{exact .Affected}}</a></td><td>{{moment .MatchedAt}}</td>
+      <td><form method="post" action="/automation/{{.ID}}/enable">{{template "token" $.Frame}}<input type="hidden" name="enabled" value="{{if .Enabled}}no{{else}}yes{{end}}"><button type="submit" class="secondary-button">{{if .Enabled}}Turn off{{else}}Turn on{{end}}</button></form></td></tr>{{end}}</tbody>
+  </table></div>
+  <form method="post" action="/automation/order" id="order-form" hidden>{{template "token" .Frame}}<input type="hidden" name="kind" value="{{.Kind.Name}}"><input type="hidden" name="order" value="{{.Order}}"></form>
+  {{else}}<div class="empty"><h2>No rule of this kind yet</h2><p>A new rule shows what it would change before you save it.</p></div>{{end}}
+</section>
+<p class="hint">Turning off or deleting a rule takes back its mutes, due dates, inbox decisions, and working severities. Its tags and assignments stay.</p>
+{{end}}
+
+{{define "rule"}}
+{{if .Rule.Problem}}<p class="notice notice-error" role="alert"><strong>This rule does not run.</strong> {{text .Rule.Problem}}</p>{{end}}
+{{if .Problem}}<p class="notice notice-error" role="alert">{{text .Problem}}</p>{{end}}
+<form method="post" action="{{if .Rule.ID}}/automation/{{.Rule.ID}}{{else}}/automation{{end}}" class="panel stack rule-form">{{template "token" .Frame}}
+  <input type="hidden" name="kind" value="{{.Rule.Kind}}">{{if .Rule.ID}}<input type="hidden" name="rule" value="{{.Rule.ID}}"><input type="hidden" name="version" value="{{.Rule.Version}}">{{end}}<input type="hidden" name="enabled" value="{{if .Rule.Enabled}}yes{{else}}no{{end}}">
+  <label>Name<input name="name" maxlength="100" value="{{.Rule.Name}}" required></label>
+  <label>Condition<input name="q" class="mono" value="{{.Rule.Query}}" placeholder="namespace:prod severity:critical" spellcheck="false" required></label>
+  <p class="hint">It uses the same language as the search of findings. The rule sees only open findings.</p>
+  {{if eq .Rule.Kind "severity"}}<label>Working severity<select name="step"><option value="1" {{if ge .Action.Step 0}}selected{{end}}>One step higher</option><option value="-1" {{if lt .Action.Step 0}}selected{{end}}>One step lower</option></select></label>
+  {{else if eq .Rule.Kind "tag"}}<label>Tags<input name="tags" value="{{join .Action.Tags " "}}" placeholder="critical-asset" required></label>
+  {{else if eq .Rule.Kind "assign"}}<label>Person<select name="assignee"><option value="">Nobody</option>{{range .Fields.People}}<option {{if eq . $.Action.Assignee}}selected{{end}}>{{.}}</option>{{end}}</select></label><label>Team<input name="team" list="team-names" value="{{.Action.Team}}" maxlength="100"></label><datalist id="team-names">{{range .Fields.Owners}}<option value="{{.}}"></option>{{end}}</datalist><p class="hint">The rule skips findings that the person cannot see.</p>
+  {{else if eq .Rule.Kind "due"}}<fieldset class="inline"><legend>Days to fix</legend>{{range .Days}}<label>{{title .Severity}}<input type="number" name="days_{{.Severity}}" min="1" max="3650" value="{{if .Days}}{{.Days}}{{end}}"></label>{{end}}</fieldset><p class="hint">The target policy decides for a severity without a number.</p>
+  {{else if eq .Rule.Kind "mute"}}<label>Reason<select name="reason" required>{{range .Fields.Reasons}}<option value="{{.}}" {{if eq . $.Action.Reason}}selected{{end}}>{{label "mute_reason" .}}</option>{{end}}</select></label><label>Explanation<textarea name="note" rows="2" minlength="10" maxlength="4000" required>{{.Action.Note}}</textarea></label><label>Days<input type="number" name="days" min="1" max="365" value="{{if .Action.Days}}{{.Action.Days}}{{else}}30{{end}}" required></label>
+  {{else if eq .Rule.Kind "inbox"}}<label>Inbox<select name="inbox"><option value="add" {{if eq .Action.Inbox "add"}}selected{{end}}>Put these findings into the inbox</option><option value="remove" {{if eq .Action.Inbox "remove"}}selected{{end}}>Keep these findings out</option></select></label>{{end}}
+  {{with .Preview}}
+  <section class="preview" id="preview" role="status"><h2>What this rule would do now</h2>
+    <p>The condition matches <strong>{{exact .Matched}}</strong> of {{exact .Open}} open findings. The rule would change <strong>{{exact .Affected}}</strong> of them. A person or a rule above already decided the rest, or the finding needs no change.</p>
+    {{if .Examples}}<ul class="plain-list">{{range .Examples}}<li>{{template "mark" .Severity}} {{text .Title}} <span class="secondary mono">{{text .Object}}</span></li>{{end}}</ul>{{end}}
+    {{if .Wide}}<div class="notice notice-warning"><strong>This rule mutes {{$.Share}}% of the open findings.</strong><label class="check"><input type="checkbox" name="confirm" value="yes" required>I want to hide this many findings</label></div>{{end}}
+  </section>
+  {{end}}
+  <div class="actions"><button type="submit" class="{{if .Preview}}secondary-button{{end}}" formaction="/automation/preview" formnovalidate>{{if .Preview}}Show again{{else}}Show what it would do{{end}}</button>{{if .Preview}}<button type="submit">Save rule</button>{{end}}</div>
+</form>
+{{if .Versions}}<section class="panel list"><h2 class="list-title">Versions</h2><div class="table-wrap free"><table class="data"><thead><tr><th scope="col" class="number">Version</th><th scope="col">Condition</th><th scope="col">Action</th><th scope="col">State</th><th scope="col">Changed by</th><th scope="col">When</th></tr></thead><tbody>{{range .Versions}}<tr><td class="number">{{.Version}}</td><td class="mono wrap">{{text .Query}}</td><td>{{text .Does}}</td><td>{{if .Enabled}}On{{else}}Off{{end}}</td><td>{{text .Actor}}</td><td>{{moment .At}}</td></tr>{{end}}</tbody></table></div></section>{{end}}
+{{if .Rule.ID}}<form method="post" action="/automation/{{.Rule.ID}}/delete" class="panel stack">{{template "token" .Frame}}<h2>Delete this rule</h2><p>{{if or (eq .Rule.Kind "tag") (eq .Rule.Kind "assign")}}What it already set on findings stays.{{else}}What it set on findings is taken back.{{end}}</p><button type="submit" class="danger-button">Delete rule</button></form>{{end}}
+{{end}}

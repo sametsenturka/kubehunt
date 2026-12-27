@@ -1,0 +1,162 @@
+{{define "coverage"}}
+{{if .Gaps}}
+<section class="panel"><h2>Resource kinds that were not collected</h2><p>Give the scanner list access to these kinds, and then run the scan again.</p>
+  <div class="table-wrap"><table class="data"><thead><tr><th scope="col">Kind</th><th scope="col">Reason</th></tr></thead><tbody>{{range .Gaps}}<tr><td>{{.Kind}}</td><td class="wrap">{{text .Reason}}</td></tr>{{end}}</tbody></table></div>
+</section>
+{{end}}
+<section class="panel"><h2>OWASP Kubernetes Top 10:2025</h2><p>A category without findings is not a pass. Partial means that some controls in the category cannot be seen from cluster configuration.</p>
+  {{range .Categories}}
+  <details class="category"><summary><span class="status status-{{.Status}}">{{coverage .Status}}</span><strong>{{.Category.ID}} {{text .Category.Title}}</strong><span class="number">{{.Findings}} {{if eq .Findings 1}}finding{{else}}findings{{end}}</span></summary>
+    {{range .Limitations}}<p>{{.}}</p>{{end}}
+    <p><a href="{{categoryURL .Category.ID}}">Findings in this category</a></p>
+    <table class="data"><thead><tr><th scope="col">Rule</th><th scope="col">Check</th><th scope="col">Status</th></tr></thead><tbody>{{range .Rules}}<tr><td class="mono">{{.RuleID}}</td><td class="wrap">{{text .Title}}</td><td>{{coverage .Status}}{{if .Reason}}: {{text .Reason}}{{end}}</td></tr>{{end}}</tbody></table>
+  </details>
+  {{end}}
+</section>
+{{end}}
+
+{{define "network"}}
+{{if not .Graph}}<section class="empty"><h2>No network data</h2><p>Run the scan again to build the network map.</p></section>
+{{else if .Graph.NotAssessed}}<section class="empty"><h2>Network reachability was not assessed</h2><p>{{text .Graph.NotAssessed}} Without this data every connection would look open, so no map is shown. <a href="/coverage">See the coverage</a></p></section>
+{{else}}
+{{template "tiles" (networkCounts .Graph)}}
+{{if .Graph.Truncated}}<p class="notice notice-warning">This cluster permits {{.Graph.TotalEdges}} connections. Only the first {{len .Graph.Edges}} are listed, so the counts below are lower limits.</p>{{end}}
+{{with .Focus}}
+<section class="panel" id="focus" aria-labelledby="focus-title">
+  <div class="panel-heading"><h2 id="focus-title">Connections of <span class="mono">{{text (resource .Resource)}}</span></h2></div>
+  <div class="map-wrap"><svg class="map" viewBox="0 0 940 {{$.Map.Height}}" role="img" aria-label="Map of permitted connections. The table below has the same data.">
+    <text class="map-heading" x="0" y="{{add $.Map.Height -4}}">Can connect to it: {{len $.Inbound}}{{if $.Map.LeftMore}} ({{$.Map.LeftMore}} not drawn){{end}}</text>
+    <text class="map-heading" x="700" y="{{add $.Map.Height -4}}">It can connect to: {{len $.Outbound}}{{if $.Map.RightMore}} ({{$.Map.RightMore}} not drawn){{end}}</text>
+    {{range $.Map.Left}}<path class="map-line" d="M240 {{.LineY}} C 300 {{.LineY}} 300 {{$.Map.CenterY}} 350 {{$.Map.CenterY}}"></path>{{end}}
+    {{range $.Map.Right}}<path class="map-line" d="M590 {{$.Map.CenterY}} C 640 {{$.Map.CenterY}} 640 {{.LineY}} 700 {{.LineY}}"></path>{{end}}
+    {{range $.Map.Left}}{{template "map-node" .}}{{end}}{{range $.Map.Right}}{{template "map-node" .}}{{end}}
+    <g><title>{{text (resource .Resource)}}</title><rect class="map-box focus" x="350" y="{{add $.Map.CenterY -22}}" width="240" height="44" rx="6"></rect><text class="map-kind" x="362" y="{{add $.Map.CenterY -5}}">{{text .Resource.Kind}}</text><text class="map-name" x="362" y="{{add $.Map.CenterY 12}}">{{short (text .Resource.Name)}}</text></g>
+  </svg></div>
+  <div class="grid-2">
+    {{template "connections" (named "What can connect to it" $.Inbound)}}
+    {{template "connections" (named "What it can connect to" $.Outbound)}}
+  </div>
+</section>
+{{end}}
+<div class="toolbar">{{template "filters" .}}</div>
+<div class="list-layout">
+  {{template "facets" .}}
+  <section class="panel list" aria-label="Workloads">
+    {{if .Rows}}
+    <div class="table-wrap"><table class="data">{{template "columns" .}}
+      <tbody>{{range .Rows}}<tr {{if .Open}}class="selected"{{end}}><td>{{if eq .Status "external"}}<strong>External</strong>{{else}}{{title .Status}}{{end}}</td><td class="mono"><a class="row-link" href="{{.URL}}#focus">{{text (resource .Resource)}}</a></td><td>{{if .IngressIsolated}}Isolated{{else}}Open{{end}}</td><td>{{if .EgressIsolated}}Isolated{{else}}Open{{end}}</td><td class="number">{{.Inbound}}</td><td class="number">{{.Outbound}}</td></tr>{{end}}</tbody>
+    </table></div>{{template "pages" .}}
+    {{else if .Total}}{{template "no-match" .}}{{else}}<div class="empty"><h2>No workloads in this scan</h2></div>{{end}}
+  </section>
+</div>
+<section class="panel"><h2>Limits of this analysis</h2><ul>{{range .Graph.Limitations}}<li>{{.}}</li>{{end}}</ul></section>
+{{end}}
+{{end}}
+
+{{define "map-node"}}<g>{{if .URL}}<a href="{{.URL}}#focus">{{end}}<title>{{text .Full}} {{.Ports}}</title><rect class="map-box {{.Class}}" x="{{.X}}" y="{{.Y}}" width="240" height="44" rx="6"></rect><text class="map-kind" x="{{add .X 12}}" y="{{add .Y 17}}">{{text .Kind}}{{if .Ports}}, {{.Ports}}{{end}}</text><text class="map-name" x="{{add .X 12}}" y="{{add .Y 34}}">{{text .Name}}</text>{{if .URL}}</a>{{end}}</g>{{end}}
+
+{{define "connections"}}
+<div><h3>{{.Name}}</h3>
+  {{if .Items}}<div class="table-wrap connections"><table class="data"><thead><tr><th scope="col">Name</th><th scope="col">Ports</th><th scope="col">Why</th></tr></thead>
+  <tbody>{{range .Items}}<tr><td class="mono">{{if .URL}}<a href="{{.URL}}#focus">{{text .Name}}</a>{{else}}{{text .Name}}{{end}}</td><td class="mono">{{.Ports}}</td><td class="wrap">{{title (text .Reason)}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<p class="hint">NetworkPolicy permits none.</p>{{end}}
+</div>
+{{end}}
+
+{{define "vulnerabilities"}}
+{{if not .Scan}}<section class="empty"><h2>Images were not scanned</h2><p>Start the console with <code>kubehunt serve --images</code> to pull the images of your workloads and match their packages against public advisories.</p></section>
+{{else}}
+{{range .Scan.Database.Warnings}}<p class="notice notice-warning">{{text .}}</p>{{end}}
+{{if .Scan.Database.Stale}}<p class="notice notice-warning">The vulnerability data is more than 7 days old. Run <code>kubehunt db update</code>.</p>{{end}}
+<section class="panel"><div class="panel-heading"><h2>Images</h2>{{if not .Scan.Database.UpdatedAt.IsZero}}<span class="secondary">{{.Scan.Database.Source}} data from {{.Scan.Database.UpdatedAt.Format "2006-01-02 15:04"}} UTC</span>{{end}}</div>
+  {{if .Images}}
+  <div class="table-wrap short"><table class="data"><thead><tr><th scope="col">Image</th><th scope="col">System</th><th scope="col" class="number">Packages</th>{{range (index .Images 0).Counts}}<th scope="col" class="number">{{.Label}}</th>{{end}}<th scope="col">Not assessed</th></tr></thead>
+    <tbody>{{range .Images}}<tr><td class="mono"><a class="row-link" href="{{.URL}}">{{text .Reference}}</a></td>{{if not .Packages}}<td>{{text .OS}}</td><td colspan="6">Not assessed</td><td class="wrap">{{text .Error}}{{range .NotAssessed}}{{text .}} {{end}}</td>{{else}}<td>{{text .OS}}</td><td class="number">{{.Packages}}</td>{{range .Counts}}<td class="number">{{.Count}}</td>{{end}}<td class="wrap">{{range .NotAssessed}}{{text .}} {{end}}{{if .Hidden}}{{.Hidden}} without a fix are hidden.{{end}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+  {{else}}<p class="hint">The scanned workloads use no images.</p>{{end}}
+</section>
+<div class="toolbar">{{template "filters" .}}</div>
+<div class="list-layout">
+  {{template "facets" .}}
+  <section class="panel list" aria-label="Vulnerabilities">
+    {{if .Rows}}
+    <div class="table-wrap"><table class="data">{{template "columns" .}}
+      <tbody>{{range .Rows}}<tr {{if .Open}}class="selected"{{end}}><td>{{template "severity" .Severity}}</td><td class="number">{{if .CVSS}}{{printf "%.1f" .CVSS}}{{end}}</td><td class="mono"><a class="row-link" data-panel href="{{.URL}}">{{text .ID}}</a></td><td class="mono">{{text .Package}}</td><td class="mono">{{text .Version}}</td><td class="mono">{{if .FixedVersion}}{{text .FixedVersion}}{{else}}No fix{{end}}</td><td>{{if .KnownExploited}}<strong>Known exploited</strong>{{else if .EPSS}}EPSS {{percent .EPSS}}{{end}}</td><td class="mono">{{text .Image}}</td></tr>{{end}}</tbody>
+    </table></div>{{template "pages" .}}
+    {{else if .Total}}{{template "no-match" .}}{{else}}<div class="empty"><h2>No known vulnerabilities in the assessed packages</h2><p>Check the Not assessed column above for images or packages that could not be matched.</p></div>{{end}}
+  </section>
+</div>
+<section class="panel"><h2>Limits of this analysis</h2><ul>{{range .Scan.Limitations}}<li>{{.}}</li>{{end}}</ul></section>
+<div id="detail">{{with .Open}}
+<aside class="detail-panel" role="dialog" aria-labelledby="detail-title" tabindex="-1">
+  <header><div>{{template "severity" .Severity}}<h2 id="detail-title">{{text .ID}}</h2><p>{{text .Summary}}</p></div><a id="close-detail" class="icon-button" href="{{$.Close}}" aria-label="Close details">×</a></header>
+  <section class="remediation"><h3>How to fix</h3><p>{{if .FixedVersion}}Update <span class="mono">{{text .Package}}</span> from {{text .Version}} to {{text .FixedVersion}} or later, and then rebuild the image.{{else}}No fixed version is published. Remove the package if the workload does not need it.{{end}}</p></section>
+  <dl class="facts">
+    <div><dt>Image</dt><dd class="mono">{{text .Image}}</dd></div>
+    <div><dt>Package type</dt><dd>{{text .Ecosystem}}</dd></div>
+    {{if .Path}}<div><dt>Found in</dt><dd class="mono">{{text .Path}}</dd></div>{{end}}
+    <div><dt>CVSS</dt><dd>{{if .CVSSVector}}{{printf "%.1f" .CVSS}} <span class="mono">{{text .CVSSVector}}</span>{{else}}No score is published{{end}}</dd></div>
+    <div><dt>Exploitation</dt><dd>{{if .KnownExploited}}Listed in the CISA catalog of known exploited vulnerabilities{{else if .EPSS}}EPSS gives a {{percent .EPSS}} probability within 30 days{{else}}No exploitation data{{end}}</dd></div>
+    {{if .Aliases}}<div><dt>Also known as</dt><dd class="mono">{{range .Aliases}}{{text .}} {{end}}</dd></div>{{end}}
+  </dl>
+  {{if .Workloads}}<section><h3>Workloads that run this image</h3><ul>{{range .Workloads}}<li class="mono"><a href="{{findingsFor .}}">{{text (resource .)}}</a></li>{{end}}</ul></section>{{end}}
+  <p><a href="{{.URL}}" rel="noreferrer">{{text .Vulnerability.URL}}</a></p>
+</aside>
+{{end}}</div>
+{{end}}
+{{end}}
+
+{{define "code"}}
+{{if not .Scan}}<section class="empty"><h2>Source code was not scanned</h2><p>Start the console with <code>kubehunt serve --code PATH</code>, or run <code>kubehunt scan code PATH</code> in a terminal.</p></section>
+{{else}}
+<p class="secondary">{{.Scan.Files}} files scanned in <span class="mono">{{text .Scan.Root}}</span>. {{.Scan.Suppressed}} issues are suppressed by comments. Credential values are never shown.</p>
+<div class="toolbar">{{template "filters" .}}</div>
+<div class="list-layout">
+  {{template "facets" .}}
+  <section class="panel list" aria-label="Code issues">
+    {{if .Rows}}
+    <div class="table-wrap"><table class="data">{{template "columns" .}}
+      <tbody>{{range .Rows}}<tr {{if .Open}}class="selected"{{end}}><td>{{template "severity" .Severity}}</td><td><a class="row-link" data-panel href="{{.URL}}">{{text .Title}}</a> <span class="secondary mono">{{.RuleID}}</span></td><td class="mono">{{text .Path}}:{{.Line}}</td><td>{{title .Confidence}}</td><td>{{.CWE}}</td></tr>{{end}}</tbody>
+    </table></div>{{template "pages" .}}
+    {{else if .Total}}{{template "no-match" .}}{{else}}<div class="empty"><h2>No issues found in the scanned files</h2><p>The rules cover common patterns. They do not prove that the code is safe.</p></div>{{end}}
+  </section>
+</div>
+{{if .Scan.Skipped}}<details class="panel"><summary>{{len .Scan.Skipped}} files were skipped</summary><ul>{{range .Scan.Skipped}}<li><span class="mono">{{text .Path}}</span>: {{.Reason}}</li>{{end}}</ul></details>{{end}}
+<div id="detail">{{with .Open}}
+<aside class="detail-panel" role="dialog" aria-labelledby="detail-title" tabindex="-1">
+  <header><div>{{template "severity" .Severity}}<h2 id="detail-title">{{text .Title}}</h2><p class="mono">{{.RuleID}}</p></div><a id="close-detail" class="icon-button" href="{{$.Close}}" aria-label="Close details">×</a></header>
+  <dl class="facts"><div><dt>Location</dt><dd class="mono">{{text .Path}}:{{.Line}}</dd></div><div><dt>Weakness</dt><dd>{{.CWE}}</dd></div><div><dt>Confidence</dt><dd>{{title .Confidence}}</dd></div></dl>
+  {{if .Snippet}}<section><h3>Code</h3><pre class="snippet">{{text .Snippet}}</pre></section>{{end}}
+  <section><h3>What this means</h3><p>{{text .Message}}</p></section>
+  {{if .Trace}}<section><h3>How the data gets there</h3><ol class="steps">{{range .Trace}}<li>Line {{.Line}}: {{text .Message}}</li>{{end}}</ol></section>{{end}}
+  <section class="remediation"><h3>How to fix</h3><p>{{text .Remediation}}</p></section>
+  <p class="hint">To accept this issue, add the comment <code>kubehunt:ignore {{.RuleID}}</code> on the line or above it.</p>
+</aside>
+{{end}}</div>
+{{end}}
+{{end}}
+
+{{define "insights"}}
+{{if not .}}<section class="empty"><h2>No insights</h2><p>Run the scan again to train the model.</p></section>
+{{else}}
+<p class="notice"><strong>These are observations, not findings.</strong> A model trained on this scan alone marks configuration that differs from the rest of the cluster. Unusual can be correct, for example for a CNI agent.</p>
+<section class="panel"><div class="panel-heading"><h2>Unusual configuration</h2><span class="secondary mono">{{.Model}}</span></div>
+  {{if .Insights}}<div class="table-wrap"><table class="data"><thead><tr><th scope="col" class="number">Score</th><th scope="col">Resource</th><th scope="col">Group</th><th scope="col">What is unusual</th></tr></thead>
+  <tbody>{{range .Insights}}<tr><td class="number">{{printf "%.2f" .Score}}</td><td class="mono"><a class="row-link" href="{{findingsFor .Resource}}">{{text (resource .Resource)}}</a></td><td>{{.Population}}</td><td class="wrap">{{range $index, $driver := .Drivers}}{{if $index}}; {{end}}{{$driver.Feature}}: <strong>{{$driver.Value}}</strong>, typical {{$driver.Typical}}{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<p class="hint">Nothing in the trained groups is unusual enough to report.</p>{{end}}
+</section>
+<section class="panel"><h2>Models in this scan</h2>
+  <div class="table-wrap"><table class="data"><thead><tr><th scope="col">Group</th><th scope="col" class="number">Samples</th><th scope="col">Status</th><th scope="col">Features</th></tr></thead>
+  <tbody>{{range .Populations}}<tr><td>{{.Name}}</td><td class="number">{{.Samples}}</td><td class="wrap">{{if .Trained}}Trained. Scores of {{.Threshold}} or more are reported.{{else}}Not run. {{.Reason}}{{end}}</td><td class="wrap">{{range $index, $feature := .FeatureList}}{{if $index}}, {{end}}{{$feature}}{{end}}</td></tr>{{end}}</tbody></table></div>
+</section>
+{{end}}
+{{end}}
+
+{{define "inventory"}}
+<section class="panel"><div class="table-wrap"><table class="data"><thead><tr><th scope="col">Resource kind</th><th scope="col" class="number">Count</th><th scope="col">Collection</th></tr></thead>
+<tbody>{{range .}}<tr><td>{{.Kind}}</td>{{if .Gap}}<td class="number">Unknown</td><td class="wrap">Not collected: {{text .Gap}}</td>{{else}}<td class="number">{{.Count}}</td><td>Collected</td>{{end}}</tr>{{end}}</tbody></table></div></section>
+{{end}}
+
+{{define "terminal"}}
+<section class="panel"><div class="panel-heading"><p class="secondary">Downloads can contain sensitive cluster metadata.</p><div class="actions"><button id="copy-terminal" class="secondary-button" type="button">Copy</button><button id="download-terminal" class="secondary-button" type="button">Download</button></div></div>
+<pre id="terminal-output" class="terminal" tabindex="0" aria-label="Terminal output">{{.TerminalOutput}}</pre></section>
+{{end}}

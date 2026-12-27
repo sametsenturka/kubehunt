@@ -112,30 +112,28 @@ func TestDashboardRendersInventoryFindingsAndTerminalOutput(t *testing.T) {
 		t.Fatalf("terminal output mismatch:\nactual:\n%s\nexpected:\n%s", actual, expectedTerminal.String())
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/", nil)
-	recorder := httptest.NewRecorder()
-	dashboard.Handler().ServeHTTP(recorder, request)
-
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
-	}
-	body := recorder.Body.String()
-	for _, expected := range []string{
-		"KubeHunt | Security posture",
-		"&lt;script&gt;alert(1)&lt;/script&gt;",
-		"KSCAN-K01-001",
-		"Attack paths",
-		"Deployment/production/payment-api",
-		"ServiceAccount/production/payment-api",
-		"confirmed",
-		"Privileged container",
-		"Pods",
-		">3<",
-		"HIGH KSCAN-K01-001",
-		"Cluster: &lt;script&gt;alert(1)&lt;/script&gt;",
+	var body string
+	var recorder *httptest.ResponseRecorder
+	for path, wanted := range map[string][]string{
+		"/":             {"Security posture | KubeHunt", "&lt;script&gt;alert(1)&lt;/script&gt;"},
+		"/findings":     {"KSCAN-K01-001", "Deployment/production/payment-api", "Privileged container", "High"},
+		"/attack-paths": {"ServiceAccount/production/payment-api", "confirmed"},
+		"/inventory":    {"Pods", ">3<"},
+		"/terminal":     {"HIGH KSCAN-K01-001", "Cluster: &lt;script&gt;alert(1)&lt;/script&gt;"},
 	} {
-		if !strings.Contains(body, expected) {
-			t.Errorf("body does not contain %q:\n%s", expected, body)
+		recorder = httptest.NewRecorder()
+		dashboard.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, body = %s", path, recorder.Code, recorder.Body.String())
+		}
+		body = recorder.Body.String()
+		for _, expected := range wanted {
+			if !strings.Contains(body, expected) {
+				t.Errorf("%s does not contain %q", path, expected)
+			}
+		}
+		if strings.Contains(body, "<script>alert(1)</script>") {
+			t.Fatalf("%s: cluster-controlled HTML was not escaped", path)
 		}
 	}
 	if strings.Contains(body, "<script>alert(1)</script>") {
@@ -251,7 +249,7 @@ func TestDashboardRendersSeparateAIPathsWithoutPersistingAPIKey(t *testing.T) {
 	if strings.Contains(body, "sensitive-key") {
 		t.Fatalf("API key was rendered into dashboard state: %s", body)
 	}
-	if !strings.Contains(body, `data-ai-analyzing="false"`) {
+	if !strings.Contains(body, `data-busy="false"`) {
 		t.Fatalf("AI analysis state was not rendered: %s", body)
 	}
 }
@@ -305,22 +303,13 @@ func TestValidateListenAddressAllowsOnlyLiteralLoopback(t *testing.T) {
 	t.Parallel()
 
 	for _, address := range []string{"127.0.0.1:8080", "[::1]:0"} {
-		if err := validateListenAddress(address); err != nil {
+		if err := validateListen(Options{Listen: address}); err != nil {
 			t.Errorf("validateListenAddress(%q) error = %v", address, err)
 		}
 	}
 	for _, address := range []string{"0.0.0.0:8080", "192.0.2.10:8080", "localhost:8080", "127.0.0.1", "127.0.0.1:70000"} {
-		if err := validateListenAddress(address); err == nil {
+		if err := validateListen(Options{Listen: address}); err == nil {
 			t.Errorf("validateListenAddress(%q) error = nil", address)
 		}
 	}
-}
-
-func runScanSynchronously(dashboard *dashboard) {
-	dashboard.mu.Lock()
-	dashboard.state.Scanning = true
-	dashboard.state.Attempted = true
-	dashboard.state.StartedAt = time.Now().UTC()
-	dashboard.mu.Unlock()
-	dashboard.performScan()
 }

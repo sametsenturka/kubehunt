@@ -1,0 +1,213 @@
+{
+  "schema": 1,
+  "title": "Kubernetes posture",
+  "description": "Which namespaces and controls get worse?",
+  "range": "30d",
+  "compare": true,
+  "variables": [
+    "cluster",
+    "namespace",
+    "team",
+    "severity",
+    "category"
+  ],
+  "widgets": [
+    {
+      "id": "score",
+      "type": "gauge",
+      "title": "Posture score",
+      "x": 0,
+      "y": 0,
+      "width": 3,
+      "height": 4,
+      "metrics": [
+        "score"
+      ],
+      "goal": 90
+    },
+    {
+      "id": "trend",
+      "type": "timeseries",
+      "title": "Posture score over time",
+      "x": 3,
+      "y": 0,
+      "width": 9,
+      "height": 4,
+      "metrics": [
+        "score"
+      ],
+      "changes": true
+    },
+    {
+      "id": "open",
+      "type": "value",
+      "title": "Open posture findings",
+      "x": 0,
+      "y": 4,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "open"
+      ],
+      "query": "source:posture"
+    },
+    {
+      "id": "paths",
+      "type": "value",
+      "title": "Open attack paths",
+      "x": 3,
+      "y": 4,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "open"
+      ],
+      "query": "source:path"
+    },
+    {
+      "id": "objects",
+      "type": "value",
+      "title": "Affected objects",
+      "x": 6,
+      "y": 4,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "objects"
+      ],
+      "query": "source:posture"
+    },
+    {
+      "id": "exposed",
+      "type": "value",
+      "title": "Findings on exposed workloads",
+      "x": 9,
+      "y": 4,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "open"
+      ],
+      "query": "source:posture exposed:yes"
+    },
+    {
+      "id": "severities",
+      "type": "donut",
+      "title": "Posture findings by severity",
+      "x": 0,
+      "y": 6,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "severity"
+      ],
+      "query": "source:posture"
+    },
+    {
+      "id": "categories",
+      "type": "donut",
+      "title": "Posture findings by category",
+      "x": 4,
+      "y": 6,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "category"
+      ],
+      "query": "source:posture"
+    },
+    {
+      "id": "kinds",
+      "type": "donut",
+      "title": "Posture findings by kind of object",
+      "x": 8,
+      "y": 6,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "kind"
+      ],
+      "query": "source:posture"
+    },
+    {
+      "id": "heat",
+      "type": "heatmap",
+      "title": "Namespaces and OWASP categories",
+      "x": 0,
+      "y": 10,
+      "width": 8,
+      "height": 6,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "namespace",
+        "category"
+      ],
+      "query": "source:posture",
+      "limit": 10
+    },
+    {
+      "id": "rules",
+      "type": "toplist",
+      "title": "Rules with the most findings",
+      "x": 8,
+      "y": 10,
+      "width": 4,
+      "height": 6,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "rule"
+      ],
+      "query": "source:posture",
+      "limit": 10
+    },
+    {
+      "id": "growth",
+      "type": "timeseries",
+      "title": "Open findings by category",
+      "x": 0,
+      "y": 16,
+      "width": 6,
+      "height": 5,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "category"
+      ],
+      "query": "source:posture",
+      "display": "line",
+      "limit": 6
+    },
+    {
+      "id": "changes",
+      "type": "changes",
+      "title": "Latest cluster changes",
+      "x": 6,
+      "y": 16,
+      "width": 6,
+      "height": 5
+    },
+    {
+      "id": "coverage",
+      "type": "coverage",
+      "title": "Not assessed",
+      "x": 0,
+      "y": 21,
+      "width": 12,
+      "height": 3
+    }
+  ]
+}

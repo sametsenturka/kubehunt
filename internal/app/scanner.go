@@ -10,8 +10,12 @@ import (
 	graphbuild "github.com/sametsenturka/kubehunt/internal/graph/build"
 	"github.com/sametsenturka/kubehunt/internal/graph/correlate"
 	"github.com/sametsenturka/kubehunt/internal/graph/model"
+	"github.com/sametsenturka/kubehunt/internal/image"
+	"github.com/sametsenturka/kubehunt/internal/insights"
 	kubeclient "github.com/sametsenturka/kubehunt/internal/kube/client"
 	"github.com/sametsenturka/kubehunt/internal/kube/collectors"
+	"github.com/sametsenturka/kubehunt/internal/reach"
+	"github.com/sametsenturka/kubehunt/internal/risk"
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k01"
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k02"
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k03"
@@ -23,6 +27,9 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k09"
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k10"
 	"github.com/sametsenturka/kubehunt/internal/rules/engine"
+	"github.com/sametsenturka/kubehunt/internal/sast"
+	"github.com/sametsenturka/kubehunt/internal/supply"
+	"github.com/sametsenturka/kubehunt/internal/vulndb"
 )
 
 type ScanOptions struct {
@@ -30,6 +37,19 @@ type ScanOptions struct {
 	Context             string
 	Namespaces          []string
 	AllowExecCredential bool
+	// AllowPartial reports resource kinds that cannot be read as coverage gaps.
+	AllowPartial bool
+	Images       ImageOptions
+	// CodePath adds a source code scan when it is set.
+	CodePath string
+}
+
+// ImageOptions controls the optional vulnerability scan.
+type ImageOptions struct {
+	Enabled       bool
+	DatabaseDir   string
+	Offline       bool
+	IgnoreUnfixed bool
 }
 
 type ClusterScanner interface {
@@ -39,6 +59,18 @@ type ClusterScanner interface {
 type RuleEngine interface {
 	Evaluate(context.Context, domain.ClusterState) ([]domain.Finding, error)
 }
+
+// CoverageReporter is implemented by rule engines that can state what they
+// assessed.
+type CoverageReporter interface {
+	Coverage(domain.ClusterState) []domain.CategoryCoverage
+}
+
+// ImageScanner scans images for known vulnerabilities.
+type ImageScanner func(context.Context, ImageOptions, []supply.Request) (*domain.ImageScan, error)
+
+// CodeScanner scans a source tree.
+type CodeScanner func(context.Context, string) (*domain.CodeScan, error)
 
 type GraphBuilder interface {
 	Build(domain.ClusterState, []domain.Finding) (*model.Graph, error)
@@ -54,6 +86,8 @@ type Scanner struct {
 	Rules               RuleEngine
 	GraphBuilder        GraphBuilder
 	Correlator          AttackPathCorrelator
+	Images              ImageScanner
+	Code                CodeScanner
 	Now                 func() time.Time
 	InitializationError error
 }
@@ -75,6 +109,8 @@ func NewScanner() *Scanner {
 		Rules:               ruleEngine,
 		GraphBuilder:        graphbuild.Builder{},
 		Correlator:          correlate.New(),
+		Images:              ScanImages,
+		Code:                sast.Scan,
 		Now:                 time.Now,
 		InitializationError: err,
 	}
@@ -119,7 +155,7 @@ func (scanner *Scanner) Scan(ctx context.Context, options ScanOptions) (domain.S
 		Server:    connection.Server,
 		StartedAt: now().UTC(),
 	}
-	state, err := scanner.Collector.Collect(ctx, connection.Client, metadata, collectors.Scope{Namespaces: options.Namespaces})
+	state, err := scanner.Collector.Collect(ctx, connection.Client, metadata, collectors.Scope{Namespaces: options.Namespaces, AllowPartial: options.AllowPartial})
 	state.Cluster.EndedAt = now().UTC()
 	if err != nil {
 		return domain.ScanResult{State: state}, fmt.Errorf("scan cluster %q: %w", displayClusterName(metadata), err)
@@ -145,7 +181,88 @@ func (scanner *Scanner) Scan(ctx context.Context, options ScanOptions) (domain.S
 		rightKey := findings[right].RuleID + "\x00" + findings[right].Resource.Kind + "\x00" + findings[right].Resource.Namespace + "\x00" + findings[right].Resource.Name + "\x00" + findings[right].Fingerprint
 		return leftKey < rightKey
 	})
-	return domain.ScanResult{State: state, Findings: findings}, nil
+	result := domain.ScanResult{State: state, Findings: findings}
+	if reporter, ok := scanner.Rules.(CoverageReporter); ok {
+		result.Coverage = countCoverage(reporter.Coverage(state), findings)
+	}
+	if result.Network, err = reach.Build(ctx, state); err != nil {
+		return result, fmt.Errorf("scan cluster %q: %w", displayClusterName(metadata), err)
+	}
+	if options.Images.Enabled {
+		if scanner.Images == nil {
+			return result, fmt.Errorf("scan cluster %q: image scanner is nil", displayClusterName(metadata))
+		}
+		if result.Images, err = scanner.Images(ctx, options.Images, supply.Requests(state)); err != nil {
+			return result, fmt.Errorf("scan cluster %q: %w", displayClusterName(metadata), err)
+		}
+	}
+	if options.CodePath != "" {
+		if scanner.Code == nil {
+			return result, fmt.Errorf("scan cluster %q: code scanner is nil", displayClusterName(metadata))
+		}
+		if result.Code, err = scanner.Code(ctx, options.CodePath); err != nil {
+			return result, fmt.Errorf("scan cluster %q: %w", displayClusterName(metadata), err)
+		}
+	}
+	risk.Apply(&result)
+	result.Insights = insights.Analyze(state, result.Network)
+	result.State.Cluster.EndedAt = now().UTC()
+	return result, nil
+}
+
+func countCoverage(coverage []domain.CategoryCoverage, findings []domain.Finding) []domain.CategoryCoverage {
+	for index := range coverage {
+		for _, finding := range findings {
+			if finding.PrimaryOWASP.ID == coverage[index].Category.ID {
+				coverage[index].Findings++
+			}
+		}
+	}
+	return coverage
+}
+
+// ScanImages pulls images from their registries and matches them against the
+// local vulnerability database.
+func ScanImages(ctx context.Context, options ImageOptions, requests []supply.Request) (*domain.ImageScan, error) {
+	return ScanImageSource(ctx, options, image.Registry{}, requests, nil)
+}
+
+// ScanImageSource is ScanImages for another image source.
+func ScanImageSource(ctx context.Context, options ImageOptions, source image.Source, requests []supply.Request, progress func(string)) (*domain.ImageScan, error) {
+	database, err := vulndb.New(options.DatabaseDir)
+	if err != nil {
+		return nil, err
+	}
+	database.Offline, database.Progress = options.Offline, progress
+	return supply.Scanner{Source: source, Database: database, IgnoreUnfixed: options.IgnoreUnfixed}.Scan(ctx, requests)
+}
+
+// RefreshVulnerabilities downloads the vulnerability data that earlier scans
+// used. Without earlier data it does nothing, because the first scan knows best
+// what it needs.
+func RefreshVulnerabilities(ctx context.Context, options ImageOptions) error {
+	database, err := vulndb.New(options.DatabaseDir)
+	if err != nil {
+		return err
+	}
+	ecosystems := database.Downloaded()
+	if len(ecosystems) == 0 {
+		return nil
+	}
+	return database.Update(ctx, ecosystems)
+}
+
+// ContextName is the name that history uses for a cluster without a name of its
+// own. A default context is resolved now, so that another default later does
+// not mix two clusters.
+func ContextName(options ScanOptions) string {
+	if options.Context != "" {
+		return options.Context
+	}
+	if name := kubeclient.CurrentContext(options.Kubeconfig); name != "" {
+		return name
+	}
+	return "current context"
 }
 
 func displayClusterName(metadata domain.ClusterMetadata) string {

@@ -1,0 +1,117 @@
+{{define "paths"}}
+    <section class="panel" aria-label="Path exploration controls">
+      <div class="filters tool-row">
+        <label>Search paths<input id="path-search" type="search" placeholder="Resource, relationship, or title"></label>
+        <label>Source<select id="path-source"><option value="">All sources</option><option value="deterministic">Deterministic</option><option value="ai">AI-assisted</option></select></label>
+        <label>Verification<select id="path-verification"><option value="">All statuses</option><option value="verified">Verified configuration</option><option value="partial">Partially verified</option><option value="unverified">Not verified</option><option value="pending">Not checked</option></select></label>
+      </div>
+      <p id="path-summary" role="status"></p>
+    </section>
+    <section id="attack-paths" class="panel attack-paths-panel" aria-labelledby="attack-paths-heading">
+      <div class="panel-heading">
+        <div><h2 id="attack-paths-heading">Correlated paths</h2><p>Evidence-backed relationships from correlated findings. They indicate opportunity, not proven exploitability.</p></div>
+        <span class="path-count">{{.AttackPathCount}} correlated paths</span>
+      </div>
+      {{if .AttackPaths}}
+      {{if .Verifying}}<p role="status">Checking fresh Kubernetes API data… Results will update automatically.</p>{{end}}
+      <div class="attack-path-graph-list">
+        {{range $index, $path := .AttackPaths}}
+        <article class="attack-path-graph" data-source="deterministic">
+          <header class="attack-path-header">
+            <span class="severity-indicator severity-{{.Severity}}">{{upper .Severity}}</span>
+            <div><strong>{{text .Title}}</strong><small>{{text .RuleID}} · {{text .PrimaryOWASP.ID}}:{{text .PrimaryOWASP.Version}}</small></div>
+          </header>
+          <form method="post" action="/paths/verify" class="verify-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="revision" value="{{$.ScanRevision}}">
+            <input type="hidden" name="path_index" value="{{$index}}">
+            <button type="submit" class="secondary-button" {{if or $.Verifying $.AIAnalyzing $.Scanning}}disabled{{end}}>Verify</button>
+            <span>Recheck this path against current Kubernetes configuration</span>
+          </form>
+          <div class="verification-result" aria-live="polite">
+          {{$check := index $.PathVerifications $index}}{{if $check.CheckedAt}}{{with $check}}
+            {{if .Error}}
+            <div class="verification-banner verification-unverified"><strong>! Not verified</strong><span>The Kubernetes check could not be completed.</span></div>
+            <details><summary>Error details</summary><p>{{text .Error}}</p></details>
+            {{else}}
+            <div class="verification-banner verification-{{verificationClass .Result.Status}}"><strong>{{verificationLabel .Result.Status}}</strong><span>{{if eq .Result.Status "CONFIGURATION_SUPPORTED"}}The fresh scan confirmed this path and its correlation prerequisites.{{else if eq .Result.Status "PARTIAL"}}Some relationships remain, but the complete path could not be verified.{{else}}The fresh scan did not confirm this path.{{end}}</span></div>
+            <details><summary>Step results and evidence</summary><ol class="verification-steps">{{range .Result.Steps}}<li><span class="verification-badge verification-{{verificationClass .Status}}">{{verificationLabel .Status}}</span><p>{{text .From}} → {{text .Relationship}} → {{text .To}}</p><p>{{text .Message}}</p><ul>{{range .Evidence}}<li>{{text .Message}}</li>{{end}}</ul></li>{{end}}</ol></details>
+            {{end}}
+            <p class="verification-note">Last checked: {{.CheckedAt}}. Configuration verification does not prove exploitability.</p>
+          {{end}}{{else}}
+            <span class="verification-badge verification-pending">○ Not checked</span>
+          {{end}}
+          </div>
+          <div class="path-flow" role="img" aria-label="{{text .Title}} attack path">
+            <div class="path-node"><span>{{text .Start.Kind}}</span><strong>{{text .Start.Label}}</strong></div>
+            {{range .Hops}}
+            <div class="path-link"><span class="path-line" aria-hidden="true"></span><span class="path-relationship">{{text .Relationship}}</span>{{if .Confidence}}<small>{{text .Confidence}}</small>{{end}}</div>
+            <div class="path-node"><span>{{text .To.Kind}}</span><strong>{{text .To.Label}}</strong></div>
+            {{end}}
+          </div>
+        </article>
+        {{end}}
+      </div>
+      {{else}}
+      <div class="attack-path-empty"><strong>No correlated attack paths in this scan.</strong><p>This is not a pass result: a path requires every required graph relationship and supporting evidence to be present.</p></div>
+      {{end}}
+    </section>
+
+    <section id="ai-attack-paths" class="panel ai-paths-panel" aria-labelledby="ai-attack-paths-heading">
+      <div class="panel-heading">
+        <div><h2 id="ai-attack-paths-heading">AI-assisted attack paths</h2><p>Optional hypotheses generated from terminal output only. These are not KubeHunt findings.</p></div>
+        {{if .AIAnalyzing}}<span class="ai-status" aria-live="polite">Analysis in progress; this page will update automatically.</span>{{else if .AIPaths}}<span class="ai-status">{{.AIPathCount}} AI-assisted paths</span>{{end}}
+      </div>
+      <details class="provider-setup" {{if not .AIPaths}}open{{end}}><summary>Configure AI provider and generate paths</summary>
+      <div class="ai-notice"><strong>External data egress</strong><p>A bounded excerpt (up to 12 KiB) of terminal output will be sent to the API endpoint you specify. It may contain Kubernetes object names, namespaces, RBAC relationships, and other sensitive metadata. Your API key is used only for this request and is not saved. AI hypotheses are not verified findings.</p></div>
+      <form class="ai-form" method="post" action="/ai/analyze">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label>API base URL<input name="base_url" type="url" placeholder="https://api.openai.com/v1" required></label>
+        <label>Model<input name="model" type="text" placeholder="gpt-4.1-mini" required></label>
+        <label>API key<input name="api_key" type="password" autocomplete="off" required></label>
+        <label class="consent"><input name="data_egress_consent" type="checkbox" value="yes" required>I understand that terminal output will be sent to this provider.</label>
+        <button type="submit" {{if or .AIAnalyzing .Scanning .Verifying}}disabled{{end}}>{{if .AIAnalyzing}}Analyzing{{else}}Generate AI-assisted paths{{end}}</button>
+      </form>
+      </details>
+      {{if .AIError}}<div class="ai-error" role="alert"><strong>AI analysis failed</strong><p>{{text .AIError}}</p></div>{{end}}
+      {{if .AIPaths}}
+      <div class="ai-path-list">
+        {{if .Verifying}}<p role="status">Verifying against fresh Kubernetes API data… This page updates automatically.</p>{{end}}
+        {{range $index, $path := .AIPaths}}
+        <article class="ai-path" data-source="ai">
+          <header><div><strong>{{text .Title}}</strong><small>AI-assisted hypothesis · {{text .Confidence}} confidence</small></div></header>
+          <p>{{text .Summary}}</p>
+          <form method="post" action="/ai/verify" class="verify-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="revision" value="{{$.AIRevision}}">
+            <input type="hidden" name="path_index" value="{{$index}}">
+            <button type="submit" class="secondary-button" {{if or $.Verifying $.AIAnalyzing $.Scanning}}disabled{{end}}>Verify</button>
+            <span>Check current Kubernetes configuration</span>
+          </form>
+          {{with index $.Verifications $index}}
+          <div class="verification-result" aria-live="polite">
+            {{if .Error}}
+            <div class="verification-banner verification-unverified"><strong>! Not verified</strong><span>The Kubernetes check could not be completed.</span></div>
+            <details><summary>Error details</summary><p role="alert">{{text .Error}}</p></details>
+            {{else}}
+            <div class="verification-banner verification-{{verificationClass .Result.Status}}"><strong>{{verificationLabel .Result.Status}}</strong><span>{{if eq .Result.Status "CONFIGURATION_SUPPORTED"}}Configuration relationships for every step were confirmed against Kubernetes API data.{{else if eq .Result.Status "PARTIAL"}}Some steps were confirmed; the full path could not be verified.{{else}}Insufficient evidence was found to verify this path.{{end}}</span></div>
+            <p class="verification-note">This check does not prove exploitability. Last checked: {{.CheckedAt}}</p>
+            <details><summary>Step results and evidence</summary>
+            <ol class="verification-steps">{{range .Result.Steps}}<li><span class="verification-badge verification-{{verificationClass .Status}}">{{verificationLabel .Status}}</span><p>{{text .From}} → {{text .Relationship}} → {{text .To}}</p><p>{{text .Message}}</p><ul>{{range .Evidence}}<li>{{text .Message}}</li>{{end}}</ul></li>{{end}}</ol>
+            </details>
+            {{end}}
+          </div>
+          {{else}}
+          <div class="verification-result"><span class="verification-badge verification-pending">○ Not checked</span></div>
+          {{end}}
+          <div class="path-flow" role="img" aria-label="{{text .Title}} AI-assisted attack path">
+            {{range .Steps}}<div class="path-node"><span>From</span><strong>{{text .From}}</strong></div><div class="path-link"><span class="path-line" aria-hidden="true"></span><span class="path-relationship">{{text .Relationship}}</span><small>AI hypothesis</small></div><div class="path-node"><span>To</span><strong>{{text .To}}</strong></div>{{end}}
+          </div>
+          <div class="ai-path-details"><div><h3>Terminal-output evidence</h3><ul>{{range .Evidence}}<li>{{text .}}</li>{{end}}</ul></div>{{if .Assumptions}}<div><h3>Assumptions</h3><ul>{{range .Assumptions}}<li>{{text .}}</li>{{end}}</ul></div>{{end}}</div>
+        </article>
+        {{end}}
+      </div>
+      {{end}}
+    </section>
+
+{{end}}

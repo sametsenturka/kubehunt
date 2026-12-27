@@ -1,20 +1,109 @@
+{{define "icon"}}<svg class="icon" aria-hidden="true" viewBox="0 0 16 16"><use href="/static/icons.svg#{{.}}"></use></svg>{{end}}
+
 {{define "sidebar"}}
-<aside id="console-sidebar" class="console-sidebar" aria-label="Console navigation">
-  <a class="sidebar-brand" href="/" aria-label="KubeHunt home"><img src="/static/kubernetes-mark.svg" alt="" width="68" height="68"><span class="nav-label">KUBEHUNT</span></a>
-  <div class="sidebar-section">WORKSPACE</div>
-  <nav class="sidebar-nav" aria-label="Main navigation">
-    <a href="/" data-page="overview" title="Overview"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Overview</span></a>
-    <a href="/#findings" data-page="findings" title="Findings"><span class="nav-icon" aria-hidden="true">≡</span><span class="nav-label">Findings</span></a>
-    <a href="/attack-paths" data-page="paths" title="Attack paths"><span class="nav-icon" aria-hidden="true">⑂</span><span class="nav-label">Attack paths</span></a>
-    <a href="/workflows" data-page="workflows" title="AI Workflows"><span class="nav-icon" aria-hidden="true">◇</span><span class="nav-label">AI Workflows</span></a>
+<aside id="console-sidebar" class="sidebar" aria-label="Console navigation">
+  <a class="brand" href="/" aria-label="KubeHunt overview"><img src="/static/kubernetes-mark.svg" alt="" width="28" height="28"><span class="nav-label">KubeHunt</span></a>
+  <nav aria-label="Main navigation">
+    {{range .Navigation}}
+    <h2 class="nav-group nav-label">{{.Name}}</h2>
+    <ul>
+      {{range .Links}}<li><a href="{{.URL}}" title="{{.Label}}" {{if .Active}}aria-current="page"{{end}}>{{template "icon" .Icon}}<span class="nav-label">{{.Label}}</span>{{if .Count}}<span class="nav-count nav-label">{{exact .Count}}</span>{{end}}</a></li>{{end}}
+    </ul>
+    {{end}}
   </nav>
-  <div class="sidebar-section">CLUSTER DATA</div>
-  <nav class="sidebar-nav" aria-label="Cluster data">
-    <a href="/#inventory" data-page="inventory" title="Resource inventory"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Resource inventory</span></a>
-    <a href="/#terminal" data-page="terminal" title="Terminal output"><span class="nav-icon" aria-hidden="true">›_</span><span class="nav-label">Terminal output</span></a>
-  </nav>
-  <div class="sidebar-bottom"><span class="local-indicator" aria-hidden="true"></span><span class="nav-label">Local workspace<small>Read-only Kubernetes access</small></span></div>
+  <p class="sidebar-note nav-label">{{if .Scope}}You see only: {{text .Scope}}.{{else}}Read-only access to Kubernetes. Results stay on this machine.{{end}}</p>
 </aside>
 <button id="sidebar-backdrop" class="sidebar-backdrop" type="button" aria-label="Close navigation" hidden></button>
 {{end}}
-{{define "sidebar-toggle"}}<button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-controls="console-sidebar" aria-expanded="true" aria-label="Collapse navigation" title="Toggle navigation"><span aria-hidden="true">☰</span></button>{{end}}
+
+{{define "topbar"}}
+<header class="topbar">
+  <button id="sidebar-toggle" class="icon-button" type="button" aria-controls="console-sidebar" aria-expanded="true" aria-label="Collapse navigation">{{template "icon" "menu"}}</button>
+  {{if .Clusters}}
+  <button class="secondary-button cluster-button" type="button" popovertarget="cluster-menu" aria-label="Cluster: {{text .ClusterName}}. Change cluster">{{template "icon" "clusters"}}<span class="clip">{{text .ClusterName}}</span>{{template "icon" "down"}}</button>
+  <div id="cluster-menu" class="menu" popover><ul>{{range .Clusters}}<li><a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{text .Name}}</a></li>{{end}}</ul></div>
+  {{end}}
+  <dl class="scope">
+    {{if not .Clusters}}<div><dt>Cluster</dt><dd>{{if .ClusterName}}{{text .ClusterName}}{{else}}Not scanned{{end}}</dd></div>{{end}}
+    {{if .Namespaces}}<div><dt>Namespaces</dt><dd>{{text .Namespaces}}</dd></div>{{end}}
+    <div><dt>{{if .AllClusters}}Oldest scan{{else}}Last scan{{end}}</dt><dd {{if .Stale}}class="stale"{{end}}>{{if .Scanning}}Running now{{else}}{{moment .LastScan}}{{end}}</dd></div>
+    {{if not .NextScan.IsZero}}<div><dt>Next scan</dt><dd>{{moment .NextScan}}</dd></div>{{end}}
+  </dl>
+  <button id="open-commands" class="secondary-button search-button" type="button" hidden>{{template "icon" "search"}}<span>Search</span> <kbd>Ctrl K</kbd></button>
+  <button id="theme-toggle" class="icon-button" type="button" aria-label="Change theme" hidden>{{template "icon" "theme"}}</button>
+  {{if .Accounts}}
+  <button class="icon-button" type="button" popovertarget="person-menu" aria-label="Account of {{text .Person}}">{{template "icon" "users"}}</button>
+  <div id="person-menu" class="menu" popover>
+    <p><strong>{{text .Person}}</strong><span class="hint">{{.Role}}</span></p>
+    <ul><li><a href="/account/password">Change password</a></li></ul>
+    <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="menu-item">Sign out</button></form>
+  </div>
+  {{end}}
+  {{if or .CanScan (and .AllClusters (.Can "scan"))}}
+  <form method="post" action="/scan">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="return" value="{{or .Return .Path}}">
+    <button type="submit" {{if or .Scanning .AIAnalyzing .Verifying}}disabled{{end}}>{{if .Scanning}}Scanning{{else if .AllClusters}}Scan all{{else}}Run scan{{end}}</button>
+  </form>
+  {{end}}
+</header>
+{{end}}
+
+{{define "commands"}}
+<dialog id="commands" class="commands" aria-label="Search KubeHunt">
+  <label for="command-input" class="visually-hidden">Search pages, dashboards, objects, and findings</label>
+  <input id="command-input" type="search" autocomplete="off" maxlength="100" placeholder="Go to a page, dashboard, object, or finding" role="combobox" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list">
+  <div id="command-list" role="listbox" aria-label="Results"></div>
+</dialog>
+{{end}}
+
+{{define "head"}}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="csrf-token" content="{{.CSRFToken}}">
+  <title>{{text .Title}} | KubeHunt</title>
+  <link rel="icon" href="/static/kubernetes-mark.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/chart.css">
+  {{if eq .Page "workflows"}}<link rel="stylesheet" href="/static/workflows.css">{{end}}
+  <script src="/static/theme.js"></script>
+  <script src="/static/console.js" defer></script>
+  <script src="/static/app.js" defer></script>
+  <script src="/static/charts.js" defer></script>
+  {{if eq .Page "findings"}}<script src="/static/search.js" defer></script>{{end}}
+  {{if eq .Page "editor"}}<script src="/static/editor.js" defer></script>{{end}}
+  {{if eq .Page "workflows"}}<script src="/static/workflows.js" defer></script>{{end}}
+{{end}}
+
+{{define "error-page"}}<!doctype html>
+<html lang="en">
+<head>
+{{template "head" .}}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  {{template "sidebar" .}}
+  {{template "topbar" .}}
+  <main id="main" class="page" tabindex="-1">
+    <section class="empty" role="alert">
+      <h1>{{.Title}}</h1>
+      <p>{{text .Content.Message}}</p>
+      <p class="actions centered">{{if .Content.Retry}}<a class="secondary-button" href="{{.Return}}">Try again</a>{{end}}<a class="secondary-button" href="/">Overview</a></p>
+      <p class="hint">Request ID <span class="mono">{{.Content.RequestID}}</span></p>
+    </section>
+  </main>
+  {{template "commands" .}}
+</body>
+</html>
+{{end}}
+
+{{define "no-scan"}}
+<section class="empty"><h2>No completed scan</h2><p>Results appear here after the first successful scan of this cluster.</p></section>
+{{end}}
+
+{{define "choose"}}
+<section class="empty"><h2>Choose a cluster</h2><p>This page shows one cluster at a time.</p>
+  <ul class="choices">{{range .}}<li><a class="secondary-button" href="{{.URL}}">{{text .Name}}</a></li>{{end}}</ul>
+</section>
+{{end}}

@@ -1,275 +1,34 @@
 <!doctype html>
-<html lang="en" data-scanning="{{.Scanning}}" data-ai-analyzing="{{.AIAnalyzing}}" data-verifying="{{.Verifying}}">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KubeHunt | {{if .PathsPage}}Attack paths{{else}}Security posture{{end}}</title>
-  <link rel="stylesheet" href="/static/app.css">
-  <link rel="stylesheet" href="/static/console.css">
-  <script src="/static/console.js" defer></script>
-  <script src="/static/app.js" defer></script>
+{{template "head" .}}
 </head>
-<body>
+<body data-busy="{{or .Scanning .AIAnalyzing .Verifying}}" data-revision="{{.ScanRevision}}">
   <a class="skip-link" href="#main">Skip to content</a>
   {{template "sidebar" .}}
-  <header class="console-header">
-    <div class="header-inner">
-      {{template "sidebar-toggle" .}}
-      <span class="console-location">Security console <span>/ {{if .PathsPage}}Attack paths{{else}}Overview{{end}}</span></span>
-      <span class="console-mode">READ ONLY</span>
-      <form method="post" action="/scan">
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <button type="submit" {{if or .Scanning .AIAnalyzing .Verifying}}disabled{{end}}>{{if .Scanning}}Scanning{{else}}Run scan{{end}}</button>
-      </form>
-    </div>
-  </header>
+  {{template "topbar" .}}
+  <main id="main" class="page page-{{.Page}}" tabindex="-1">
+    <p id="interaction-status" class="notice" role="status" hidden></p>
+    {{if .Done}}<p class="notice notice-done" role="status">{{.Done}}{{with .Undo}} <span class="hint">{{plural .Count "finding"}}</span> <button type="submit" form="undo-form" class="link-button">Undo</button>{{end}}</p>{{if .Undo}}<form id="undo-form" method="post" action="/findings/undo/{{.Undo.ID}}" hidden>{{template "token" .}}<input type="hidden" name="return" value="{{.Return}}"></form>{{end}}{{end}}
+    {{if ne .Page "dashboard"}}<header class="page-heading">
+      <h1>{{text .Title}}</h1>
+      {{if .Description}}<p>{{text .Description}}</p>{{end}}
+    </header>{{end}}
 
-  <main id="main" class="page-shell" tabindex="-1">
-    <p id="interaction-status" role="status" hidden></p>
-    <p class="breadcrumbs"><a href="/">KubeHunt</a> <span>/</span> {{if .PathsPage}}Attack paths{{else}}Security posture{{end}}</p>
-    <section class="page-heading">
-      <div>
-        <h1>{{if .PathsPage}}Attack paths{{else}}Security posture{{end}}</h1>
-        <p>{{if .PathsPage}}Explore deterministic and AI-assisted paths, then verify them against current Kubernetes configuration.{{else}}Review deterministic Kubernetes findings mapped to OWASP Kubernetes Top 10:2025.{{end}}</p>
-        {{if .PathsPage}}<p><a href="#attack-paths">Deterministic paths</a> · <a href="#ai-attack-paths">AI-assisted paths</a> · <a href="/#terminal">Review terminal output</a></p>{{else}}<p><a href="/attack-paths">View all attack paths →</a></p>{{end}}
-      </div>
-      {{if .CompletedAt}}<span class="last-updated">Last attempt: {{.CompletedAt}}</span>{{end}}
-    </section>
-
-    <section class="status status-{{.StatusClass}}" aria-live="polite">
-      <span class="status-icon" aria-hidden="true"></span>
-      <div><strong>{{.StatusLabel}}</strong><span>{{.StatusMessage}}</span></div>
-      {{if .StartedAt}}<span class="status-time">Started: {{.StartedAt}}</span>{{end}}
-    </section>
-
+    {{if .Scanning}}
+    <section class="notice notice-running" aria-live="polite"><strong>Scan in progress</strong><p>{{if .Result}}This page shows the previous scan until the new one is ready.{{else}}Results appear here when the scan completes.{{end}}</p></section>
+    {{end}}
     {{if .Error}}
-    <section class="alert" role="alert">
-      <strong>Latest scan error</strong>
-      <p>{{text .Error}}</p>
-      {{if .HasResult}}<p>The last successful scan remains available below.</p>{{end}}
-    </section>
+    <section class="notice notice-error" role="alert"><strong>The latest scan failed</strong><p>{{text .Error}}</p>{{if .Result}}<p>This page shows the previous successful scan.</p>{{end}}</section>
     {{end}}
-
-    {{if .HasResult}}
-    <div class="workspace-toolbar"><span class="scope-token">cluster:<strong>{{text .ClusterName}}</strong></span><span class="scope-token">namespace:<strong>{{text .NamespaceScope}}</strong></span><span class="scope-token">source:<strong>Kubernetes API</strong></span><span class="snapshot-note">Latest completed snapshot</span></div>
-    {{if not .PathsPage}}
-    <section class="summary-grid" aria-label="Scan summary">
-      <div class="summary-card total-card">
-        <span class="summary-label">Total findings</span>
-        <strong>{{.FindingCount}}</strong>
-        <span class="summary-note">for this scan</span>
-      </div>
-      {{range .Severity}}
-      <div class="summary-card severity-{{.Class}}">
-        <span class="summary-label">{{.Name}}</span>
-        <strong>{{.Count}}</strong>
-        <span class="summary-note">findings</span>
-      </div>
-      {{end}}
-    </section>
-
-    <section class="distribution-panel panel" aria-label="Finding severity distribution"><div><h2>Finding distribution</h2><p>Current snapshot · {{.FindingCount}} findings</p></div><div id="severity-distribution" class="severity-distribution"></div><a href="#findings">Explore findings →</a></section>
-    <section class="panel cluster-panel" aria-labelledby="cluster-heading">
-      <div class="panel-heading"><div><h2 id="cluster-heading">Cluster summary</h2><p>Target and scope for the current scan.</p></div></div>
-      <dl class="cluster-details">
-        <div><dt>Cluster name</dt><dd>{{text .ClusterName}}</dd></div>
-        <div><dt>Context</dt><dd>{{text .Context}}</dd></div>
-        <div><dt>API server</dt><dd>{{text .Server}}</dd></div>
-        <div><dt>Namespace scope</dt><dd>{{text .NamespaceScope}}</dd></div>
-        {{if .Duration}}<div><dt>Scan duration</dt><dd>{{.Duration}}</dd></div>{{end}}
-      </dl>
-    </section>
-
+    {{if and .Stale (not .Scanning)}}
+    <section class="notice notice-warning"><strong>The data is old</strong><p>The last successful scan ended {{moment .LastScan}}, which is more than two intervals of the schedule ago. <a href="/scans">See the scans</a></p></section>
     {{end}}
-    {{if .PathsPage}}
-    <section class="panel" aria-label="Path exploration controls">
-      <p><strong>Cluster:</strong> {{text .ClusterName}} · <strong>Context:</strong> {{text .Context}} · <strong>Scope:</strong> {{text .NamespaceScope}}</p>
-      <div class="filters tool-row">
-        <label>Search paths<input id="path-search" type="search" placeholder="Resource, relationship, or title"></label>
-        <label>Source<select id="path-source"><option value="">All sources</option><option value="deterministic">Deterministic</option><option value="ai">AI-assisted</option></select></label>
-        <label>Verification<select id="path-verification"><option value="">All statuses</option><option value="verified">Verified configuration</option><option value="partial">Partially verified</option><option value="unverified">Not verified</option><option value="pending">Not checked</option></select></label>
-      </div>
-      <p id="path-summary" role="status"></p>
-    </section>
-    <section id="ai-attack-paths" class="panel ai-paths-panel" aria-labelledby="ai-attack-paths-heading">
-      <div class="panel-heading">
-        <div><h2 id="ai-attack-paths-heading">AI-assisted attack paths</h2><p>Optional hypotheses generated from terminal output only. These are not KubeHunt findings.</p></div>
-        {{if .AIAnalyzing}}<span class="ai-status" aria-live="polite">Analysis in progress; this page will update automatically.</span>{{else if .AIPaths}}<span class="ai-status">{{.AIPathCount}} AI-assisted paths</span>{{end}}
-      </div>
-      <details class="provider-setup" {{if not .AIPaths}}open{{end}}><summary>Configure AI provider and generate paths</summary>
-      <div class="ai-notice"><strong>External data egress</strong><p>A bounded excerpt (up to 12 KiB) of terminal output will be sent to the API endpoint you specify. It may contain Kubernetes object names, namespaces, RBAC relationships, and other sensitive metadata. Your API key is used only for this request and is not saved. AI hypotheses are not verified findings.</p></div>
-      <form class="ai-form" method="post" action="/ai/analyze">
-        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-        <label>API base URL<input name="base_url" type="url" placeholder="https://api.openai.com/v1" required></label>
-        <label>Model<input name="model" type="text" placeholder="gpt-4.1-mini" required></label>
-        <label>API key<input name="api_key" type="password" autocomplete="off" required></label>
-        <label class="consent"><input name="data_egress_consent" type="checkbox" value="yes" required>I understand that terminal output will be sent to this provider.</label>
-        <button type="submit" {{if or .AIAnalyzing .Scanning .Verifying}}disabled{{end}}>{{if .AIAnalyzing}}Analyzing{{else}}Generate AI-assisted paths{{end}}</button>
-      </form>
-      </details>
-      {{if .AIError}}<div class="ai-error" role="alert"><strong>AI analysis failed</strong><p>{{text .AIError}}</p></div>{{end}}
-      {{if .AIPaths}}
-      <div class="ai-path-list">
-        {{if .Verifying}}<p role="status">Verifying against fresh Kubernetes API data… This page updates automatically.</p>{{end}}
-        {{range $index, $path := .AIPaths}}
-        <article class="ai-path" data-source="ai">
-          <header><div><strong>{{text .Title}}</strong><small>AI-assisted hypothesis · {{text .Confidence}} confidence</small></div></header>
-          <p>{{text .Summary}}</p>
-          <form method="post" action="/ai/verify" class="verify-form">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <input type="hidden" name="revision" value="{{$.AIRevision}}">
-            <input type="hidden" name="path_index" value="{{$index}}">
-            <button type="submit" class="secondary-button" {{if or $.Verifying $.AIAnalyzing $.Scanning}}disabled{{end}}>Verify</button>
-            <span>Check current Kubernetes configuration</span>
-          </form>
-          {{with index $.Verifications $index}}
-          <div class="verification-result" aria-live="polite">
-            {{if .Error}}
-            <div class="verification-banner verification-unverified"><strong>! Not verified</strong><span>The Kubernetes check could not be completed.</span></div>
-            <details><summary>Error details</summary><p role="alert">{{text .Error}}</p></details>
-            {{else}}
-            <div class="verification-banner verification-{{verificationClass .Result.Status}}"><strong>{{verificationLabel .Result.Status}}</strong><span>{{if eq .Result.Status "CONFIGURATION_SUPPORTED"}}Configuration relationships for every step were confirmed against Kubernetes API data.{{else if eq .Result.Status "PARTIAL"}}Some steps were confirmed; the full path could not be verified.{{else}}Insufficient evidence was found to verify this path.{{end}}</span></div>
-            <p class="verification-note">This check does not prove exploitability. Last checked: {{.CheckedAt}}</p>
-            <details><summary>Step results and evidence</summary>
-            <ol class="verification-steps">{{range .Result.Steps}}<li><span class="verification-badge verification-{{verificationClass .Status}}">{{verificationLabel .Status}}</span><p>{{text .From}} → {{text .Relationship}} → {{text .To}}</p><p>{{text .Message}}</p><ul>{{range .Evidence}}<li>{{text .Message}}</li>{{end}}</ul></li>{{end}}</ol>
-            </details>
-            {{end}}
-          </div>
-          {{else}}
-          <div class="verification-result"><span class="verification-badge verification-pending">○ Not checked</span></div>
-          {{end}}
-          <div class="path-flow" role="img" aria-label="{{text .Title}} AI-assisted attack path">
-            {{range .Steps}}<div class="path-node"><span>From</span><strong>{{text .From}}</strong></div><div class="path-link"><span class="path-line" aria-hidden="true"></span><span class="path-relationship">{{text .Relationship}}</span><small>AI hypothesis</small></div><div class="path-node"><span>To</span><strong>{{text .To}}</strong></div>{{end}}
-          </div>
-          <div class="ai-path-details"><div><h3>Terminal-output evidence</h3><ul>{{range .Evidence}}<li>{{text .}}</li>{{end}}</ul></div>{{if .Assumptions}}<div><h3>Assumptions</h3><ul>{{range .Assumptions}}<li>{{text .}}</li>{{end}}</ul></div>{{end}}</div>
-        </article>
-        {{end}}
-      </div>
-      {{end}}
-    </section>
-
-    <section id="attack-paths" class="panel attack-paths-panel" aria-labelledby="attack-paths-heading">
-      <div class="panel-heading">
-        <div><h2 id="attack-paths-heading">Attack paths</h2><p>Evidence-backed relationships from correlated findings. They indicate opportunity, not proven exploitability.</p></div>
-        <span class="path-count">{{.AttackPathCount}} correlated paths</span>
-      </div>
-      {{if .AttackPaths}}
-      {{if .Verifying}}<p role="status">Checking fresh Kubernetes API data… Results will update automatically.</p>{{end}}
-      <div class="attack-path-graph-list">
-        {{range $index, $path := .AttackPaths}}
-        <article class="attack-path-graph" data-source="deterministic">
-          <header class="attack-path-header">
-            <span class="severity-indicator severity-{{.Severity}}">{{upper .Severity}}</span>
-            <div><strong>{{text .Title}}</strong><small>{{text .RuleID}} · {{text .PrimaryOWASP.ID}}:{{text .PrimaryOWASP.Version}}</small></div>
-          </header>
-          <form method="post" action="/paths/verify" class="verify-form">
-            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <input type="hidden" name="revision" value="{{$.ScanRevision}}">
-            <input type="hidden" name="path_index" value="{{$index}}">
-            <button type="submit" class="secondary-button" {{if or $.Verifying $.AIAnalyzing $.Scanning}}disabled{{end}}>Verify</button>
-            <span>Recheck this path against current Kubernetes configuration</span>
-          </form>
-          <div class="verification-result" aria-live="polite">
-          {{with index $.PathVerifications $index}}
-            {{if .Error}}
-            <div class="verification-banner verification-unverified"><strong>! Not verified</strong><span>The Kubernetes check could not be completed.</span></div>
-            <details><summary>Error details</summary><p>{{text .Error}}</p></details>
-            {{else}}
-            <div class="verification-banner verification-{{verificationClass .Result.Status}}"><strong>{{verificationLabel .Result.Status}}</strong><span>{{if eq .Result.Status "CONFIGURATION_SUPPORTED"}}The fresh scan confirmed this path and its correlation prerequisites.{{else if eq .Result.Status "PARTIAL"}}Some relationships remain, but the complete path could not be verified.{{else}}The fresh scan did not confirm this path.{{end}}</span></div>
-            <details><summary>Step results and evidence</summary><ol class="verification-steps">{{range .Result.Steps}}<li><span class="verification-badge verification-{{verificationClass .Status}}">{{verificationLabel .Status}}</span><p>{{text .From}} → {{text .Relationship}} → {{text .To}}</p><p>{{text .Message}}</p><ul>{{range .Evidence}}<li>{{text .Message}}</li>{{end}}</ul></li>{{end}}</ol></details>
-            {{end}}
-            <p class="verification-note">Last checked: {{.CheckedAt}}. Configuration verification does not prove exploitability.</p>
-          {{else}}
-            <span class="verification-badge verification-pending">○ Not checked</span>
-          {{end}}
-          </div>
-          <div class="path-flow" role="img" aria-label="{{text .Title}} attack path">
-            <div class="path-node"><span>{{text .Start.Kind}}</span><strong>{{text .Start.Label}}</strong></div>
-            {{range .Hops}}
-            <div class="path-link"><span class="path-line" aria-hidden="true"></span><span class="path-relationship">{{text .Relationship}}</span>{{if .Confidence}}<small>{{text .Confidence}}</small>{{end}}</div>
-            <div class="path-node"><span>{{text .To.Kind}}</span><strong>{{text .To.Label}}</strong></div>
-            {{end}}
-          </div>
-        </article>
-        {{end}}
-      </div>
-      {{else}}
-      <div class="attack-path-empty"><strong>No correlated attack paths in this scan.</strong><p>This is not a pass result: a path requires every required graph relationship and supporting evidence to be present.</p></div>
-      {{end}}
-    </section>
-
-    {{else}}
-    <section id="findings" class="panel findings-panel" aria-labelledby="findings-heading">
-      <div class="panel-heading findings-heading">
-        <div><h2 id="findings-heading">Findings</h2><p>Expand a finding to review evidence, remediation, and correlated paths.</p></div>
-        <div class="filters">
-          <label for="finding-search">Findings search</label>
-          <input id="finding-search" type="search" placeholder="Search findings">
-          <label for="severity-filter">Severity</label>
-          <select id="severity-filter">
-            <option value="">All severities</option>
-            <option value="critical">Critical</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-            <option value="info">Info</option>
-          </select>
-        </div>
-      </div>
-      <div class="filters tool-row">
-        <label>Namespace<select id="namespace-filter"><option value="">All namespaces</option></select></label>
-        <label>OWASP category<select id="owasp-filter"><option value="">All categories</option></select></label>
-        <label>Resource kind<select id="kind-filter"><option value="">All kinds</option></select></label>
-        <label>Sort by<select id="finding-sort"><option value="severity">Severity: highest first</option><option value="resource">Resource: A–Z</option></select></label>
-        <label>Page size<select id="page-size"><option>25</option><option>50</option><option>100</option></select></label>
-      </div>
-      <div class="tool-row">
-        <button type="button" class="secondary-button" id="reset-filters">Reset filters</button>
-        <button type="button" class="secondary-button" id="expand-findings">Expand page</button>
-        <button type="button" class="secondary-button" id="collapse-findings">Collapse page</button>
-        <button type="button" class="secondary-button" id="export-findings">Download filtered JSON</button>
-      </div>
-      <p id="filter-summary" class="filter-summary" role="status">Showing {{.FindingCount}} findings</p>
-      <div id="finding-list" class="finding-list">
-        {{range .Findings}}
-        <details class="finding" data-severity="{{.Severity}}" data-namespace="{{text .Resource.Namespace}}" data-kind="{{text .Resource.Kind}}" data-owasp="{{text .PrimaryOWASP.ID}}{{range .RelatedOWASP}} {{text .ID}}{{end}}" data-resource="{{text (resource .Resource)}}" data-rule="{{text .RuleID}}">
-          <summary class="finding-summary">
-            <span class="severity-indicator severity-{{.Severity}}">{{upper .Severity}}</span>
-            <span class="finding-title"><strong>{{text .Title}}</strong><small>{{text .RuleID}}</small></span>
-            <span class="finding-resource">{{text (resource .Resource)}}</span>
-            <span class="finding-owasp">{{text .PrimaryOWASP.ID}}:{{text .PrimaryOWASP.Version}}</span>
-          </summary>
-          <div class="finding-details">
-            <div class="detail-block"><h3>Evidence</h3><ul>{{range .Evidence}}<li>{{text .Message}}</li>{{end}}</ul></div>
-            <div class="detail-block"><h3>Description</h3><p>{{text .Description}}</p></div>
-            <div class="detail-block remediation"><h3>Remediation</h3><p>{{text .Remediation}}</p></div>
-            {{if .RelatedOWASP}}<div class="detail-block"><h3>Related OWASP categories</h3><p>{{range .RelatedOWASP}}<span class="category-tag">{{text .ID}}:{{text .Version}}</span>{{end}}</p></div>{{end}}
-            {{if .AffectedResources}}<div class="detail-block"><h3>Affected resources</h3><ul>{{range .AffectedResources}}<li>{{text (resource .)}}</li>{{end}}</ul></div>{{end}}
-            {{if .AttackPath}}<div class="detail-block"><a href="/attack-paths#attack-paths">View and verify this path on the Attack paths page →</a></div>{{end}}
-            {{if .SupportingFindings}}<div class="detail-block"><h3>Supporting findings</h3><ul>{{range .SupportingFindings}}<li>{{text .RuleID}} — {{text (resource .Resource)}}</li>{{end}}</ul></div>{{end}}
-          </div>
-        </details>
-        {{end}}
-      </div>
-      <p id="empty-filter" class="empty-filter" hidden>No findings match the current filters.</p>
-      <div class="tool-row pagination"><button id="previous-page" class="secondary-button" type="button">Previous page</button><span id="page-label" aria-live="polite"></span><button id="next-page" class="secondary-button" type="button">Next page</button></div>
-    </section>
-
-    <section id="inventory" class="panel" aria-labelledby="inventory-heading">
-      <div class="panel-heading"><div><h2 id="inventory-heading">Resource inventory</h2><p>Objects observed during this scan.</p></div></div>
-      <div class="table-wrap"><table><thead><tr><th scope="col">Resource type</th><th scope="col">Count</th></tr></thead><tbody>{{range .Inventory}}<tr><td>{{text .Kind}}</td><td>{{.Count}}</td></tr>{{end}}</tbody></table></div>
-    </section>
-
-    <section id="terminal" class="panel terminal-panel" aria-labelledby="terminal-heading">
-      <div class="panel-heading"><div><h2 id="terminal-heading">Terminal output</h2><p>Same result rendered by <code>kubehunt scan cluster</code>.</p></div><button id="copy-terminal" class="secondary-button" type="button">Copy</button></div>
-      <button id="download-terminal" class="secondary-button" type="button">Download terminal text</button>
-      <pre id="terminal-output" tabindex="0" aria-label="Scrollable terminal output">{{.TerminalOutput}}</pre>
-    </section>
+    {{if and .Result .Gaps (ne .Page "coverage")}}
+    <section class="notice notice-warning"><strong>Partial scan</strong><p>{{len .Gaps}} resource kinds were not collected, so some checks did not run. <a href="/coverage">See what is missing</a></p></section>
     {{end}}
-    {{else if not .Scanning}}
-    <section class="empty-state"><h2>No completed scan</h2><p>Resolve the error above, then run the scan again.</p></section>
-    {{end}}
+    {{content .}}
   </main>
-  <footer><span>KubeHunt uses passive, read-only Kubernetes API access. No findings does not mean all controls were assessed.</span><p>Keyboard: / focuses search · Escape clears search. Downloads may contain sensitive cluster metadata.</p></footer>
+  {{template "commands" .}}
 </body>
 </html>

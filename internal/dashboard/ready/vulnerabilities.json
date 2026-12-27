@@ -1,0 +1,192 @@
+{
+  "schema": 1,
+  "title": "Vulnerabilities",
+  "description": "Which image update removes the most risk?",
+  "range": "30d",
+  "compare": true,
+  "variables": [
+    "cluster",
+    "namespace",
+    "team",
+    "severity"
+  ],
+  "widgets": [
+    {
+      "id": "open",
+      "type": "value",
+      "title": "Open vulnerabilities",
+      "x": 0,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "open"
+      ],
+      "query": "source:vulnerability"
+    },
+    {
+      "id": "exploited",
+      "type": "value",
+      "title": "Known exploited",
+      "x": 3,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "open"
+      ],
+      "query": "source:vulnerability exploited:yes"
+    },
+    {
+      "id": "fix",
+      "type": "value",
+      "title": "With a fix available",
+      "x": 6,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "open"
+      ],
+      "query": "source:vulnerability fix:yes"
+    },
+    {
+      "id": "time",
+      "type": "value",
+      "title": "Median time to resolve",
+      "x": 9,
+      "y": 0,
+      "width": 3,
+      "height": 2,
+      "metrics": [
+        "time_to_resolve"
+      ],
+      "query": "source:vulnerability"
+    },
+    {
+      "id": "trend",
+      "type": "timeseries",
+      "title": "Open vulnerabilities by severity",
+      "x": 0,
+      "y": 2,
+      "width": 6,
+      "height": 5,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "severity"
+      ],
+      "query": "source:vulnerability",
+      "display": "area"
+    },
+    {
+      "id": "new",
+      "type": "timeseries",
+      "title": "New vulnerabilities",
+      "x": 6,
+      "y": 2,
+      "width": 6,
+      "height": 5,
+      "metrics": [
+        "opened"
+      ],
+      "groups": [
+        "severity"
+      ],
+      "query": "source:vulnerability",
+      "display": "bars"
+    },
+    {
+      "id": "severities",
+      "type": "donut",
+      "title": "Vulnerabilities by severity",
+      "x": 0,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "severity"
+      ],
+      "query": "source:vulnerability"
+    },
+    {
+      "id": "packages",
+      "type": "donut",
+      "title": "Vulnerabilities by package",
+      "x": 4,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "package"
+      ],
+      "query": "source:vulnerability"
+    },
+    {
+      "id": "namespaces",
+      "type": "donut",
+      "title": "Vulnerability risk by namespace",
+      "x": 8,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "risk"
+      ],
+      "groups": [
+        "namespace"
+      ],
+      "query": "source:vulnerability"
+    },
+    {
+      "id": "images",
+      "type": "table",
+      "title": "Images by the risk that a fix removes",
+      "x": 0,
+      "y": 11,
+      "width": 8,
+      "height": 6,
+      "metrics": [
+        "risk",
+        "open",
+        "age_median"
+      ],
+      "groups": [
+        "image"
+      ],
+      "query": "source:vulnerability fix:yes",
+      "limit": 10
+    },
+    {
+      "id": "epss",
+      "type": "distribution",
+      "title": "Probability of exploitation (EPSS)",
+      "x": 8,
+      "y": 11,
+      "width": 4,
+      "height": 6,
+      "groups": [
+        "epss"
+      ],
+      "query": "source:vulnerability"
+    },
+    {
+      "id": "first",
+      "type": "findings",
+      "title": "Fix these first",
+      "x": 0,
+      "y": 17,
+      "width": 12,
+      "height": 5,
+      "query": "source:vulnerability fix:yes (exploited:yes OR epss:>=0.1 OR severity:critical)",
+      "limit": 8
+    }
+  ]
+}

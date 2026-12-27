@@ -1,0 +1,132 @@
+package web
+
+import (
+	"io"
+	"net/http"
+	"slices"
+
+	"github.com/sametsenturka/kubehunt/internal/auth"
+)
+
+// routeTable is the only list of addresses. Each one names the permission that
+// it needs, and each write names the audit action that it records.
+func (console *console) routeTable() []route {
+	const get, post = http.MethodGet, http.MethodPost
+	routes := []route{
+		{get, "/healthz", auth.Public, "", (*visit).handleHealth},
+		{get, "/login", auth.Public, "", (*visit).handleLoginPage},
+		{post, "/login", auth.Public, "session.login", (*visit).handleLogin},
+		{get, "/login/oidc", auth.Public, "", (*visit).handleProviderStart},
+		{get, "/login/callback", auth.Public, "", (*visit).handleProviderAnswer},
+		{post, "/logout", auth.SignedIn, "session.logout", (*visit).handleLogout},
+		{get, "/account/password", auth.SignedIn, "", (*visit).handlePasswordPage},
+		{post, "/account/password", auth.SignedIn, "user.password", (*visit).handleChangePassword},
+
+		{get, "/{$}", auth.View, "", (*visit).handleOverview},
+		{get, "/widgets/{widget}", auth.View, "", (*visit).handleOverviewWidget},
+		{get, "/status.json", auth.View, "", (*visit).handleStatus},
+		{get, "/search.json", auth.View, "", (*visit).handleSearch},
+		{post, "/expected", auth.Triage, "measurement.expect", (*visit).handleMarkExpected},
+
+		{get, "/findings", auth.View, "", (*visit).handleFindings},
+		{get, "/findings.json", auth.View, "", (*visit).handleFindingsJSON},
+		{get, "/findings.csv", auth.View, "", (*visit).handleFindingsCSV},
+		{get, "/findings/suggest", auth.View, "", (*visit).handleSuggest},
+		{post, "/views", auth.View, "view.create", (*visit).handleSaveView},
+		{post, "/views/{id}/delete", auth.View, "view.delete", (*visit).handleDeleteView},
+
+		{get, "/findings/change", auth.Triage, "", (*visit).handleChangePage},
+		{post, "/findings/triage", auth.Triage, "finding.triage", (*visit).handleTriage},
+		{post, "/findings/undo/{id}", auth.Triage, "finding.undo", (*visit).handleUndo},
+		{get, "/inbox", auth.View, "", (*visit).handleInbox},
+
+		{get, "/automation", auth.Configure, "", (*visit).handleAutomation},
+		{post, "/automation", auth.Configure, "automation.create", (*visit).handleSaveRule},
+		{post, "/automation/preview", auth.Configure, "automation.preview", (*visit).handlePreviewRule},
+		{post, "/automation/order", auth.Configure, "automation.order", (*visit).handleOrderRules},
+		{get, "/automation/new", auth.Configure, "", (*visit).handleRule},
+		{get, "/automation/{id}", auth.Configure, "", (*visit).handleRule},
+		{post, "/automation/{id}", auth.Configure, "automation.update", (*visit).handleSaveRule},
+		{post, "/automation/{id}/enable", auth.Configure, "automation.update", (*visit).handleEnableRule},
+		{post, "/automation/{id}/delete", auth.Configure, "automation.delete", (*visit).handleDeleteRule},
+
+		{get, "/targets", auth.View, "", (*visit).handleTargets},
+		{get, "/targets/policy", auth.View, "", (*visit).handlePolicy},
+		{post, "/targets/policy", auth.Configure, "target.policy", (*visit).handleSavePolicy},
+		{post, "/targets/goals", auth.Configure, "target.create", (*visit).handleSaveGoal},
+		{get, "/targets/goals/{id}", auth.View, "", (*visit).handleGoal},
+		{post, "/targets/goals/{id}", auth.Configure, "target.update", (*visit).handleSaveGoal},
+		{post, "/targets/goals/{id}/delete", auth.Configure, "target.delete", (*visit).handleDeleteGoal},
+
+		{get, "/dashboards", auth.View, "", (*visit).handleBoards},
+		{post, "/dashboards", auth.View, "dashboard.create", (*visit).handleCreateBoard},
+		{get, "/dashboards/rotate", auth.View, "", (*visit).handleRotation},
+		{post, "/dashboards/preview", auth.View, "dashboard.preview", (*visit).handlePreview},
+		{post, "/dashboards/widgets", auth.View, "dashboard.update", (*visit).handleAddWidget},
+		{get, "/dashboards/{id}", auth.View, "", (*visit).handleBoard},
+		{post, "/dashboards/{id}", auth.View, "dashboard.update", (*visit).handleSaveBoard},
+		{get, "/dashboards/{id}/edit", auth.View, "", (*visit).handleEditor},
+		{get, "/dashboards/{id}/export", auth.View, "", (*visit).handleExportBoard},
+		{get, "/dashboards/{id}/widgets/{widget}", auth.View, "", (*visit).handleWidget},
+		{post, "/dashboards/{id}/restore", auth.View, "dashboard.restore", (*visit).handleRestoreBoard},
+		{post, "/dashboards/{id}/favorite", auth.View, "dashboard.favorite", (*visit).handleFavorite},
+		{post, "/dashboards/{id}/delete", auth.View, "dashboard.delete", (*visit).handleDeleteBoard},
+
+		{get, "/changes", auth.View, "", (*visit).handleChanges},
+		{get, "/scans", auth.View, "", (*visit).handleScans},
+		{get, "/scans/compare", auth.View, "", (*visit).handleCompareScans},
+		{get, "/scans/{id}", auth.View, "", (*visit).handleScanPage},
+		{post, "/scan", auth.Scan, "scan.start", (*visit).handleScan},
+
+		{post, "/ai/analyze", auth.Scan, "ai.analyze", (*visit).handleAnalyze},
+		{post, "/ai/verify", auth.Scan, "path.verify", (*visit).handleVerify},
+		{post, "/paths/verify", auth.Scan, "path.verify", (*visit).handleVerify},
+		{get, "/workflows", auth.Scan, "", (*visit).handleWorkflows},
+		{get, "/workflows/snapshot", auth.Scan, "", (*visit).handleWorkflowSnapshot},
+		{get, "/workflows/status", auth.Scan, "", (*visit).handleWorkflowStatus},
+		{post, "/workflows/run", auth.Scan, "workflow.run", (*visit).handleWorkflowRun},
+		{post, "/workflows/approve", auth.Scan, "workflow.approve", (*visit).handleWorkflowApprove},
+		{post, "/workflows/cancel", auth.Scan, "workflow.cancel", (*visit).handleWorkflowCancel},
+
+		{get, "/settings/scans", auth.Administer, "", (*visit).handleSchedules},
+		{post, "/settings/scans", auth.Administer, "schedule.create", (*visit).handleCreateSchedule},
+		{post, "/settings/scans/{id}/enable", auth.Administer, "schedule.update", (*visit).handleEnableSchedule},
+		{post, "/settings/scans/{id}/delete", auth.Administer, "schedule.delete", (*visit).handleDeleteSchedule},
+		{get, "/settings/users", auth.Administer, "", (*visit).handleUsers},
+		{post, "/settings/users", auth.Administer, "user.create", (*visit).handleCreateUser},
+		{post, "/settings/users/{id}", auth.Administer, "user.update", (*visit).handleUpdateUser},
+		{post, "/settings/users/{id}/delete", auth.Administer, "user.delete", (*visit).handleDeleteUser},
+		{post, "/settings/users/{id}/sign-out", auth.Administer, "user.sign_out", (*visit).handleSignOutUser},
+		{post, "/settings/users/{id}/password", auth.Administer, "user.password", (*visit).handleResetPassword},
+		{post, "/settings/groups", auth.Administer, "group.create", (*visit).handleAddGroup},
+		{post, "/settings/groups/{id}/delete", auth.Administer, "group.delete", (*visit).handleDeleteGroup},
+		{post, "/settings/teams", auth.Administer, "team.update", (*visit).handleSaveTeam},
+		{post, "/settings/teams/{id}/delete", auth.Administer, "team.delete", (*visit).handleDeleteTeam},
+		{get, "/settings/keys", auth.View, "", (*visit).handleKeys},
+		{post, "/settings/keys", auth.View, "api_key.create", (*visit).handleCreateKey},
+		{post, "/settings/keys/{id}/revoke", auth.View, "api_key.revoke", (*visit).handleRevokeKey},
+		{get, "/settings/audit", auth.Audit, "", (*visit).handleAudit},
+		{get, "/settings/audit.csv", auth.Audit, "", (*visit).handleAuditCSV},
+		{get, "/settings/retention", auth.Administer, "", (*visit).handleRetention},
+		{post, "/settings/retention", auth.Administer, "retention.update", (*visit).handleSaveRetention},
+
+		{get, "/metrics", auth.View, "", (*visit).handleMetrics},
+	}
+	for path := range resultPages {
+		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
+	}
+	for _, item := range slices.Concat(apiRoutes, workRoutes) {
+		item.pattern = apiPrefix + item.pattern
+		if item.method == post {
+			item.handle = once(item.handle)
+		}
+		routes = append(routes, item)
+	}
+	return routes
+}
+
+func (visit *visit) handleHealth() error {
+	visit.w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = io.WriteString(visit.w, "ok\n")
+	return nil
+}

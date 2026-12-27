@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -310,10 +311,7 @@ func cloneFindings(findings []domain.Finding) []domain.Finding {
 		result[index].SupportingFindings = cloneSupportingFindings(finding.SupportingFindings)
 		if finding.RiskScore != nil {
 			riskScore := *finding.RiskScore
-			riskScore.Factors = make(map[string]int, len(finding.RiskScore.Factors))
-			for key, value := range finding.RiskScore.Factors {
-				riskScore.Factors[key] = value
-			}
+			riskScore.Factors = slices.Clone(finding.RiskScore.Factors)
 			result[index].RiskScore = &riskScore
 		}
 	}

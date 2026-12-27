@@ -86,7 +86,7 @@
     $("selection-count").textContent = `${selectedSet.size} selected · ${matches.length} matching (first 200 listed)`;
     matches.slice(0, 200).forEach((f) => { const v = f.value, label = element("label"), input = element("input"); input.type = "checkbox"; input.checked = selectedSet.has(f.index); input.disabled = active;
       input.addEventListener("change", () => { if (input.checked) selectedSet.add(f.index); else selectedSet.delete(f.index); n.selection = [...selectedSet]; changed(); selectionList(); });
-      label.append(input, element("span", `#${f.index} ${v.Severity} ${v.RuleID} · ${v.Resource.Kind}/${v.Resource.Namespace || "cluster"}/${v.Resource.Name}`)); $("selection-list").append(label);
+      label.append(input, element("span", `#${f.index} ${v.severity} ${v.ruleId} · ${v.resource.kind}/${v.resource.namespace || "cluster"}/${v.resource.name}`)); $("selection-list").append(label);
     });
   }
   $("selection-search").addEventListener("input", selectionList);

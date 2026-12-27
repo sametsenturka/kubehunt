@@ -1,45 +1,65 @@
 package web
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
+	"crypto/tls"
 	"embed"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
-	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
-	"unicode"
 
 	"github.com/sametsenturka/kubehunt/internal/ai"
 	"github.com/sametsenturka/kubehunt/internal/app"
-	"github.com/sametsenturka/kubehunt/internal/domain"
-	"github.com/sametsenturka/kubehunt/internal/report/terminal"
-	"github.com/sametsenturka/kubehunt/internal/workflow"
+	"github.com/sametsenturka/kubehunt/internal/auth"
+	"github.com/sametsenturka/kubehunt/internal/schedule"
+	"github.com/sametsenturka/kubehunt/internal/store"
+	"github.com/sametsenturka/kubehunt/internal/work"
 )
 
 const (
 	DefaultListenAddress = "127.0.0.1:8080"
 	shutdownTimeout      = 5 * time.Second
-	maxFormBodyBytes     = 8 << 10
+	dayInterval          = 24 * time.Hour
 )
 
-//go:embed templates/*.html static/*
+//go:embed templates/*.html static/* openapi.json
 var embeddedFiles embed.FS
 
+// Options configures the console.
 type Options struct {
 	Listen string
-	Scan   app.ScanOptions
+	// Scan holds the settings of the only cluster. Clusters replaces it.
+	Scan     app.ScanOptions
+	Clusters []Cluster
+	// Schedule and Timezone repeat the scan of every cluster that has no
+	// schedule of its own. Timezone is also the zone of dates in the console.
+	Schedule, Timezone string
+	// Data is the directory of the database. An empty one keeps the history in
+	// memory only.
+	Data string
+
+	// SignIn turns on accounts. Every address that is not a loopback address
+	// needs it, together with a certificate.
+	SignIn                 bool
+	Certificate, Key       string
+	ExternalURL            string
+	OIDC                   auth.OIDCConfig
+	OIDCGroups             map[string]store.Role
+	DisablePasswordSignIns bool
+}
+
+// Cluster is one cluster that the console scans.
+type Cluster struct {
+	Name               string
+	Scan               app.ScanOptions
+	Schedule, Timezone string
 }
 
 type Server struct {
@@ -65,591 +85,272 @@ func (server *Server) Run(ctx context.Context, options Options) error {
 	if options.Listen == "" {
 		options.Listen = DefaultListenAddress
 	}
-	if err := validateListenAddress(options.Listen); err != nil {
+	if err := server.run(ctx, options); err != nil {
 		return fmt.Errorf("serve: %w", err)
+	}
+	return nil
+}
+
+func (server *Server) run(parent context.Context, options Options) (err error) {
+	if err := validateListen(options); err != nil {
+		return err
+	}
+	zone, err := time.LoadLocation(options.Timezone)
+	if err != nil {
+		return fmt.Errorf("time zone %q is not known", options.Timezone)
+	}
+	database, err := store.Open(parent, options.Data)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, database.Close()) }()
+
+	ctx, stop := context.WithCancel(parent)
+	defer stop()
+	console, err := newConsole(ctx, database, server.Analyzer)
+	if err != nil {
+		return err
+	}
+	console.zone = zone
+	if err := database.InterruptScans(ctx); err != nil {
+		return err
+	}
+	if err := console.configure(server.Scanner, options); err != nil {
+		return err
+	}
+	if options.SignIn {
+		if console.signIn, err = newSignIn(ctx, console, options); err != nil {
+			return err
+		}
+	} else {
+		console.localOnly = true
 	}
 
 	listener, err := net.Listen("tcp", options.Listen)
 	if err != nil {
-		return fmt.Errorf("serve: listen on %q: %w", options.Listen, err)
+		return fmt.Errorf("listen on %q: %w", options.Listen, err)
 	}
 	defer listener.Close()
-
-	dashboard, err := newDashboardWithAnalyzer(ctx, server.Scanner, server.Analyzer, options.Scan)
-	if err != nil {
-		return fmt.Errorf("serve: initialize web dashboard: %w", err)
-	}
-
 	httpServer := &http.Server{
-		Handler:           dashboard.Handler(),
+		Handler:           console.handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
 	}
-	address := listenerURL(listener.Addr())
+	address := listenerURL(listener.Addr(), options.Certificate != "")
 	if _, err := fmt.Fprintf(server.Output, "KubeHunt web dashboard: %s\nPress Ctrl+C to stop.\n", address); err != nil {
-		return fmt.Errorf("serve: print dashboard address: %w", err)
+		return fmt.Errorf("print dashboard address: %w", err)
+	}
+	if database.Path() != "" {
+		fmt.Fprintf(server.Output, "Scan history: %s\n", database.Path())
+	} else {
+		fmt.Fprintln(server.Output, "Scan history is kept in memory and ends with this process.")
 	}
 
-	dashboard.StartScan()
+	console.scans.Go(func() { console.scheduler.Loop(ctx) })
+	console.scans.Go(func() { console.maintain(ctx) })
+	console.scans.Go(func() { console.keepTargets(ctx) })
+	console.firstScans()
 	serveErrors := make(chan error, 1)
 	go func() {
+		if options.Certificate != "" {
+			serveErrors <- httpServer.ServeTLS(listener, options.Certificate, options.Key)
+			return
+		}
 		serveErrors <- httpServer.Serve(listener)
 	}()
 
 	select {
 	case err := <-serveErrors:
+		stop()
+		console.scans.Wait()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("serve: HTTP server: %w", err)
+			return fmt.Errorf("HTTP server: %w", err)
 		}
 		return nil
 	case <-ctx.Done():
-		shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := httpServer.Shutdown(shutdownContext); err != nil {
-			_ = httpServer.Close()
-			return fmt.Errorf("serve: shut down HTTP server: %w", err)
+	}
+	// The scans end first, so that their records are complete.
+	shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := httpServer.Shutdown(shutdownContext); err != nil {
+		_ = httpServer.Close()
+		console.scans.Wait()
+		return fmt.Errorf("shut down HTTP server: %w", err)
+	}
+	console.scans.Wait()
+	if err := <-serveErrors; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("HTTP server: %w", err)
+	}
+	return nil
+}
+
+// validateListen refuses to put a console without protection on a network.
+func validateListen(options Options) error {
+	host, port, err := net.SplitHostPort(options.Listen)
+	if err != nil {
+		return fmt.Errorf("invalid listen address %q: %w", options.Listen, err)
+	}
+	if number, err := strconv.Atoi(port); err != nil || number < 0 || number > 65535 {
+		return fmt.Errorf("listen address %q has an invalid port", options.Listen)
+	}
+	if (options.Certificate == "") != (options.Key == "") {
+		return errors.New("TLS needs both --tls-cert and --tls-key")
+	}
+	if options.ExternalURL != "" {
+		address, err := url.Parse(options.ExternalURL)
+		if err != nil || address.Host == "" || address.Scheme != "https" && address.Scheme != "http" || strings.Trim(address.Path, "/") != "" {
+			return fmt.Errorf("external URL %q must look like https://kubehunt.example.com", options.ExternalURL)
 		}
-		if err := <-serveErrors; err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("serve: HTTP server: %w", err)
+		if address.Scheme == "http" && !loopbackHost(address.Host) {
+			return errors.New("the external URL must use https")
 		}
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
 		return nil
 	}
-}
-
-func validateListenAddress(address string) error {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return fmt.Errorf("invalid listen address %q: %w", address, err)
+	if !options.SignIn {
+		return fmt.Errorf("listen address %q must use a literal loopback IP, unless --auth and TLS are on", options.Listen)
 	}
-	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsLoopback() {
-		return fmt.Errorf("listen address %q must use a literal loopback IP", address)
-	}
-	portNumber, err := strconv.Atoi(port)
-	if err != nil || portNumber < 0 || portNumber > 65535 {
-		return fmt.Errorf("listen address %q has an invalid port", address)
+	if options.Certificate == "" {
+		return fmt.Errorf("listen address %q can be reached from the network, so it needs --tls-cert and --tls-key", options.Listen)
 	}
 	return nil
 }
 
-func listenerURL(address net.Addr) string {
+func listenerURL(address net.Addr, secure bool) string {
+	scheme := "http://"
+	if secure {
+		scheme = "https://"
+	}
 	host, port, err := net.SplitHostPort(address.String())
 	if err != nil {
-		return "http://" + address.String()
+		return scheme + address.String()
 	}
-	return "http://" + net.JoinHostPort(host, port)
+	return scheme + net.JoinHostPort(host, port)
 }
 
-type dashboard struct {
-	rootContext context.Context
-	scanner     app.ClusterScanner
-	scanOptions app.ScanOptions
-	analyzer    ai.Analyzer
-	template    *template.Template
-	static      fs.FS
-	csrfToken   string
-
-	mu             sync.RWMutex
-	state          dashboardState
-	workflowRun    *workflow.Run
-	workflowCancel context.CancelFunc
-}
-
-type dashboardState struct {
-	ScanRevision      uint64
-	PathVerifications map[int]verificationView
-	Verifying         bool
-	AIRevision        uint64
-	Verifications     map[int]verificationView
-	Scanning          bool
-	Attempted         bool
-	Result            *domain.ScanResult
-	TerminalOutput    string
-	AIAnalyzing       bool
-	AIPaths           []ai.AttackPath
-	AIError           string
-	LastError         string
-	StartedAt         time.Time
-	CompletedAt       time.Time
-}
-
-func newDashboard(ctx context.Context, scanner app.ClusterScanner, options app.ScanOptions) (*dashboard, error) {
-	return newDashboardWithAnalyzer(ctx, scanner, ai.NewOpenAICompatibleClient(), options)
-}
-
-func newDashboardWithAnalyzer(ctx context.Context, scanner app.ClusterScanner, analyzer ai.Analyzer, options app.ScanOptions) (*dashboard, error) {
-	if ctx == nil {
-		return nil, fmt.Errorf("context is nil")
+// configure adds the clusters with their history and their schedules.
+func (console *console) configure(scanner app.ClusterScanner, options Options) error {
+	clusters := options.Clusters
+	if len(clusters) == 0 {
+		name := app.ContextName(options.Scan)
+		clusters = []Cluster{{Name: name, Scan: options.Scan}}
 	}
-	if scanner == nil {
-		return nil, fmt.Errorf("scanner is nil")
-	}
-	if analyzer == nil {
-		return nil, fmt.Errorf("AI analyzer is nil")
-	}
-	tmpl, err := template.New("index.html").Funcs(template.FuncMap{
-		"text":              displayText,
-		"upper":             severityLabel,
-		"resource":          resourceLabel,
-		"pathNode":          pathNodeLabel,
-		"verificationLabel": verificationLabel,
-		"verificationClass": verificationClass,
-	}).ParseFS(embeddedFiles, "templates/*.html")
-	if err != nil {
-		return nil, fmt.Errorf("parse dashboard template: %w", err)
-	}
-	staticFiles, err := fs.Sub(embeddedFiles, "static")
-	if err != nil {
-		return nil, fmt.Errorf("load embedded static files: %w", err)
-	}
-	token, err := randomToken()
-	if err != nil {
-		return nil, fmt.Errorf("create CSRF token: %w", err)
-	}
-	return &dashboard{
-		rootContext: ctx,
-		scanner:     scanner,
-		scanOptions: options,
-		analyzer:    analyzer,
-		template:    tmpl,
-		static:      staticFiles,
-		csrfToken:   token,
-	}, nil
-}
-
-func randomToken() (string, error) {
-	value := make([]byte, 32)
-	if _, err := io.ReadFull(rand.Reader, value); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(value), nil
-}
-
-func (dashboard *dashboard) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(dashboard.static))))
-	mux.HandleFunc("/healthz", dashboard.handleHealth)
-	mux.HandleFunc("/scan", dashboard.handleScan)
-	mux.HandleFunc("/ai/analyze", dashboard.handleAIAnalyze)
-	mux.HandleFunc("/ai/verify", dashboard.handleVerify)
-	mux.HandleFunc("/paths/verify", dashboard.handleVerify)
-	mux.HandleFunc("/workflows", dashboard.handleWorkflows)
-	mux.HandleFunc("/workflows/", dashboard.handleWorkflows)
-	mux.HandleFunc("/", dashboard.handleIndex)
-	return securityHeaders(mux)
-}
-
-func (dashboard *dashboard) StartScan() bool {
-	dashboard.mu.Lock()
-	if dashboard.state.Scanning || dashboard.state.AIAnalyzing || dashboard.state.Verifying {
-		dashboard.mu.Unlock()
-		return false
-	}
-	dashboard.state.Scanning = true
-	dashboard.state.ScanRevision++
-	dashboard.state.PathVerifications = nil
-	dashboard.state.Attempted = true
-	dashboard.state.LastError = ""
-	dashboard.state.AIPaths = nil
-	dashboard.state.AIRevision++
-	dashboard.state.Verifications = nil
-	dashboard.state.AIError = ""
-	dashboard.state.AIAnalyzing = false
-	dashboard.state.StartedAt = time.Now().UTC()
-	dashboard.mu.Unlock()
-
-	go dashboard.performScan()
-	return true
-}
-
-func (dashboard *dashboard) StartAIAnalysis(baseURL, model, apiKey string) error {
-	dashboard.mu.Lock()
-	if dashboard.state.Verifying || dashboard.state.Scanning || dashboard.state.Result == nil || dashboard.state.TerminalOutput == "" {
-		dashboard.mu.Unlock()
-		return errors.New("a completed scan is required before AI analysis")
-	}
-	if dashboard.state.AIAnalyzing {
-		dashboard.mu.Unlock()
-		return errors.New("AI analysis is already running")
-	}
-	terminalOutput := dashboard.state.TerminalOutput
-	dashboard.state.AIAnalyzing = true
-	dashboard.state.AIRevision++
-	dashboard.state.Verifications = nil
-	dashboard.state.AIError = ""
-	dashboard.mu.Unlock()
-
-	go dashboard.performAIAnalysis(ai.Request{
-		BaseURL:        baseURL,
-		Model:          model,
-		APIKey:         apiKey,
-		TerminalOutput: terminalOutput,
-	})
-	return nil
-}
-
-func (dashboard *dashboard) performAIAnalysis(request ai.Request) {
-	response, err := dashboard.analyzer.Analyze(dashboard.rootContext, request)
-	dashboard.mu.Lock()
-	defer dashboard.mu.Unlock()
-	dashboard.state.AIAnalyzing = false
-	if err != nil {
-		dashboard.state.AIError = err.Error()
-		return
-	}
-	dashboard.state.AIPaths = response.Paths
-}
-
-func (dashboard *dashboard) performScan() {
-	result, scanErr := dashboard.scanner.Scan(dashboard.rootContext, dashboard.scanOptions)
-	terminalOutput := ""
-	if scanErr == nil {
-		var output bytes.Buffer
-		if err := (terminal.ScanReporter{}).Render(&output, result); err != nil {
-			scanErr = fmt.Errorf("render terminal output: %w", err)
-		} else {
-			terminalOutput = output.String()
+	var schedules []store.Schedule
+	for _, item := range clusters {
+		target, err := console.addTarget(item.Name, scanner, item.Scan)
+		if err != nil {
+			return err
 		}
-	}
-
-	dashboard.mu.Lock()
-	defer dashboard.mu.Unlock()
-	dashboard.state.Scanning = false
-	dashboard.state.CompletedAt = time.Now().UTC()
-	if scanErr != nil {
-		dashboard.state.LastError = scanErr.Error()
-		return
-	}
-	resultCopy := result
-	dashboard.state.Result = &resultCopy
-	dashboard.state.TerminalOutput = terminalOutput
-}
-
-func (dashboard *dashboard) snapshot() dashboardState {
-	dashboard.mu.RLock()
-	defer dashboard.mu.RUnlock()
-	return dashboard.state
-}
-
-func (dashboard *dashboard) handleIndex(writer http.ResponseWriter, request *http.Request) {
-	if request.URL.Path != "/" && request.URL.Path != "/attack-paths" {
-		http.NotFound(writer, request)
-		return
-	}
-	if request.Method != http.MethodGet {
-		writer.Header().Set("Allow", http.MethodGet)
-		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var output bytes.Buffer
-	data := newPageData(dashboard.snapshot(), dashboard.csrfToken)
-	data.PathsPage = request.URL.Path == "/attack-paths"
-	if err := dashboard.template.ExecuteTemplate(&output, "index.html", data); err != nil {
-		http.Error(writer, "render dashboard", http.StatusInternalServerError)
-		return
-	}
-	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = writer.Write(output.Bytes())
-}
-
-func (dashboard *dashboard) handleHealth(writer http.ResponseWriter, request *http.Request) {
-	if request.URL.Path != "/healthz" {
-		http.NotFound(writer, request)
-		return
-	}
-	if request.Method != http.MethodGet {
-		writer.Header().Set("Allow", http.MethodGet)
-		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = io.WriteString(writer, "ok\n")
-}
-
-func (dashboard *dashboard) handleScan(writer http.ResponseWriter, request *http.Request) {
-	if request.URL.Path != "/scan" {
-		http.NotFound(writer, request)
-		return
-	}
-	if request.Method != http.MethodPost {
-		writer.Header().Set("Allow", http.MethodPost)
-		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	request.Body = http.MaxBytesReader(writer, request.Body, maxFormBodyBytes)
-	if err := request.ParseForm(); err != nil {
-		http.Error(writer, "invalid form", http.StatusBadRequest)
-		return
-	}
-	providedToken := request.PostForm.Get("csrf_token")
-	if subtle.ConstantTimeCompare([]byte(providedToken), []byte(dashboard.csrfToken)) != 1 {
-		http.Error(writer, "invalid request token", http.StatusForbidden)
-		return
-	}
-	dashboard.StartScan()
-	http.Redirect(writer, request, "/", http.StatusSeeOther)
-}
-
-func (dashboard *dashboard) handleAIAnalyze(writer http.ResponseWriter, request *http.Request) {
-	if request.URL.Path != "/ai/analyze" {
-		http.NotFound(writer, request)
-		return
-	}
-	if request.Method != http.MethodPost {
-		writer.Header().Set("Allow", http.MethodPost)
-		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	request.Body = http.MaxBytesReader(writer, request.Body, maxFormBodyBytes)
-	if err := request.ParseForm(); err != nil {
-		http.Error(writer, "invalid form", http.StatusBadRequest)
-		return
-	}
-	providedToken := request.PostForm.Get("csrf_token")
-	if subtle.ConstantTimeCompare([]byte(providedToken), []byte(dashboard.csrfToken)) != 1 {
-		http.Error(writer, "invalid request token", http.StatusForbidden)
-		return
-	}
-	if request.PostForm.Get("data_egress_consent") != "yes" {
-		http.Error(writer, "terminal-output data egress consent is required", http.StatusBadRequest)
-		return
-	}
-	if err := dashboard.StartAIAnalysis(request.PostForm.Get("base_url"), request.PostForm.Get("model"), request.PostForm.Get("api_key")); err != nil {
-		http.Error(writer, err.Error(), http.StatusConflict)
-		return
-	}
-	http.Redirect(writer, request, "/attack-paths#ai-attack-paths", http.StatusSeeOther)
-}
-
-func securityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		writer.Header().Set("Cache-Control", "no-store")
-		writer.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'")
-		writer.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
-		writer.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		writer.Header().Set("Referrer-Policy", "no-referrer")
-		writer.Header().Set("X-Content-Type-Options", "nosniff")
-		writer.Header().Set("X-Frame-Options", "DENY")
-		next.ServeHTTP(writer, request)
-	})
-}
-
-type pageData struct {
-	PathsPage         bool
-	ScanRevision      uint64
-	PathVerifications map[int]verificationView
-	Verifying         bool
-	AIRevision        uint64
-	Verifications     map[int]verificationView
-	StatusClass       string
-	StatusLabel       string
-	StatusMessage     string
-	Scanning          bool
-	HasResult         bool
-	CSRFToken         string
-	Error             string
-	ClusterName       string
-	Context           string
-	Server            string
-	NamespaceScope    string
-	StartedAt         string
-	CompletedAt       string
-	Duration          string
-	Inventory         []inventoryItem
-	Severity          []severityItem
-	Findings          []domain.Finding
-	FindingCount      int
-	AttackPaths       []attackPathView
-	AttackPathCount   int
-	AIAnalyzing       bool
-	AIPaths           []ai.AttackPath
-	AIPathCount       int
-	AIError           string
-	TerminalOutput    string
-}
-
-// attackPathView is a presentation-only projection of a correlated finding.
-// It does not traverse the graph or infer any additional relationship.
-type attackPathView struct {
-	RuleID       string
-	Title        string
-	Severity     domain.Severity
-	PrimaryOWASP domain.OWASPCategory
-	Start        attackPathNodeView
-	Hops         []attackPathHopView
-}
-
-type attackPathNodeView struct {
-	Kind  string
-	Label string
-}
-
-type attackPathHopView struct {
-	Relationship string
-	Confidence   string
-	To           attackPathNodeView
-}
-
-type inventoryItem struct {
-	Kind  string
-	Count int
-}
-
-type severityItem struct {
-	Name  string
-	Class string
-	Count int
-}
-
-func newPageData(state dashboardState, csrfToken string) pageData {
-	data := pageData{
-		StatusClass:   "waiting",
-		StatusLabel:   "Waiting",
-		StatusMessage: "The first cluster scan has not started.",
-		Scanning:      state.Scanning,
-		CSRFToken:     csrfToken,
-		Error:         state.LastError,
-		StartedAt:     formatTime(state.StartedAt),
-		CompletedAt:   formatTime(state.CompletedAt),
-	}
-	if state.Scanning {
-		data.StatusClass = "running"
-		data.StatusLabel = "Scanning"
-		data.StatusMessage = "Collecting cluster state and evaluating deterministic rules."
-	} else if state.LastError != "" {
-		data.StatusClass = "failed"
-		data.StatusLabel = "Scan failed"
-		data.StatusMessage = "The latest scan did not complete."
-	} else if state.Result != nil {
-		data.StatusClass = "ready"
-		data.StatusLabel = "Ready"
-		data.StatusMessage = "The latest scan completed successfully."
-	}
-	if state.Result == nil {
-		return data
-	}
-
-	result := state.Result
-	data.HasResult = true
-	data.ClusterName = result.State.Cluster.Name
-	if data.ClusterName == "" {
-		data.ClusterName = result.State.Cluster.Context
-	}
-	data.Context = result.State.Cluster.Context
-	data.Server = serverHostname(result.State.Cluster.Server)
-	data.NamespaceScope = "all namespaces"
-	if len(result.State.Cluster.NamespaceScope) > 0 {
-		data.NamespaceScope = strings.Join(result.State.Cluster.NamespaceScope, ", ")
-	}
-	data.Findings = result.Findings
-	data.FindingCount = len(result.Findings)
-	data.AttackPaths = attackPathViews(result.Findings)
-	data.AttackPathCount = len(data.AttackPaths)
-	data.TerminalOutput = state.TerminalOutput
-	data.AIAnalyzing = state.AIAnalyzing
-	data.AIPaths = state.AIPaths
-	data.AIPathCount = len(state.AIPaths)
-	data.AIError = state.AIError
-	data.Verifying = state.Verifying
-	data.AIRevision = state.AIRevision
-	data.Verifications = state.Verifications
-	data.ScanRevision = state.ScanRevision
-	data.PathVerifications = state.PathVerifications
-	for _, kind := range domain.InventoryKinds {
-		data.Inventory = append(data.Inventory, inventoryItem{Kind: string(kind), Count: result.State.Count(kind)})
-	}
-	counts := map[domain.Severity]int{}
-	for _, finding := range result.Findings {
-		counts[finding.Severity]++
-	}
-	for _, severity := range []domain.Severity{domain.SeverityCritical, domain.SeverityHigh, domain.SeverityMedium, domain.SeverityLow, domain.SeverityInfo} {
-		data.Severity = append(data.Severity, severityItem{Name: strings.ToUpper(string(severity)), Class: string(severity), Count: counts[severity]})
-	}
-	if !result.State.Cluster.StartedAt.IsZero() && !result.State.Cluster.EndedAt.IsZero() {
-		data.Duration = result.State.Cluster.EndedAt.Sub(result.State.Cluster.StartedAt).Round(time.Millisecond).String()
-	}
-	return data
-}
-
-func attackPathViews(findings []domain.Finding) []attackPathView {
-	views := make([]attackPathView, 0)
-	for _, finding := range findings {
-		if len(finding.AttackPath) == 0 {
+		if err := target.restore(console.root); err != nil {
+			return fmt.Errorf("load the last scan of %q: %w", item.Name, err)
+		}
+		text, zone := item.Schedule, item.Timezone
+		if text == "" {
+			text = options.Schedule
+		}
+		if zone == "" {
+			zone = options.Timezone
+		}
+		if text == "" {
 			continue
 		}
-		view := attackPathView{
-			RuleID:       finding.RuleID,
-			Title:        finding.Title,
-			Severity:     finding.Severity,
-			PrimaryOWASP: finding.PrimaryOWASP,
-			Start:        attackPathNodeViewFrom(finding.AttackPath[0].From),
-			Hops:         make([]attackPathHopView, 0, len(finding.AttackPath)),
+		expression, err := schedule.Parse(text, zone)
+		if err != nil {
+			return fmt.Errorf("schedule of %q: %w", item.Name, err)
 		}
-		for _, step := range finding.AttackPath {
-			view.Hops = append(view.Hops, attackPathHopView{
-				Relationship: step.Relationship,
-				Confidence:   step.Confidence,
-				To:           attackPathNodeViewFrom(step.To),
-			})
-		}
-		views = append(views, view)
+		schedules = append(schedules, store.Schedule{
+			Target: item.Name, Expression: text, Timezone: zone, Namespaces: item.Scan.Namespaces, Images: item.Scan.Images.Enabled, Code: item.Scan.CodePath != "",
+			NextRun: console.scheduler.Plan(expression, console.now()),
+		})
 	}
-	return views
+	return console.database.Write(console.root, func(tx *store.Tx) error { return tx.ReplaceManagedSchedules(schedules) })
 }
 
-func attackPathNodeViewFrom(node domain.AttackPathNode) attackPathNodeView {
-	return attackPathNodeView{Kind: node.Kind, Label: pathNodeLabel(node)}
-}
-
-func formatTime(value time.Time) string {
-	if value.IsZero() {
-		return ""
-	}
-	return value.UTC().Format(time.RFC3339)
-}
-
-func serverHostname(server string) string {
-	parsed, err := url.Parse(server)
+// firstScans scans every cluster without fresh data, so the console is useful
+// right after the start.
+func (console *console) firstScans() {
+	schedules, err := console.database.Schedules(console.root)
 	if err != nil {
-		return ""
+		slog.Error("cannot read the schedules", "error", err)
 	}
-	return parsed.Hostname()
-}
-
-func displayText(value string) string {
-	return strings.Map(func(character rune) rune {
-		if unicode.IsControl(character) && character != '\n' && character != '\t' {
-			return -1
+	for _, target := range console.targets {
+		health := console.health(target.name, target.snapshot().CompletedAt, schedules)
+		if health.Scheduled && !health.Stale && target.snapshot().Result != nil {
+			continue
 		}
-		return character
-	}, value)
+		target.StartScan()
+	}
 }
 
-func severityLabel(value domain.Severity) string {
-	return strings.ToUpper(string(value))
+// maintain removes old records and refreshes the vulnerability data once a day.
+func (console *console) maintain(ctx context.Context) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	var expired time.Time
+	refreshed := console.database.Now()
+	for {
+		now := console.database.Now()
+		if now.Sub(expired) >= dayInterval {
+			if err := console.database.Expire(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("cannot remove old records", "error", err)
+			}
+			expired = now
+		}
+		if now.Sub(refreshed) >= dayInterval {
+			console.refreshVulnerabilities(ctx)
+			refreshed = now
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
-func resourceLabel(resource domain.ResourceReference) string {
-	if resource.Namespace != "" {
-		return resource.Kind + "/" + resource.Namespace + "/" + resource.Name
+// keepTargets ends mutes and moves targets when their time comes. It first gives
+// a target to findings that an older version recorded.
+func (console *console) keepTargets(ctx context.Context) {
+	if err := console.database.Write(ctx, work.Refresh); err != nil && ctx.Err() == nil {
+		slog.Error("cannot apply the rules and targets", "error", err)
 	}
-	return resource.Kind + "/" + resource.Name
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		if err := console.database.Write(ctx, func(tx *store.Tx) error {
+			_, err := work.Advance(tx)
+			return err
+		}); err != nil && ctx.Err() == nil {
+			slog.Error("cannot update mutes and targets", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
-func pathNodeLabel(node domain.AttackPathNode) string {
-	if node.Resource != nil {
-		return resourceLabel(*node.Resource)
+func (console *console) refreshVulnerabilities(ctx context.Context) {
+	directories := map[string]bool{}
+	for _, target := range console.targets {
+		options := target.scanOptions.Images
+		if !options.Enabled || options.Offline || directories[options.DatabaseDir] {
+			continue
+		}
+		directories[options.DatabaseDir] = true
+		if err := app.RefreshVulnerabilities(ctx, options); err != nil && ctx.Err() == nil {
+			slog.Error("cannot refresh the vulnerability data", "error", err)
+			if err := console.database.Write(ctx, func(tx *store.Tx) error {
+				return tx.AddSystemEvent(store.SystemEvent{Type: "vulnerabilities.stale", Level: "warning", Subject: "vulnerability data", Message: "The daily download of vulnerability data failed. Scans use the older data and show its date. " + err.Error()})
+			}); err != nil {
+				slog.Error("cannot record a system event", "error", err)
+			}
+		}
 	}
-	name := node.Attributes["resource"]
-	if name == "" {
-		name = node.Attributes["url"]
-	}
-	if name == "" {
-		return node.Kind
-	}
-	return node.Kind + "/" + name
 }

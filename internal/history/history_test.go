@@ -1,0 +1,369 @@
+package history
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/store"
+	"github.com/sametsenturka/kubehunt/internal/work"
+)
+
+type clock struct{ now time.Time }
+
+func (clock *clock) advance(duration time.Duration) { clock.now = clock.now.Add(duration) }
+
+func open(t *testing.T, dir string) (*store.Store, *clock) {
+	t.Helper()
+	database, err := store.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	clock := &clock{time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)}
+	database.Now = func() time.Time { return clock.now }
+	return database, clock
+}
+
+func scan(t *testing.T, database *store.Store, result domain.ScanResult) store.Scan {
+	t.Helper()
+	recorded, err := Record(t.Context(), database, begin(t, database), result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return recorded
+}
+
+func begin(t *testing.T, database *store.Store) int64 {
+	t.Helper()
+	var id int64
+	if err := database.Write(t.Context(), func(tx *store.Tx) (err error) {
+		id, err = tx.StartScan(store.Scan{Target: "prod", Trigger: "manual", Actor: "test"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func finding(rule, namespace, name string) domain.Finding {
+	return domain.Finding{
+		RuleID: rule, Title: rule, Severity: domain.SeverityHigh, PrimaryOWASP: domain.OWASPCategory{ID: rule[6:9]},
+		Resource: domain.ResourceReference{Kind: "Deployment", Namespace: namespace, Name: name, UID: "uid-1"},
+		Evidence: []domain.Evidence{{Field: "spec.containers[name=app].securityContext", Value: "true"}},
+	}
+}
+
+func result(findings ...domain.Finding) domain.ScanResult {
+	return domain.ScanResult{
+		State: domain.ClusterState{
+			Cluster:    domain.ClusterMetadata{Name: "prod", Context: "prod", Server: "https://prod.test"},
+			Namespaces: []domain.Namespace{{Metadata: domain.Metadata{Name: "kube-system", UID: "cluster-uid"}}, {Metadata: domain.Metadata{Name: "shop", Labels: map[string]string{"team": "store"}}}},
+		},
+		Findings: findings,
+		Coverage: []domain.CategoryCoverage{
+			{Rules: []domain.RuleCoverage{{RuleID: "KSCAN-K01-001", Severity: domain.SeverityHigh, Status: domain.CoverageEvaluated}}},
+			{Rules: []domain.RuleCoverage{{RuleID: "KSCAN-K02-001", Severity: domain.SeverityHigh, Status: domain.CoverageEvaluated, CrossNamespace: true}}},
+			{Rules: []domain.RuleCoverage{{RuleID: "KSCAN-K05-001", Severity: domain.SeverityHigh, Status: domain.CoverageEvaluated}}},
+		},
+	}
+}
+
+func findings(t *testing.T, database *store.Store) map[string]store.Finding {
+	t.Helper()
+	found := map[string]store.Finding{}
+	if err := database.Write(t.Context(), func(tx *store.Tx) error {
+		clusters, err := tx.Clusters()
+		if err != nil {
+			return err
+		}
+		for _, cluster := range clusters {
+			items, err := tx.ClusterFindings(cluster.ID)
+			if err != nil {
+				return err
+			}
+			for _, item := range items {
+				found[item.Rule+" "+item.Object] = item
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+func eventTypes(t *testing.T, database *store.Store, id string) []string {
+	t.Helper()
+	events, err := database.FindingEvents(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types []string
+	for _, event := range events {
+		types = append(types, event.Type)
+	}
+	return types
+}
+
+func TestFindingComesBackAsTheSameRecord(t *testing.T) {
+	database, clock := open(t, "")
+	privileged := finding("KSCAN-K01-001", "shop", "web")
+	first := scan(t, database, result(privileged))
+	started := clock.now
+	clock.advance(time.Hour)
+	if second := scan(t, database, result()); second.Resolved != 1 || second.Open != 0 {
+		t.Fatalf("second scan = %+v", second)
+	}
+	clock.advance(time.Hour)
+	privileged.Resource.UID = "uid-2" // The workload was created again.
+	privileged.Evidence[0].Value = "changed"
+	privileged.Severity = domain.SeverityCritical
+	third := scan(t, database, result(privileged))
+
+	found := findings(t, database)
+	if len(found) != 1 {
+		t.Fatalf("records = %v, want one", found)
+	}
+	item := found["KSCAN-K01-001 Deployment/shop/web"]
+	if item.Reopened != 1 || !item.FirstSeen.Equal(started) || item.State != store.StateOpen || !item.ResolvedAt.IsZero() || item.Team != "store" {
+		t.Errorf("finding = %+v", item)
+	}
+	if want := []string{"opened", "resolved", "reopened", "severity_changed", "due"}; !reflect.DeepEqual(eventTypes(t, database, item.ID), want) {
+		t.Errorf("events = %v, want %v", eventTypes(t, database, item.ID), want)
+	}
+	if first.Rules != 3 || first.Score == nil || *first.Score != 66 {
+		t.Errorf("posture = %d rules, score %v", first.Rules, first.Score)
+	}
+	if first.Opened != 1 || first.High != 1 || third.Reopened != 1 || third.Opened != 0 || third.Critical != 1 {
+		t.Errorf("first = %+v, third = %+v", first, third)
+	}
+}
+
+// TestDoneIsCheckedByTheNextScan covers the words of a person against what the
+// scanner sees.
+func TestDoneIsCheckedByTheNextScan(t *testing.T) {
+	database, clock := open(t, "")
+	problem := finding("KSCAN-K01-001", "shop", "web")
+	scan(t, database, result(problem))
+	id := findings(t, database)["KSCAN-K01-001 Deployment/shop/web"].ID
+	set := func(status string) {
+		t.Helper()
+		if err := database.Write(t.Context(), func(tx *store.Tx) error {
+			_, err := work.Apply(tx, work.Person{Name: "ada", Access: store.Everything}, []string{id}, work.Change{Status: &status})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() store.Finding { return findings(t, database)["KSCAN-K01-001 Deployment/shop/web"] }
+	clock.advance(time.Hour)
+	running := begin(t, database)
+	clock.advance(time.Minute)
+	set("done")
+	clock.advance(time.Minute)
+	if _, err := Record(t.Context(), database, running, result(problem)); err != nil {
+		t.Fatal(err)
+	}
+	if item := read(); item.Status != "done" || item.NotFixed {
+		t.Errorf("a scan that began before the fix undid it: %+v", item.Triage)
+	}
+	clock.advance(time.Hour)
+	scan(t, database, result(problem))
+	if item := read(); item.Status != "investigating" || !item.NotFixed || !slices.Contains(eventTypes(t, database, id), work.EventNotFixed) {
+		t.Errorf("a finding that is still there = %+v", item.Triage)
+	}
+	clock.advance(time.Hour)
+	set("fixing")
+	if read().NotFixed {
+		t.Error("the warning stays after a new status")
+	}
+	due := read().DueAt
+	clock.advance(time.Hour)
+	scan(t, database, result())
+	clock.advance(time.Hour)
+	scan(t, database, result(problem))
+	if item := read(); item.Status != "new" || !item.DueAt.After(due) {
+		t.Errorf("a finding that came back = %+v", item.Triage)
+	}
+}
+
+func TestMissingPermissionDoesNotResolveFindings(t *testing.T) {
+	database, _ := open(t, "")
+	scan(t, database, result(finding("KSCAN-K05-001", "shop", "web")))
+	blind := result()
+	blind.State.Gaps = []domain.CollectionGap{{Kind: domain.KindNetworkPolicies, Reason: "forbidden"}}
+	blind.Coverage[2].Rules[0].Status = domain.CoverageNotAssessed
+	recorded := scan(t, database, blind)
+	item := findings(t, database)["KSCAN-K05-001 Deployment/shop/web"]
+	if item.State != store.StateNotObserved || !item.Open() || recorded.Resolved != 0 || recorded.Open != 1 || recorded.NotObserved != 1 {
+		t.Fatalf("finding = %+v, scan = %+v", item, recorded)
+	}
+	if scan(t, database, result()).Resolved != 1 {
+		t.Error("a complete scan did not resolve the finding")
+	}
+}
+
+func TestScansOnlyCloseFindingsInTheirScope(t *testing.T) {
+	everything := result(finding("KSCAN-K01-001", "shop", "web"), finding("KSCAN-K01-001", "bank", "api"), finding("KSCAN-K02-001", "shop", "account"), finding("KSCAN-K01-001", "", "cluster-object"))
+	database, _ := open(t, "")
+	scan(t, database, everything)
+	narrow := result()
+	narrow.State.Cluster.NamespaceScope = []string{"shop"}
+	if recorded := scan(t, database, narrow); recorded.Resolved != 1 || recorded.Open != 3 {
+		t.Fatalf("scan of one namespace = %+v", recorded)
+	}
+	found := findings(t, database)
+	for name, state := range map[string]string{
+		"KSCAN-K01-001 Deployment/shop/web":       store.StateResolved,
+		"KSCAN-K01-001 Deployment/bank/api":       store.StateOpen,
+		"KSCAN-K02-001 Deployment/shop/account":   store.StateOpen, // A binding in another namespace can still exist.
+		"KSCAN-K01-001 Deployment/cluster-object": store.StateOpen,
+	} {
+		if found[name].State != state {
+			t.Errorf("%s is %q, want %q", name, found[name].State, state)
+		}
+	}
+}
+
+func TestListPositionsAndRepeatedResultsAreOneFinding(t *testing.T) {
+	database, _ := open(t, "")
+	left, right := finding("KSCAN-K05-001", "shop", "policy"), finding("KSCAN-K05-001", "shop", "policy")
+	left.Evidence[0].Field, right.Evidence[0].Field = "spec.egress[index=0].to", "spec.egress[index=3].to"
+	right.Severity = domain.SeverityCritical
+	if recorded := scan(t, database, result(left, right)); recorded.Open != 1 || recorded.Critical != 1 {
+		t.Fatalf("scan = %+v", recorded)
+	}
+	moved := left
+	moved.Evidence = []domain.Evidence{{Field: "spec.egress[index=7].to"}}
+	if recorded := scan(t, database, result(moved)); recorded.Opened != 0 || recorded.Resolved != 0 {
+		t.Fatalf("a reordered list changed the identity: %+v", recorded)
+	}
+}
+
+func TestVulnerabilitiesAndCodeFollowTheirOwnModules(t *testing.T) {
+	database, _ := open(t, "")
+	workload := func(namespace string) domain.ResourceReference {
+		return domain.ResourceReference{Kind: "Deployment", Namespace: namespace, Name: "web"}
+	}
+	images := func(tag string, items ...domain.Vulnerability) *domain.ImageScan {
+		return &domain.ImageScan{Images: []domain.ImageReport{{Reference: "registry.test:5000/web:" + tag, Workloads: []domain.ResourceReference{workload("shop"), workload("bank")}, Vulnerabilities: items}}}
+	}
+	cve := domain.Vulnerability{ID: "CVE-2026-1", Severity: domain.SeverityCritical, Package: "openssl", KnownExploited: true, Priority: 90}
+	full := result()
+	full.Images = images("1", cve)
+	full.Code = &domain.CodeScan{Root: "/src", Findings: []domain.CodeFinding{{Fingerprint: "f1", RuleID: "KSCAN-GO-001", Severity: domain.SeverityHigh, Path: "a.go"}, {Fingerprint: "f2", RuleID: "KSCAN-GO-001", Severity: domain.SeverityHigh, Path: "b.go"}}}
+	if recorded := scan(t, database, full); recorded.Open != 4 || recorded.Exploited != 2 {
+		t.Fatalf("scan = %+v", recorded)
+	}
+	if recorded := scan(t, database, result()); recorded.Resolved != 0 || recorded.Open != 4 {
+		t.Fatalf("a scan without modules touched their findings: %+v", recorded)
+	}
+	rebuilt := result()
+	rebuilt.Images = images("2", cve)
+	rebuilt.Code = &domain.CodeScan{Root: "/src", Skipped: []domain.SkippedFile{{Path: "b.go"}}}
+	if recorded := scan(t, database, rebuilt); recorded.Opened != 0 || recorded.Resolved != 1 || recorded.NotObserved != 1 {
+		t.Fatalf("scan of a new tag = %+v", recorded)
+	}
+	broken := result()
+	broken.Images = images("3")
+	broken.Images.Images[0].Error = "pull failed"
+	if recorded := scan(t, database, broken); recorded.Resolved != 0 || recorded.NotObserved != 2 {
+		t.Fatalf("scan with an unreadable image = %+v", recorded)
+	}
+	fixed := result()
+	fixed.Images = images("4")
+	if recorded := scan(t, database, fixed); recorded.Resolved != 2 {
+		t.Fatalf("scan of the fixed image = %+v", recorded)
+	}
+}
+
+func TestFailedWriteKeepsThePreviousState(t *testing.T) {
+	dir := t.TempDir()
+	database, _ := open(t, dir)
+	scan(t, database, result(finding("KSCAN-K01-001", "shop", "web")))
+	id := begin(t, database)
+	stopped := errors.New("stopped")
+	err := database.Write(t.Context(), func(tx *store.Tx) error {
+		if err := record(tx, id, result()); err != nil {
+			return err
+		}
+		return stopped
+	})
+	if !errors.Is(err, stopped) {
+		t.Fatal(err)
+	}
+	if err := database.Close(); err != nil {
+		t.Fatal(err)
+	}
+	database, _ = open(t, dir)
+	if err := database.InterruptScans(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := database.Scan(t.Context(), id)
+	if err != nil || recorded.Status != store.ScanInterrupted {
+		t.Fatalf("scan = %+v, %v", recorded, err)
+	}
+	if item := findings(t, database)["KSCAN-K01-001 Deployment/shop/web"]; item.State != store.StateOpen {
+		t.Errorf("finding = %+v", item)
+	}
+}
+
+func TestClusterKeepsItsHistoryWhenItsIdentityBecomesReadable(t *testing.T) {
+	database, _ := open(t, "")
+	unknown := result(finding("KSCAN-K01-001", "shop", "web"))
+	unknown.State.Namespaces = nil
+	if id := scan(t, database, unknown).ClusterID; id == "cluster-uid" || id == "" {
+		t.Fatalf("cluster ID = %q", id)
+	}
+	if recorded := scan(t, database, result(finding("KSCAN-K01-001", "shop", "web"))); recorded.ClusterID != "cluster-uid" || recorded.Opened != 0 {
+		t.Fatalf("scan = %+v", recorded)
+	}
+	if recorded := scan(t, database, unknown); recorded.ClusterID != "cluster-uid" {
+		t.Fatalf("cluster ID = %q", recorded.ClusterID)
+	}
+}
+
+func TestSnapshotRestoresTheWholeResult(t *testing.T) {
+	database, _ := open(t, "")
+	want := result(finding("KSCAN-K01-001", "shop", "web"))
+	want.State.Collections = map[domain.ResourceKind]domain.CollectionMetadata{domain.KindPods: {Count: 1, StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}}
+	want.Network = &domain.NetworkGraph{Nodes: []domain.NetworkNode{{ID: "a", Exposures: []domain.NetworkExposure{{Status: domain.ExposureOpen}}}}}
+	recorded := scan(t, database, want)
+	got, err := database.Snapshot(context.Background(), recorded.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(*got, want) {
+		t.Errorf("snapshot = %+v\nwant %+v", *got, want)
+	}
+}
+
+// raceDetector is set in race_test.go.
+var raceDetector bool
+
+func TestLargeScanIsRecordedQuickly(t *testing.T) {
+	if testing.Short() || raceDetector {
+		t.Skip("a measurement")
+	}
+	database, _ := open(t, t.TempDir())
+	large := make([]domain.Finding, 10000)
+	for index := range large {
+		large[index] = finding("KSCAN-K01-001", "ns-"+strconv.Itoa(index%40), "web-"+strconv.Itoa(index))
+	}
+	if recorded := scan(t, database, result(large...)); recorded.Open != len(large) {
+		t.Fatalf("open = %d", recorded.Open)
+	}
+	started := time.Now()
+	scan(t, database, result(large...))
+	if elapsed := time.Since(started); elapsed > 10*time.Second {
+		t.Errorf("recording 10,000 known findings took %s", elapsed)
+	} else {
+		t.Logf("recorded in %s", elapsed)
+	}
+}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Sign in | KubeHunt</title>
+  <link rel="icon" href="/static/kubernetes-mark.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+</head>
+<body class="login-body">
+  <main class="login panel">
+    <p class="login-brand"><img src="/static/kubernetes-mark.svg" alt="" width="40" height="40"><span>KubeHunt</span></p>
+    <h1>Sign in</h1>
+    {{if .Message}}<p class="notice notice-warning" role="alert">{{.Message}}</p>{{end}}
+    {{if .Provider}}<a class="primary-button" href="/login/oidc?next={{.Next}}">Continue with {{.Provider}}</a>{{end}}
+    {{if and .Provider .Passwords}}<p class="or"><span>or</span></p>{{end}}
+    {{if .Passwords}}
+    <form method="post" action="/login" class="stack">
+      <input type="hidden" name="csrf_token" value="{{.Token}}">
+      <input type="hidden" name="next" value="{{.Next}}">
+      <label>User name<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="{{.Username}}" required {{if not .Provider}}autofocus{{end}}></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit" {{if .Provider}}class="secondary-button"{{end}}>Sign in</button>
+    </form>
+    {{end}}
+  </main>
+</body>
+</html>

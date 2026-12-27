@@ -35,6 +35,12 @@ func (rule workloadRule) Evaluate(ctx context.Context, state domain.ClusterState
 		}
 		findings = append(findings, rule.evaluate(ctx, target)...)
 	}
+	for _, target := range workloadtarget.EphemeralTargets(state) {
+		if err := ctx.Err(); err != nil {
+			return findings, err
+		}
+		findings = append(findings, rule.evaluate(ctx, target)...)
+	}
 	return findings, nil
 }
 
@@ -60,7 +66,7 @@ func newRule(id, version, title, description string, severity domain.Severity, r
 		Title:                 title,
 		Description:           description,
 		DefaultSeverity:       severity,
-		AffectedResourceTypes: []string{"Pod", "Deployment", "StatefulSet", "DaemonSet"},
+		AffectedResourceTypes: []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"},
 		RequiredCapabilities:  []domain.CapabilityID{domain.CapabilityPodsList, domain.CapabilityWorkloadTemplatesList},
 		Remediation:           remediation,
 		OWASPMappings: []rules.OWASPMapping{{
@@ -82,7 +88,7 @@ func newRule(id, version, title, description string, severity domain.Severity, r
 }
 
 func containers(target workloadTarget) []namedContainer {
-	return workloadtarget.Containers(target, false)
+	return workloadtarget.Containers(target, true)
 }
 
 func containerField(container namedContainer, suffix string) string {
