@@ -3370,6 +3370,673 @@
         }
       }
     },
+    "/signals": {
+      "get": {
+        "operationId": "listSignals",
+        "summary": "Signals, newest first",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A query in the language of the signals page, such as severity:>=high -status:closed.",
+            "schema": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "A sortable field, such as last_event. Without it, the order is by ID and stays true while signals arrive.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "The direction. Needs a sort field.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Signal"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/signals/{id}": {
+      "get": {
+        "operationId": "getSignal",
+        "summary": "One signal with its events",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/signals/{id}/status": {
+      "post": {
+        "operationId": "decideSignal",
+        "summary": "Set the status of a signal",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/detections": {
+      "get": {
+        "operationId": "listDetections",
+        "summary": "What KubeHunt looks for in audit logs, and where it cannot look",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Detection"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/audit-logs": {
+      "get": {
+        "operationId": "listAuditLogs",
+        "summary": "The state of the audit log of each cluster",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuditLog"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/signal-exceptions": {
+      "get": {
+        "operationId": "listSignalExceptions",
+        "summary": "Exceptions from the detections",
+        "description": "Needs a role without a namespace or team limit, because the numbers cover the whole cluster.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SignalException"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSignalException",
+        "summary": "Create an exception",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalExceptionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalException"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/signal-exceptions/{id}": {
+      "put": {
+        "operationId": "updateSignalException",
+        "summary": "Replace an exception",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalExceptionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalException"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSignalException",
+        "summary": "Delete an exception",
+        "x-permission": "configure",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/ingest/audit": {
+      "post": {
+        "operationId": "ingestAudit",
+        "summary": "Send events of an audit log",
+        "description": "With several clusters, the cluster parameter is necessary. One request can have 10 MB, also after unpacking gzip, and one cluster can send 100,000 events in a minute. KubeHunt keeps no copy of the log. The answer 409 means that the cluster was not scanned yet.",
+        "x-permission": "ingest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/ingest/audit/{target}": {
+      "post": {
+        "operationId": "ingestAuditOf",
+        "summary": "Send events of the audit log of one cluster",
+        "description": "For the webhook of an API server, which drops the query of an address.",
+        "x-permission": "ingest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "description": "The name of the cluster in KubeHunt.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
     "/tickets": {
       "get": {
         "operationId": "listTickets",
@@ -6424,8 +7091,18 @@
           }
         }
       },
+      "Problem413": {
+        "description": "The request is larger than 10 MB, also after unpacking.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
       "Problem415": {
-        "description": "The table is not sent as text/csv.",
+        "description": "The data is not sent in a format that this address takes.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -6466,6 +7143,639 @@
       }
     },
     "schemas": {
+      "Signal": {
+        "type": "object",
+        "description": "Signs of an attack in an audit log: one detection and one identity within an hour.",
+        "required": [
+          "id",
+          "cluster_id",
+          "cluster",
+          "rule",
+          "title",
+          "severity",
+          "identity",
+          "source_address",
+          "detail",
+          "first_event_at",
+          "last_event_at",
+          "events",
+          "assets",
+          "status",
+          "version",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string",
+            "description": "The ID of the detection."
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "identity": {
+            "type": "string",
+            "description": "Who sent the requests. For an impersonated request, the identity that was taken on."
+          },
+          "source_address": {
+            "type": "string",
+            "description": "Where the last request came from."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What the last request did."
+          },
+          "first_event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "events": {
+            "type": "integer",
+            "description": "How many events are in the signal."
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "review",
+              "closed"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "attack",
+              "expected",
+              "test",
+              "other"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuditLogEvent": {
+        "type": "object",
+        "description": "What KubeHunt keeps of a request. It never has a part of the content.",
+        "required": [
+          "at",
+          "user",
+          "verb",
+          "response_code"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "user": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "impersonated_user": {
+            "type": "string"
+          },
+          "verb": {
+            "type": "string"
+          },
+          "api_group": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "subresource": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "For requests that are not about a resource."
+          },
+          "response_code": {
+            "type": "integer"
+          },
+          "source_address": {
+            "type": "string"
+          },
+          "user_agent": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "SignalDetail": {
+        "type": "object",
+        "description": "A signal with its first 100 events. KubeHunt keeps them for 30 days.",
+        "required": [
+          "id",
+          "cluster_id",
+          "cluster",
+          "rule",
+          "title",
+          "severity",
+          "identity",
+          "source_address",
+          "detail",
+          "first_event_at",
+          "last_event_at",
+          "events",
+          "assets",
+          "status",
+          "version",
+          "created_at",
+          "examples"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string",
+            "description": "The ID of the detection."
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "identity": {
+            "type": "string",
+            "description": "Who sent the requests. For an impersonated request, the identity that was taken on."
+          },
+          "source_address": {
+            "type": "string",
+            "description": "Where the last request came from."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What the last request did."
+          },
+          "first_event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "events": {
+            "type": "integer",
+            "description": "How many events are in the signal."
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "review",
+              "closed"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "attack",
+              "expected",
+              "test",
+              "other"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogEvent"
+            }
+          }
+        }
+      },
+      "SignalDecision": {
+        "type": "object",
+        "description": "How far the work on a signal is.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "review",
+              "closed"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "attack",
+              "expected",
+              "test",
+              "other"
+            ],
+            "description": "Necessary for closed."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "Detection": {
+        "type": "object",
+        "description": "What KubeHunt looks for in the audit logs.",
+        "required": [
+          "id",
+          "title",
+          "severity",
+          "method",
+          "technique",
+          "description",
+          "response",
+          "state",
+          "reasons",
+          "signals"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "match",
+              "threshold",
+              "new_value"
+            ]
+          },
+          "technique": {
+            "type": "string",
+            "description": "A technique of MITRE ATT&CK."
+          },
+          "description": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string",
+            "description": "What to do about a signal."
+          },
+          "threshold": {
+            "type": "integer"
+          },
+          "within": {
+            "type": "string",
+            "description": "The time for the threshold, such as 5m."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "watching",
+              "partly_assessed",
+              "not_assessed"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Which cluster is not assessed, and why."
+          },
+          "signals": {
+            "type": "integer"
+          },
+          "last_signal_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuditLog": {
+        "type": "object",
+        "description": "What arrives from the API server of a cluster.",
+        "required": [
+          "cluster",
+          "state",
+          "accepted",
+          "refused",
+          "outdated",
+          "broken",
+          "not_assessed"
+        ],
+        "properties": {
+          "cluster": {
+            "type": "string"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "receiving",
+              "silent",
+              "no_data"
+            ],
+            "description": "A log is silent after 15 minutes without an event. Silence does not mean that all is well."
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why the log file cannot be read."
+          },
+          "first_event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "learning_until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until then, detections of new behavior report nothing."
+          },
+          "accepted": {
+            "type": "integer"
+          },
+          "refused": {
+            "type": "integer",
+            "description": "Events over the limit of 100,000 in a minute."
+          },
+          "outdated": {
+            "type": "integer",
+            "description": "Events that were older than 24 hours."
+          },
+          "broken": {
+            "type": "integer",
+            "description": "Records that are no audit events."
+          },
+          "not_assessed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Detections that need content which the audit policy leaves out."
+          }
+        }
+      },
+      "SignalException": {
+        "type": "object",
+        "description": "Identities whose work is normal for some detections.",
+        "required": [
+          "id",
+          "name",
+          "identities",
+          "rules",
+          "enabled",
+          "builtin",
+          "version",
+          "author"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "identities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 253
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "Names from the audit log. A star stands for any text."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IDs of detections. Empty means every one."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "KubeHunt came with it."
+          },
+          "version": {
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SignalExceptionInput": {
+        "type": "object",
+        "description": "What to store.",
+        "required": [
+          "name",
+          "identities"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "identities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 253
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "Names from the audit log. A star stands for any text."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IDs of detections. Empty means every one."
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EventList": {
+        "type": "object",
+        "description": "An EventList of audit.k8s.io/v1, as the webhook of an API server sends it. One event, or one event on each line, works too.",
+        "required": [
+          "kind",
+          "apiVersion",
+          "items"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "apiVersion": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "IngestOutcome": {
+        "type": "object",
+        "description": "What became of the events.",
+        "required": [
+          "accepted",
+          "repeated",
+          "skipped",
+          "outdated",
+          "broken",
+          "signals"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "integer"
+          },
+          "repeated": {
+            "type": "integer",
+            "description": "KubeHunt already had them."
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Of a stage that does not count."
+          },
+          "outdated": {
+            "type": "integer",
+            "description": "Older than 24 hours."
+          },
+          "broken": {
+            "type": "integer"
+          },
+          "signals": {
+            "type": "integer",
+            "description": "New signals."
+          }
+        }
+      },
       "MonitorSettings": {
         "type": "object",
         "description": "The details of a monitor. Which fields count depends on its kind.",
@@ -6629,7 +7939,8 @@
               "change",
               "anomaly",
               "target",
-              "scan"
+              "scan",
+              "signal"
             ]
           },
           "query": {
@@ -6753,7 +8064,8 @@
               "change",
               "anomaly",
               "target",
-              "scan"
+              "scan",
+              "signal"
             ]
           },
           "query": {
@@ -6856,7 +8168,8 @@
               "change",
               "anomaly",
               "target",
-              "scan"
+              "scan",
+              "signal"
             ],
             "description": "It cannot change later."
           },
@@ -7185,6 +8498,10 @@
           "snapshot": {
             "type": "boolean",
             "description": "Also send every open finding after each scan."
+          },
+          "signals": {
+            "type": "boolean",
+            "description": "Also send the signals of the audit logs. For systems that take events."
           },
           "project": {
             "type": "string",
@@ -10798,6 +12115,7 @@
           "risk",
           "critical_asset",
           "exposed",
+          "attack_signal",
           "fix_available",
           "known_exploited",
           "state",
@@ -10869,6 +12187,10 @@
           "exposed": {
             "type": "boolean",
             "description": "A route from outside the cluster may exist."
+          },
+          "attack_signal": {
+            "type": "boolean",
+            "description": "A signal that is not closed is about the same identity or workload."
           },
           "image": {
             "type": "string"
@@ -11034,6 +12356,7 @@
           "risk",
           "critical_asset",
           "exposed",
+          "attack_signal",
           "fix_available",
           "known_exploited",
           "state",
@@ -11106,6 +12429,10 @@
           "exposed": {
             "type": "boolean",
             "description": "A route from outside the cluster may exist."
+          },
+          "attack_signal": {
+            "type": "boolean",
+            "description": "A signal that is not closed is about the same identity or workload."
           },
           "image": {
             "type": "string"
@@ -11492,6 +12819,7 @@
           "risk",
           "critical_asset",
           "exposed",
+          "attack_signal",
           "fix_available",
           "known_exploited",
           "state",
@@ -11566,6 +12894,10 @@
           "exposed": {
             "type": "boolean",
             "description": "A route from outside the cluster may exist."
+          },
+          "attack_signal": {
+            "type": "boolean",
+            "description": "A signal that is not closed is about the same identity or workload."
           },
           "image": {
             "type": "string"

@@ -83,7 +83,8 @@
   <label class="check"><input type="checkbox" name="automatic" value="yes" {{if .Config.Automatic}}checked{{end}}>Open tickets for new findings without a person</label>
   <label>Most new tickets in 24 hours<input type="number" name="daily_limit" min="1" max="200" value="{{.Config.Limit}}"></label><p class="hint">What comes on top waits for the next day. Tickets that a person asks for do not count. What was open before the connection was turned on, and what the first scan of a cluster finds, opens no ticket.</p>
   <label class="check"><input type="checkbox" name="close" value="yes" {{if .Config.Close}}checked{{end}}>Close a ticket when a scan proves the fix</label><p class="hint">Without this, the ticket only gets a comment.</p>
-  {{else}}<label class="check"><input type="checkbox" name="snapshot" value="yes" {{if .Config.Snapshot}}checked{{end}}>Also send every open finding after each scan</label><p class="hint">Without this, only changes go out, which is much less data.</p>{{end}}
+  {{else}}<label class="check"><input type="checkbox" name="snapshot" value="yes" {{if .Config.Snapshot}}checked{{end}}>Also send every open finding after each scan</label><p class="hint">Without this, only changes go out, which is much less data.</p>
+  <label class="check"><input type="checkbox" name="signals" value="yes" {{if .Config.Signals}}checked{{end}}>Also send the signs of an attack in the audit logs</label><p class="hint">A signal goes out when it appears and when somebody changes its status. The condition above does not limit signals.</p>{{end}}
   <label class="check"><input type="checkbox" name="evidence" value="yes" {{if .Config.Evidence}}checked{{end}}>Include the evidence</label><p class="hint">Evidence shows how your clusters are configured, and code. Without this, only the names of the settings go out.</p>
   <div class="actions"><button type="submit">Save connection</button></div>
 </form>

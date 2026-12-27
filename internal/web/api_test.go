@@ -178,7 +178,7 @@ func (contract contract) answer(method, path string, answer *httptest.ResponseRe
 func TestAPIDocumentListsEveryRoute(t *testing.T) {
 	contract := readContract(t)
 	routes := map[string]bool{}
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes) {
 		operation := contract.operation(route.method, "/"+route.pattern)
 		if operation == nil {
 			t.Errorf("%s %s is not in the document", route.method, route.pattern)
@@ -207,12 +207,12 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Helper()
 		address, _, _ := strings.Cut(path, "?")
 		pattern := address
-		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/", "/asset-risk/", "/assets/", "/rules/", "/connections/"} {
+		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/", "/asset-risk/", "/assets/", "/rules/", "/connections/", "/signals/", "/signal-exceptions/"} {
 			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" && address != "/monitors/preview" && address != "/rules/try" && address != "/rules/import" {
 				pattern = resource + "{id}"
 			}
 		}
-		if parts := strings.Split(address, "/"); (parts[1] == "cases" || parts[1] == "asset-risk" || parts[1] == "assets" || parts[1] == "connections" || parts[1] == "findings" && parts[len(parts)-1] == "tickets") && len(parts) > 3 {
+		if parts := strings.Split(address, "/"); (parts[1] == "cases" || parts[1] == "asset-risk" || parts[1] == "assets" || parts[1] == "connections" || parts[1] == "signals" || parts[1] == "findings" && parts[len(parts)-1] == "tickets") && len(parts) > 3 {
 			parts[2] = "{id}"
 			if len(parts) > 4 {
 				parts[4] = "{task}"
@@ -301,13 +301,35 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Errorf("a lost change = %v", value)
 	}
 	ask(http.MethodPatch, path, `{"status":"new"}`)
+	log := &auditLog{now: console.now().Add(-time.Minute)}
+	log.add("dana", "create", "pods/exec", "checkout", "web-1", 101)
+	log.add("dana", "delete", "events", "checkout", "", 200)
+	sender := people["admin"].withKey(t, "ingest")
+	contract.answer(http.MethodPost, "/ingest/audit/{target}", sender.json(http.MethodPost, apiPrefix+"ingest/audit/production", log.body()))
+	contract.answer(http.MethodPost, "/ingest/audit", sender.json(http.MethodPost, apiPrefix+"ingest/audit", "{}"))
+	first(read("/signals?q=-status:closed&limit=1"))
+	first(read("/signals?sort=last_event&order=asc"))
+	read("/signals/1")
+	read("/signals/999")
+	ask(http.MethodPost, "/signals/1/status", `{"status":"closed"}`, "If-Match", `"1"`)
+	ask(http.MethodPost, "/signals/1/status", `{"status":"closed","reason":"expected","note":"Planned"}`, "If-Match", `"1"`)
+	ask(http.MethodPost, "/signals/1/status", `{"status":"open"}`, "If-Match", `"1"`)
+	first(read("/detections"))
+	first(read("/audit-logs"))
+	first(read("/signal-exceptions"))
+	rest, _ := ask(http.MethodPost, "/signal-exceptions", `{"name":"Backup","identities":["system:serviceaccount:velero:*"],"rules":["KDET-003"]}`).(object)
+	ask(http.MethodPost, "/signal-exceptions", `{"name":"Backup","identities":["*"]}`)
+	link := fmt.Sprint("/signal-exceptions/", rest["id"])
+	ask(http.MethodPut, link, `{"name":"Backup","identities":["velero"],"enabled":false}`, "If-Match", `"1"`)
+	ask(http.MethodDelete, link, "", "If-Match", `"1"`)
+	ask(http.MethodDelete, link, "", "If-Match", `"2"`)
 	console.connections.Exports = t.TempDir()
 	lake, _ := ask(http.MethodPost, "/connections", `{"name":"Lake","kind":"file","query":"severity:critical","config":{"file":"lake.jsonl","snapshot":true}}`).(object)
 	if lake["health"] != "off" {
 		t.Errorf("a new connection = %v", lake)
 	}
 	ask(http.MethodPost, "/connections", `{"name":"Bad","kind":"file","config":{"file":"../lake.jsonl"}}`)
-	link := fmt.Sprint("/connections/", lake["id"])
+	link = fmt.Sprint("/connections/", lake["id"])
 	read(link)
 	ask(http.MethodPut, link, `{"name":"Lake 2","config":{"file":"lake.jsonl"}}`, "If-Match", `"1"`)
 	ask(http.MethodPost, link+"/state", `{"enabled":true}`, "If-Match", `"2"`)
@@ -517,7 +539,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 func TestAPIDocumentNamesEveryParameter(t *testing.T) {
 	_, people := newAccounts(t, everyone)
 	contract := readContract(t)
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes) {
 		if route.method != http.MethodGet || route.pattern == "openapi.json" {
 			continue
 		}

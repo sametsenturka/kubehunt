@@ -40,6 +40,7 @@ func TestBrowserFixture(t *testing.T) {
 	console.history(t, 60, &shop{name: "production", seed: 1}, &shop{name: "staging", seed: 40})
 	console.deliver(t)
 	console.exampleConnections(t)
+	console.exampleSignals(t, 30)
 	database.Now = time.Now
 	listener, err := net.Listen("tcp", address)
 	if err != nil {

@@ -14,7 +14,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/notify"
 	"github.com/sametsenturka/kubehunt/internal/store"
 )
@@ -80,7 +79,7 @@ func datadogStatus(record Record) string {
 	if record.State == store.StateResolved {
 		return "ok"
 	}
-	return cmp.Or(map[string]string{string(domain.SeverityCritical): "critical", string(domain.SeverityHigh): "error", string(domain.SeverityMedium): "warning"}[record.Working], "info")
+	return cmp.Or(datadogStatuses[record.Working], "info")
 }
 
 // ecs describes a finding in the Elastic Common Schema. What it has no field for

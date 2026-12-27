@@ -74,6 +74,7 @@
     <div><dt>Same rule</dt><dd><a href="{{.SameRule}}">All open findings of this rule</a></dd></div>
     {{if .Techniques}}<div><dt>Eases ATT&amp;CK</dt><dd>{{range $index, $item := .Techniques}}{{if $index}}, {{end}}<a href="{{.URL}}">{{.Name}} ({{.ID}})</a>{{end}}</dd></div>{{end}}
   </dl>
+  {{if .Signaled}}<p class="notice notice-error"><strong>Signs of exploitation.</strong> The audit log shows a detection for the same identity or workload. {{if .Signals}}<a href="{{.Signals}}">See the signals</a>{{end}}</p>{{end}}
   {{if eq .State "not_observed"}}<p class="notice notice-warning">The last scan could not check this object again, so KubeHunt does not know if the problem is still there.</p>{{end}}
   {{with .Posture}}
   <section><h3>Evidence</h3><ul class="evidence">{{range .Evidence}}<li class="mono">{{text .Message}}</li>{{end}}</ul></section>

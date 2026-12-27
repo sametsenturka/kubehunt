@@ -27,10 +27,11 @@ const (
 	Anomaly   = "anomaly"
 	Target    = "target"
 	Scan      = "scan"
+	Signal    = "signal"
 )
 
 // Kinds lists the kinds in the order of the form.
-var Kinds = []string{New, Threshold, Change, Anomaly, Target, Scan}
+var Kinds = []string{New, Threshold, Change, Anomaly, Target, Scan, Signal}
 
 // What a monitor of scans looks at.
 const (
@@ -114,6 +115,14 @@ func mustParse(text string) query.Query {
 	return parsed
 }
 
+// Schema lists the fields that the condition of a kind can use.
+func Schema(kind string) *query.Schema {
+	if kind == Signal {
+		return store.SignalSchema
+	}
+	return store.FindingSchema
+}
+
 // Check explains what is wrong with a monitor, and removes the settings that its
 // kind does not use.
 func Check(item *store.Monitor) error {
@@ -131,7 +140,7 @@ func Check(item *store.Monitor) error {
 	if err != nil {
 		return err
 	}
-	if _, err := query.Parse(store.FindingSchema, item.Query); err != nil {
+	if _, err := query.Parse(Schema(item.Kind), item.Query); err != nil {
 		return err
 	}
 	if sent.RepeatHours < 0 || sent.RepeatHours > maxRepeat {
@@ -145,6 +154,8 @@ func Check(item *store.Monitor) error {
 		return invalid("The age of the last scan must be 1 to %d days.", maxAge)
 	}
 	switch item.Kind {
+	case Signal:
+		kept.MaxAge = 0 // An audit log is late after minutes, whatever the scans do.
 	case Threshold, Change:
 		metrics := Levels
 		if item.Kind == Change {

@@ -128,7 +128,7 @@ var menu = []struct {
 	items []menuItem
 }{
 	{"General", []menuItem{{name: "overview", label: "Overview", path: "/"}, {name: "dashboards", label: "Dashboards", path: "/dashboards"}}},
-	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "findings", label: "Findings", path: "/findings"}, {name: "cases", label: "Cases", path: "/cases"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "attack", label: "ATT&CK map", path: "/attack"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
+	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "signals", label: "Signals", path: signalsPath, whole: true}, {name: "findings", label: "Findings", path: "/findings"}, {name: "cases", label: "Cases", path: "/cases"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "attack", label: "ATT&CK map", path: "/attack"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
 	{"Assets", []menuItem{{name: "catalog", label: "All assets", path: "/catalog"}, {name: "teams", label: "Teams", path: "/teams"}, {name: "asset-risk", label: "Asset risk", path: "/asset-risk"}, {name: "vulnerabilities", label: "Images and packages", path: "/vulnerabilities"}, {name: "code", label: "Code security", path: "/code", whole: true}, {name: "inventory", label: "Inventory", path: "/inventory", whole: true}}},
 	{"Manage", []menuItem{{name: "compliance", label: "Compliance", path: "/compliance", whole: true}, {name: "rules", label: "Rules", path: rulesPath, whole: true}, {name: "targets", label: "Targets", path: "/targets"}, {name: "automation", label: "Automation", path: "/automation", permission: auth.Configure}, {name: "monitors", label: "Monitors", path: "/monitors", whole: true}, {name: "reports", label: "Reports", path: "/reports", permission: auth.Report}, {name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
 	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "channels", label: "Channels", path: "/settings/channels", permission: auth.Administer}, {name: "integrations", label: "Connections", path: connectionsPath, permission: auth.Administer}, {name: "frameworks", label: "Frameworks", path: "/settings/frameworks", permission: auth.Administer}, {name: "ownership", label: "Ownership", path: "/settings/ownership", permission: auth.Administer}, {name: "delivery", label: "Report delivery", path: "/settings/reports", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
@@ -212,6 +212,11 @@ func (visit *visit) shell(page page) pageData {
 	counts := map[string]int{}
 	if open, err := visit.database.CountFindings(visit.ctx(), store.FindingQuery{Query: openFindings, Access: access, Cluster: visit.cluster.filter(), Now: visit.now}); err == nil {
 		counts["findings"] = open
+	}
+	if access.All {
+		if open, err := visit.database.CountSignals(visit.ctx(), store.SignalQuery{Query: openSignals, Cluster: visit.cluster.filter(), Now: visit.now}); err == nil {
+			counts["signals"] = open
+		}
 	}
 	schedules, _ := visit.database.Schedules(visit.ctx())
 	if target := visit.cluster.target; target != nil {
@@ -383,41 +388,44 @@ func (console *console) parseTemplates() (*template.Template, error) {
 		"moment":            console.moment,
 		"duration":          duration,
 		"plural":            plural,
-		"exact":             func(value int) string { return chart.Exact(float64(value)) },
-		"join":              strings.Join,
-		"points":            points,
-		"signed":            signed,
-		"boardRow":          func(frame pageData, item *board) boardRow { return boardRow{frame, item} },
-		"boardTable":        func(frame pageData, name string, items []*board) boardTable { return boardTable{frame, name, items} },
-		"change":            changeLabel,
-		"chartOnly":         func(view dashboard.View) boardWidget { return boardWidget{View: view} },
-		"roleForm":          func(roles []store.Role, binding store.Binding) roleForm { return roleForm{roles, binding} },
-		"emptyBinding":      func() store.Binding { return store.Binding{} },
-		"exact64":           func(value int64) string { return chart.Exact(float64(value)) },
-		"categoryURL":       func(id string) string { return findingsURL("category", id) },
-		"label":             valueLabel,
-		"due":               func(item store.Finding) dueView { return newDue(item, console.now()) },
-		"event":             eventText,
-		"notes":             noteBlocks,
-		"objectFindings":    func(object string) string { return findingsURL("object", object) },
-		"caseDue":           func(item store.Case) dueView { return caseDue(item, console.now()) },
-		"casePercent":       func(item store.Case) int { return item.TasksDone * 100 / max(1, item.Tasks) },
-		"now":               console.now,
-		"options":           func(empty, chosen string, items []string) choices { return choices{empty, chosen, items} },
-		"priorities":        func() []string { return store.CasePriorities },
-		"resolutions":       func() []string { return store.CaseResolutions },
-		"taskStatuses":      func() []string { return store.TaskStatuses },
-		"result":            func(name string) string { return resultLabels[name] },
-		"techniqueBox":      func(exposure bool, box techniqueBox) shownTechnique { return shownTechnique{exposure, box} },
-		"percentOf":         func(part, whole int) int { return part * 100 / max(1, whole) },
-		"complianceTable":   func(name string, rows []complianceRow) complianceTable { return complianceTable{name, rows} },
-		"severities":        func() []string { return []string{"critical", "high", "medium", "low", "info"} },
-		"state":             func(item store.Notification) monitorState { return messageStates[item.Status] },
-		"lasted":            lasted,
-		"ruleExamples":      ruleExamples,
-		"ruleSkipped":       ruleSkipped,
-		"plain":             chart.Plain,
-		"round":             func(value float64) int { return int(math.Round(value)) },
+		"exact":             exact,
+		"outcome": func(name string) string {
+			return requestOutcomes[slices.IndexFunc(requestOutcomes, func(item requestOutcome) bool { return item.name == name })].label
+		},
+		"join":            strings.Join,
+		"points":          points,
+		"signed":          signed,
+		"boardRow":        func(frame pageData, item *board) boardRow { return boardRow{frame, item} },
+		"boardTable":      func(frame pageData, name string, items []*board) boardTable { return boardTable{frame, name, items} },
+		"change":          changeLabel,
+		"chartOnly":       func(view dashboard.View) boardWidget { return boardWidget{View: view} },
+		"roleForm":        func(roles []store.Role, binding store.Binding) roleForm { return roleForm{roles, binding} },
+		"emptyBinding":    func() store.Binding { return store.Binding{} },
+		"exact64":         func(value int64) string { return chart.Exact(float64(value)) },
+		"categoryURL":     func(id string) string { return findingsURL("category", id) },
+		"label":           valueLabel,
+		"due":             func(item store.Finding) dueView { return newDue(item, console.now()) },
+		"event":           eventText,
+		"notes":           noteBlocks,
+		"objectFindings":  func(object string) string { return findingsURL("object", object) },
+		"caseDue":         func(item store.Case) dueView { return caseDue(item, console.now()) },
+		"casePercent":     func(item store.Case) int { return item.TasksDone * 100 / max(1, item.Tasks) },
+		"now":             console.now,
+		"options":         func(empty, chosen string, items []string) choices { return choices{empty, chosen, items} },
+		"priorities":      func() []string { return store.CasePriorities },
+		"resolutions":     func() []string { return store.CaseResolutions },
+		"taskStatuses":    func() []string { return store.TaskStatuses },
+		"result":          func(name string) string { return resultLabels[name] },
+		"techniqueBox":    func(exposure bool, box techniqueBox) shownTechnique { return shownTechnique{exposure, box} },
+		"percentOf":       func(part, whole int) int { return part * 100 / max(1, whole) },
+		"complianceTable": func(name string, rows []complianceRow) complianceTable { return complianceTable{name, rows} },
+		"severities":      func() []string { return []string{"critical", "high", "medium", "low", "info"} },
+		"state":           func(item store.Notification) monitorState { return messageStates[item.Status] },
+		"lasted":          lasted,
+		"ruleExamples":    ruleExamples,
+		"ruleSkipped":     ruleSkipped,
+		"plain":           chart.Plain,
+		"round":           func(value float64) int { return int(math.Round(value)) },
 	})
 	return tmpl.ParseFS(embeddedFiles, "templates/*.html")
 }
@@ -540,4 +548,16 @@ type attackPathHopView struct {
 	Relationship string
 	Confidence   string
 	To           attackPathNodeView
+}
+
+// exact writes a count with all its digits. The counters of a log are larger
+// than an int on some computers.
+func exact(value any) (string, error) {
+	switch value := value.(type) {
+	case int:
+		return chart.Exact(float64(value)), nil
+	case int64:
+		return chart.Exact(float64(value)), nil
+	}
+	return "", fmt.Errorf("%T is not a count", value)
 }

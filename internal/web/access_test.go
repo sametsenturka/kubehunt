@@ -30,6 +30,7 @@ var allowed = map[auth.Permission][]string{
 	auth.Configure:  {"admin"},
 	auth.Administer: {"admin"},
 	auth.Audit:      {"admin"},
+	auth.Ingest:     {"admin"},
 }
 
 // address fills the parameters of a route with a record that does not exist.

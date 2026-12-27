@@ -217,7 +217,7 @@ func secretField(view *connectionView, label, example string, needed bool) secre
 }
 
 func (visit *visit) handleConnection() error {
-	view := &connectionView{Row: connectionRow{Connection: store.Connection{Kind: visit.r.URL.Query().Get("kind")}}, Config: connect.Config{Each: connect.PerCause, Limit: 20, IssueType: "Task", Table: "incident", CloseCode: "Solution provided"}}
+	view := &connectionView{Row: connectionRow{Connection: store.Connection{Kind: visit.r.URL.Query().Get("kind")}}, Config: connect.Config{Each: connect.PerCause, Limit: 20, IssueType: "Task", Table: "incident", CloseCode: "Solution provided", Signals: true}}
 	if visit.r.PathValue("id") == "" {
 		if findConnectionKind(view.Row.Kind) == nil {
 			return visit.redirect(connectionsPath, "")
@@ -294,7 +294,7 @@ func (visit *visit) handleSaveConnection() error {
 	}
 	yes := func(name string) bool { return visit.form(name) == "yes" }
 	config := connect.Config{
-		URL: visit.form("url"), Secret: visit.form("secret"), Username: visit.form("username"), Site: visit.form("site"), Index: visit.form("index"), File: visit.form("file"), Snapshot: yes("snapshot"),
+		URL: visit.form("url"), Secret: visit.form("secret"), Username: visit.form("username"), Site: visit.form("site"), Index: visit.form("index"), File: visit.form("file"), Snapshot: yes("snapshot"), Signals: yes("signals"),
 		Project: visit.form("project"), IssueType: visit.form("issue_type"), Table: visit.form("table"), Repository: visit.form("repository"), Each: visit.form("ticket_per"), Automatic: yes("automatic"), Close: yes("close"), CloseCode: visit.form("close_code"), Evidence: yes("evidence"),
 	}
 	config.Limit, _ = strconv.Atoi(visit.form("daily_limit"))

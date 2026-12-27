@@ -160,6 +160,10 @@ func (service *Service) write(ctx context.Context, change func(*store.Tx) error)
 // stream sends the next events. The position moves only after the target
 // accepted a batch, so nothing is lost and at worst something arrives twice.
 func (service *Service) stream(ctx context.Context, item store.Connection, config Config, selection store.FindingQuery) (bool, error) {
+	// A sign of an attack does not wait behind the findings of a large scan.
+	if more, err := service.signals(ctx, item, config); more || err != nil {
+		return more, err
+	}
 	changes, last, err := service.Store.ChangedFindings(ctx, selection, item.Position, mostEvents)
 	if err != nil {
 		return false, err

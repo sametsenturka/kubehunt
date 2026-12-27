@@ -189,6 +189,8 @@ type findingDetail struct {
 	Changes       []changeRow
 	Object        string
 	SameRule      string
+	// Signals is the page about the attack on the asset of the finding.
+	Signals string
 	// Techniques are the ATT&CK techniques that the finding eases.
 	Techniques []techniqueLink
 	Close      string
@@ -591,6 +593,9 @@ func (explorer explorer) detail(id string) (*findingDetail, error) {
 	}
 	if err := explorer.triage(detail); err != nil {
 		return nil, err
+	}
+	if item.Signaled && explorer.access().All {
+		detail.Signals = explorer.link(signalsPath, "q", openSignals.Where("asset", item.Object).String(), "range", "1y")
 	}
 	detail.SameRule = explorer.with(openFindings.Where("rule", item.Rule))
 	detail.Techniques = explorer.techniques(item)

@@ -47,6 +47,14 @@ func TestPagesAreFastWithALargeHistory(t *testing.T) {
 		SELECT cluster_id, target, scope, modules, status, trigger, actor, version, started_at + n * 7200000, ended_at + n * 7200000, rules, score, open, critical, high FROM scans, step`); err != nil {
 		t.Fatal(err)
 	}
+	log := &auditLog{now: console.now().Add(-time.Minute)}
+	log.add("dana", "create", "pods/exec", "checkout", "web-1", 101)
+	console.hear(t, console.targets[0].snapshot().ClusterID, log)
+	if _, err := direct.Exec(`WITH RECURSIVE step(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM step WHERE n < 9999)
+		INSERT INTO signals (cluster_id, rule, title, severity, severity_rank, identity, address, detail, first_at, last_at, count, objects, created_at)
+		SELECT cluster_id, rule, title, severity, severity_rank, identity || n % 500, address, detail, first_at - n * 240000, last_at - n * 240000, count, objects, created_at FROM signals, step`); err != nil {
+		t.Fatal(err)
+	}
 	for _, rule := range rulecatalog.Rules() {
 		if _, err := direct.Exec(`INSERT INTO scan_checks (scan_id, rule, severity, status, reason, checked, failed, excepted) SELECT id, ?, 'high', 'evaluated', '', 500, id % 2, 0 FROM scans`, rule.Metadata().ID); err != nil {
 			t.Fatal(err)
@@ -55,7 +63,7 @@ func TestPagesAreFastWithALargeHistory(t *testing.T) {
 	now = end
 	admin := people["admin"]
 	admin.enter(t)
-	for _, path := range []string{"/", "/findings", "/findings?q=severity:critical", "/findings?as=table&by=namespace", "/dashboards/executive", "/compliance", "/compliance/owasp-k8s-2025?days=365", "/attack?open=T1611", "/asset-risk", "/asset-risk?group=all&open=1", "/catalog", "/catalog?as=treemap&by=namespace", "/catalog/1", "/teams", "/rules", "/rules/KSCAN-K01-001", "/settings/connections", "/scans", "/changes", apiPrefix + "findings?limit=1000"} {
+	for _, path := range []string{"/", "/findings", "/findings?q=severity:critical", "/findings?as=table&by=namespace", "/dashboards/executive", "/compliance", "/compliance/owasp-k8s-2025?days=365", "/attack?open=T1611", "/asset-risk", "/asset-risk?group=all&open=1", "/catalog", "/catalog?as=treemap&by=namespace", "/catalog/1", "/teams", "/signals", "/signals/logs", "/signals/1", "/rules", "/rules/KSCAN-K01-001", "/settings/connections", "/scans", "/changes", apiPrefix + "findings?limit=1000"} {
 		var times []time.Duration
 		for range 3 {
 			start := time.Now()

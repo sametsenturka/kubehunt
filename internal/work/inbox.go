@@ -22,6 +22,7 @@ const (
 
 // Labels say why an item is high in the inbox.
 const (
+	LabelSignal     = "Signs of exploitation"
 	LabelExposed    = "Internet exposed"
 	LabelEscalation = "Privilege escalation"
 	LabelExploited  = "Known exploited"
@@ -44,7 +45,7 @@ type InboxItem struct {
 
 // InboxQuery selects what can be in the inbox: open, not muted, not waiting for
 // somebody else, and either severe or added by a rule.
-var InboxQuery = mustParse("-state:resolved -muted:yes -status:(done OR waiting) -inbox:-1 (working_severity:>=high OR exploited:yes OR inbox:1)")
+var InboxQuery = mustParse("-state:resolved -muted:yes -status:(done OR waiting) -inbox:-1 (working_severity:>=high OR exploited:yes OR signal:yes OR inbox:1)")
 
 func labels(item store.Finding) []string {
 	var result []string
@@ -52,7 +53,7 @@ func labels(item store.Finding) []string {
 		name string
 		set  bool
 	}{
-		{LabelExploited, item.KnownExploited}, {LabelExposed, item.Exposed},
+		{LabelSignal, item.Signaled}, {LabelExploited, item.KnownExploited}, {LabelExposed, item.Exposed},
 		{LabelEscalation, item.Source == store.SourcePath || item.Category == "K02"},
 		{LabelAsset, item.CriticalAsset || slices.ContainsFunc(item.Tags, func(tag string) bool { return strings.EqualFold(tag, CriticalAsset) })},
 		{LabelLate, item.DueState == store.DueLate}, {LabelNotFixed, item.NotFixed},
@@ -109,8 +110,15 @@ func compare(left, right *InboxItem) int {
 		}
 		return item.DueAt.UnixMilli()
 	}
+	attacked := func(item *InboxItem) int {
+		if item.Signaled {
+			return 1
+		}
+		return 0
+	}
 	return cmp.Or(
 		cmp.Compare(rank(right.Finding), rank(left.Finding)),
+		cmp.Compare(attacked(right), attacked(left)),
 		cmp.Compare(len(right.Labels), len(left.Labels)),
 		cmp.Compare(asset(right), asset(left)),
 		cmp.Compare(right.Risk, left.Risk),
@@ -155,7 +163,7 @@ func Rank(findings []store.Finding) ([]*InboxItem, int) {
 			}
 		}
 	}
-	order := []string{LabelExploited, LabelExposed, LabelEscalation, LabelAsset, LabelLate, LabelNotFixed}
+	order := []string{LabelSignal, LabelExploited, LabelExposed, LabelEscalation, LabelAsset, LabelLate, LabelNotFixed}
 	for _, item := range items {
 		slices.SortFunc(item.Labels, func(left, right string) int { return slices.Index(order, left) - slices.Index(order, right) })
 		slices.Sort(item.IDs)

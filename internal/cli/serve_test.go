@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,5 +124,60 @@ func TestFirstAdministratorAndAuditCheck(t *testing.T) {
 	directory = filepath.Join(directory, "missing")
 	if _, err := run("", "audit", "verify"); err == nil {
 		t.Error("a missing database counts as intact")
+	}
+}
+
+func TestServeFollowsAuditLogs(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "clusters.yaml")
+	if err := os.WriteFile(file, []byte("clusters:\n- context: a\n  auditLog: /logs/a\n- context: b\n  auditLog: /logs/b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	one, err := serve(t, "--audit-log", "/logs/one", "--ephemeral")
+	if err != nil || one.AuditLog != "/logs/one" {
+		t.Errorf("one cluster: %q %v", one.AuditLog, err)
+	}
+	for name, flags := range map[string][]string{
+		"flags": {"--context", "a", "--context", "b", "--audit-log", "b=/logs/b", "--audit-log", "a=/logs/a"},
+		"file":  {"--config", file},
+	} {
+		options, err := serve(t, append(flags, "--ephemeral")...)
+		if err != nil || options.Clusters[0].AuditLog != "/logs/a" || options.Clusters[1].AuditLog != "/logs/b" {
+			t.Errorf("%s: %+v %v", name, options.Clusters, err)
+		}
+	}
+	for _, flags := range [][]string{
+		{"--audit-log", "/logs/one", "--audit-log", "/logs/two"}, {"--context", "a", "--context", "b", "--audit-log", "/logs/a"}, {"--context", "a", "--context", "b", "--audit-log", "c=/logs/c"},
+		{"--context", "a", "--context", "b", "--audit-log", "a="}, {"--config", file, "--audit-log", "a=/logs/other"},
+	} {
+		if _, err := serve(t, append(flags, "--ephemeral")...); err == nil {
+			t.Errorf("%v was accepted", flags)
+		}
+	}
+}
+
+func TestAuditLogCommands(t *testing.T) {
+	const event = `{"kind":"Event","apiVersion":"audit.k8s.io/v1","auditID":"1","stage":"ResponseComplete","verb":"create","requestURI":"/api/v1/namespaces/shop/pods/web/exec?command=printenv","user":{"username":"dana` + `\u001b[2J"},"sourceIPs":["10.0.0.7"],"objectRef":{"resource":"pods","subresource":"exec","namespace":"shop","name":"web"},"responseStatus":{"code":101},"stageTimestamp":"2026-01-02T03:04:05Z"}`
+	run := func(args ...string) (string, error) {
+		var output bytes.Buffer
+		command := newRootCommandWithWeb(&recordingScanner{}, &recordingWebServer{}, &output)
+		command.SetIn(strings.NewReader(event))
+		command.SetArgs(append([]string{"audit-log"}, args...))
+		err := command.Execute()
+		return output.String(), err
+	}
+	text, err := run("analyze", "-")
+	if err != nil || !strings.Contains(text, "KDET-002") || !strings.Contains(text, "dana?[2J") || !strings.Contains(text, "Not assessed") || strings.Contains(text, "printenv") || strings.Contains(text, "\x1b") {
+		t.Errorf("%q %v", text, err)
+	}
+	if text, err := run("analyze", "--format", "json", "-"); err != nil || !json.Valid([]byte(text)) || !strings.Contains(text, "KDET-002") {
+		t.Errorf("%q %v", text, err)
+	}
+	if text, err := run("policy"); err != nil || !strings.Contains(text, "audit.k8s.io/v1") {
+		t.Errorf("%q %v", text, err)
+	}
+	for _, args := range [][]string{{"analyze"}, {"analyze", filepath.Join(t.TempDir(), "missing")}, {"analyze", "--format", "xml", "-"}} {
+		if _, err := run(args...); err == nil {
+			t.Errorf("%v was accepted", args)
+		}
 	}
 }

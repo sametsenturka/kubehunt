@@ -19,7 +19,9 @@ type Connection struct {
 	Version int    `json:"version"`
 	// Position is the last event that is done.
 	Position int64 `json:"-"`
-	Snapshot `json:"-"`
+	// SignalPosition is the last change of a signal that is done.
+	SignalPosition int64 `json:"-"`
+	Snapshot       `json:"-"`
 
 	Attempts int       `json:"attempts"`
 	NextAt   time.Time `json:"next_attempt_at,omitzero"`
@@ -39,13 +41,13 @@ type Snapshot struct {
 	After string
 }
 
-const connectionColumns = `SELECT id, name, kind, config, query, enabled, version, position, scan_done, scan_now, scan_position, attempts, NULLIF(next_at, 0), problem, stopped, delivered_at, created_by, created_at, updated_at FROM connections`
+const connectionColumns = `SELECT id, name, kind, config, query, enabled, version, position, signal_position, scan_done, scan_now, scan_position, attempts, NULLIF(next_at, 0), problem, stopped, delivered_at, created_by, created_at, updated_at FROM connections`
 
 func scanConnection(items *[]Connection) func(*sql.Rows) error {
 	return func(rows *sql.Rows) error {
 		var item Connection
 		var config string
-		err := rows.Scan(&item.ID, &item.Name, &item.Kind, &config, &item.Query, &item.Enabled, &item.Version, &item.Position, &item.Done, &item.Now, &item.After, &item.Attempts, instant{&item.NextAt}, &item.Problem, &item.Stopped, instant{&item.DeliveredAt}, &item.CreatedBy, instant{&item.CreatedAt}, instant{&item.UpdatedAt})
+		err := rows.Scan(&item.ID, &item.Name, &item.Kind, &config, &item.Query, &item.Enabled, &item.Version, &item.Position, &item.SignalPosition, &item.Done, &item.Now, &item.After, &item.Attempts, instant{&item.NextAt}, &item.Problem, &item.Stopped, instant{&item.DeliveredAt}, &item.CreatedBy, instant{&item.CreatedAt}, instant{&item.UpdatedAt})
 		item.Config = json.RawMessage(config)
 		*items = append(*items, item)
 		return err
@@ -91,7 +93,7 @@ func (tx *Tx) TurnConnection(id int64, on bool, version int) error {
 	if !on {
 		return expect(tx.changed(`UPDATE connections SET enabled = 0, updated_at = ?, version = version + 1 WHERE id = ? AND version = ? AND enabled`, millis(tx.Now), id, version))
 	}
-	return expect(tx.changed(`UPDATE connections SET enabled = 1, position = (SELECT COALESCE(MAX(id), 0) FROM finding_events), scan_done = (SELECT COALESCE(MAX(id), 0) FROM scans WHERE status = 'succeeded'), scan_now = 0, scan_position = '', attempts = 0, next_at = 0, problem = '', stopped = 0, updated_at = ?, version = version + 1 WHERE id = ? AND version = ? AND NOT enabled`, millis(tx.Now), id, version))
+	return expect(tx.changed(`UPDATE connections SET enabled = 1, position = (SELECT COALESCE(MAX(id), 0) FROM finding_events), signal_position = (SELECT COALESCE(MAX(id), 0) FROM signal_changes), scan_done = (SELECT COALESCE(MAX(id), 0) FROM scans WHERE status = 'succeeded'), scan_now = 0, scan_position = '', attempts = 0, next_at = 0, problem = '', stopped = 0, updated_at = ?, version = version + 1 WHERE id = ? AND version = ? AND NOT enabled`, millis(tx.Now), id, version))
 }
 
 // RetryConnection starts a connection again that has a problem, with all of its
@@ -137,6 +139,15 @@ func (tx *Tx) Delivered(connection int64, count int) error {
 
 func (tx *Tx) countDelivery(connection int64, sent, failed int) error {
 	return tx.exec(`INSERT INTO connection_days (connection_id, day, sent, failed) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET sent = sent + excluded.sent, failed = failed + excluded.failed`, connection, millis(tx.Now)/day.Milliseconds(), sent, failed)
+}
+
+// MoveSignals stores that a target has the changes of signals up to a position,
+// under the same conditions as MoveConnection.
+func (tx *Tx) MoveSignals(before Connection, position int64, sent int) error {
+	if err := expect(tx.changed(`UPDATE connections SET signal_position = ? WHERE id = ? AND enabled AND signal_position = ?`, position, before.ID, before.SignalPosition)); err != nil || sent == 0 {
+		return err
+	}
+	return tx.Delivered(before.ID, sent)
 }
 
 // ConnectionFailed stores a failed attempt. A zero next time stops the

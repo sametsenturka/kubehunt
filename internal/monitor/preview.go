@@ -47,7 +47,7 @@ func (watcher *Watcher) Preview(ctx context.Context, item store.Monitor) (Previe
 	if err != nil {
 		return Preview{}, err
 	}
-	condition, err := query.Parse(store.FindingSchema, item.Query)
+	condition, err := query.Parse(Schema(item.Kind), item.Query)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -59,6 +59,9 @@ func (watcher *Watcher) Preview(ctx context.Context, item store.Monitor) (Previe
 	event, err := watcher.Store.LastFindingEvent(ctx)
 	if err != nil {
 		return Preview{}, err
+	}
+	if item.Kind == Signal {
+		event = 0
 	}
 	if item.Progress, err = json.Marshal(progress{Event: event, At: round.now}); err != nil {
 		return Preview{}, err
@@ -99,6 +102,12 @@ func (watcher *Watcher) Preview(ctx context.Context, item store.Monitor) (Previe
 		result.Messages = passed(facts, since, round.now)
 		result.Note = "The count joins the due dates that passed within one hour. Recoveries come on top."
 		return result, nil
+	case Signal:
+		selection := store.SignalQuery{Query: condition, Cluster: settings.Cluster, Now: round.now}
+		times, err := watcher.Store.SignalTimes(ctx, selection, since)
+		result.Messages = len(times)
+		result.Note = "The count is the number of signals that match. Signals of the same minute come in one message, and recoveries come on top."
+		return result, err
 	case Scan:
 		result.Note = byScan
 		err = round.replayScans(ctx, settings, since, &result)

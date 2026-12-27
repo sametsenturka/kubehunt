@@ -199,7 +199,9 @@ func (visit *visit) identifyKey(header string) error {
 	for _, scope := range key.Scopes {
 		principal.KeyScopes = append(principal.KeyScopes, auth.Permission(scope))
 	}
-	if wait := visit.limits.take(key.ID, visit.now); wait > 0 {
+	// An API server sends many small batches. The service of the audit logs has a
+	// limit of its own, which counts events.
+	if wait := visit.limits.take(key.ID, visit.now); wait > 0 && !strings.HasPrefix(visit.r.URL.Path, ingestPrefix) {
 		seconds := int(wait/time.Second) + 1
 		visit.w.Header().Set("Retry-After", fmt.Sprint(seconds))
 		return refuse(http.StatusTooManyRequests, "This key sent more than %d requests in a minute. Try again in %s.", requestsPerMinute, plural(seconds, "second"))

@@ -38,6 +38,7 @@ var monitorKinds = []monitorKind{
 	{monitor.Anomaly, "Unusual day", "Learns the usual range of the last 60 days, and tells you about a day with more findings than that."},
 	{monitor.Target, "Due dates", "Tells you when findings pass their due date, and on request also when they are due soon."},
 	{monitor.Scan, "Scan health", "Tells you when scans fail, come late, or cover less than before."},
+	{monitor.Signal, "Signs of an attack", "Tells you within a minute when the audit log of a cluster shows a sign of an attack, and when a log goes silent."},
 }
 
 func findMonitorKind(name string) *monitorKind {
@@ -261,7 +262,11 @@ func (visit *visit) monitorFacts(item store.Monitor, settings monitor.Settings) 
 	} else {
 		add("Reminder", "None")
 	}
-	if item.Kind != monitor.Scan {
+	switch item.Kind {
+	case monitor.Scan:
+	case monitor.Signal:
+		add("No data after", "15 minutes without the audit log")
+	default:
 		add("No data after", plural(settings.MaxAge, "day")+" without a complete scan")
 	}
 	add("Note in every message", item.Message)
@@ -313,7 +318,12 @@ func (visit *visit) handleMonitor() error {
 		return err
 	}
 	view.Channels = slices.DeleteFunc(channels, func(channel store.Channel) bool { return !slices.Contains(item.Channels, channel.ID) })
-	if item.Kind != monitor.Scan {
+	if item.Kind == monitor.Signal {
+		view.Findings = "/signals"
+		if item.Query != "" {
+			view.Findings += "?" + url.Values{"q": {item.Query}}.Encode()
+		}
+	} else if item.Kind != monitor.Scan {
 		if condition, err := query.Parse(store.FindingSchema, item.Query); err == nil {
 			view.Findings = "/findings?" + url.Values{"q": {openFindings.And(condition).String()}}.Encode()
 		}

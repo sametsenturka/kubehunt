@@ -202,6 +202,9 @@ type reading struct {
 	findings *store.FindingQuery
 	total    int
 	list     string
+	// url and named replace the list and the examples for what is no finding.
+	url   string
+	named []notify.Finding
 	// clusters are the IDs of the clusters that the state is about, if there are
 	// no findings behind it.
 	clusters []string
@@ -218,7 +221,7 @@ func (round *round) read(ctx context.Context, item store.Monitor, settings Setti
 	if err := json.Unmarshal(item.Progress, &before); err != nil {
 		return reading{}, err
 	}
-	condition, err := query.Parse(store.FindingSchema, item.Query)
+	condition, err := query.Parse(Schema(item.Kind), item.Query)
 	if err != nil {
 		return reading{}, err
 	}
@@ -234,6 +237,8 @@ func (round *round) read(ctx context.Context, item store.Monitor, settings Setti
 		result, err = round.due(ctx, item, settings, condition, before)
 	case Scan:
 		return round.health(ctx, settings, before)
+	case Signal:
+		return round.attacks(ctx, settings, condition, before)
 	default:
 		return reading{}, fmt.Errorf("unknown kind %q", item.Kind)
 	}
@@ -661,7 +666,8 @@ func (round *round) check(ctx context.Context, item store.Monitor) error {
 	if message := decide(&item, settings, &kept, held, round.now); message != nil {
 		message.Value, message.Summary = item.Value, item.Summary
 		if message.Kind != notify.KindRecovered {
-			message.Total, message.List = result.total, round.findingsURL(parsed(result.list))
+			message.Total, message.List = result.total, cmp.Or(result.url, round.findingsURL(parsed(result.list)))
+			message.Findings = result.named
 			if result.findings != nil && result.total > 0 {
 				if message.Findings, err = round.examples(ctx, *result.findings); err != nil {
 					return err

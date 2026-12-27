@@ -71,6 +71,8 @@ type Config struct {
 	File string `json:"file,omitempty"`
 	// Snapshot also sends every open finding after each scan.
 	Snapshot bool `json:"snapshot,omitempty"`
+	// Signals also sends the signs of an attack in the audit logs.
+	Signals bool `json:"signals,omitempty"`
 
 	Project    string `json:"project,omitempty"`
 	IssueType  string `json:"issue_type,omitempty"`
@@ -148,7 +150,7 @@ func (service *Service) Check(kind string, config Config) (Config, error) {
 			return clean, fmt.Errorf("the limit of new tickets in a day is 1 to %d", maxLimit)
 		}
 	} else {
-		clean.Snapshot = config.Snapshot
+		clean.Snapshot, clean.Signals = config.Snapshot, config.Signals
 	}
 	address := func(suffix string) error {
 		clean.URL = strings.TrimSuffix(strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(config.URL), "/"), suffix), "/")
