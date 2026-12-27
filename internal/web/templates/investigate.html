@@ -1,0 +1,98 @@
+{{define "investigation-state"}}<span class="badge {{if eq .Status "failed"}}badge-error{{else if eq .Status "stopped"}}badge-warning{{end}}">{{.StatusLabel}}</span>{{end}}
+
+{{define "assistant-setup"}}
+<section class="panel narrow stack"><h2>No language model is set up</h2>
+  <p>KubeHunt does not bring a model, and sends nothing to one by itself. An administrator chooses the provider of your organization first.</p>
+  <ol class="steps"><li>Choose a provider with an API that is compatible with OpenAI, and a model that can use tools.</li><li>Put its key into an environment variable of KubeHunt, or into a file.</li><li>Write the address, the model, and the place of the key into the settings, and test them.</li></ol>
+  {{if .Frame.Can "administer"}}<p><a class="secondary-button" href="/settings/assistant">Set up the assistant</a></p>{{else}}<p class="hint">Ask an administrator of KubeHunt. Everything else works without it.</p>{{end}}
+</section>{{end}}
+
+{{define "investigation-table"}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Question about</th><th scope="col">Status</th><th scope="col" class="number">With evidence</th><th scope="col" class="number">Tool calls</th><th scope="col">Asked</th></tr></thead>
+<tbody>{{range .}}<tr><td class="wrap"><a class="row-link" href="{{.URL}}">{{text .Title}}</a><p class="hint">{{text .Question}}</p></td><td>{{template "investigation-state" .}}</td><td class="number">{{if .Total}}{{.Linked}} of {{.Total}}{{else}}<span class="hint">None</span>{{end}}</td><td class="number">{{.Steps}}</td><td>{{moment .CreatedAt}}</td></tr>{{end}}</tbody></table></div>{{end}}
+
+{{define "investigations"}}
+{{if not .Ready}}{{template "assistant-setup" .}}{{end}}
+{{if .Rows}}
+{{if or .Donut .Used}}<div class="grid-2">
+  <section class="panel"><h2>Sentences with evidence</h2>{{if .Donut}}<div class="chart-wrap">{{.Donut}}</div>{{else}}<div class="empty"><p>There is no answer yet.</p></div>{{end}}</section>
+  <section class="panel"><h2>What the assistant looked at</h2>{{if .Used}}<div class="chart-wrap">{{.Used}}</div>{{else}}<div class="empty"><p>It asked nothing yet.</p></div>{{end}}</section>
+</div>{{end}}
+<section class="panel list"><div class="list-tools"><h2 class="list-title">Your questions</h2><span class="hint">Only you see them.</span></div>{{template "investigation-table" .Rows}}</section>
+{{else if .Ready}}<section class="panel"><div class="empty"><h2>No questions yet</h2><p>Open a finding, an asset, or an attack path, and choose Investigate.</p><p class="actions centered"><a class="secondary-button" href="/findings">Open the findings</a></p></div></section>{{end}}
+{{end}}
+
+{{define "investigation-new"}}
+{{if not .Ready}}{{template "assistant-setup" .}}{{else}}
+{{if .Changed}}<div class="notice notice-warning" role="alert"><strong>Nothing was sent.</strong> The data or the model changed after you opened this page. Look at it again.</div>{{end}}
+<div class="ask-layout">
+<section class="panel"><h2>Your question</h2>
+  <form method="post" action="/investigations" class="stack">{{template "token" .Frame}}<input type="hidden" name="subject" value="{{.Opening.Subject}}"><input type="hidden" name="digest" value="{{.Digest}}">
+    <label>Question<textarea name="question" rows="4" maxlength="1000" required>{{.Question}}</textarea></label>
+    <p class="hint">Do not write a password or a key into it.</p>
+    <label class="check agree"><input type="checkbox" name="agree" value="yes" required><span>Send this data to <strong>{{text .Host}}</strong>, and let the model read more with the tools on this page.</span></label>
+    <div class="actions"><button type="submit">{{template "icon" "assistant"}}Ask the assistant</button></div></form>
+</section>
+<section class="panel"><h2>What leaves KubeHunt</h2>
+  <dl class="facts"><div><dt>Provider</dt><dd class="mono">{{text .Model.URL}}</dd></div><div><dt>Model</dt><dd class="mono">{{text .Model.Model}}</dd></div><div><dt>At the start</dt><dd>{{kilobytes .Size}}: the instructions, your question, and one record</dd></div><div><dt>After that</dt><dd>The answers to at most {{.Calls}} tool calls, with up to 16 KB each. You can read later what it asked.</dd></div></dl>
+  <p class="hint">The model reads with your rights. It cannot change a finding, start a scan, or see the value of a Secret. Names of namespaces, workloads, identities, and images do leave KubeHunt.</p>
+</section></div>
+<section class="panel"><h2>The first message, word by word</h2>
+  <details><summary>The record</summary><pre class="snippet" tabindex="0">{{text .Text}}</pre></details>
+  <details><summary>The instructions for the model</summary><pre class="snippet" tabindex="0">{{.Instructions}}</pre></details>
+  <details><summary>The tools that it can use</summary><ul class="plain-list">{{range .Tools}}<li><strong>{{.Title}}</strong></li>{{end}}</ul></details>
+</section>
+{{end}}
+{{if .Earlier}}<section class="panel list"><h2 class="list-title">Your earlier questions about this</h2>{{template "investigation-table" .Earlier}}</section>{{end}}
+{{end}}
+
+{{define "investigation-steps"}}{{if .Steps}}<ol class="steps-list">{{range .Steps}}<li><details><summary>{{text .Title}}: {{if .Problem}}no answer{{else}}{{plural .Count "result"}}{{end}}</summary><p class="mono">{{if .Arguments}}{{text .Arguments}}{{else}}{}{{end}}</p>{{if .Problem}}<p class="hint">{{text .Problem}}</p>{{end}}</details></li>{{end}}</ol>{{else}}<p class="hint">The model asked nothing.</p>{{end}}{{end}}
+
+{{define "investigation-progress"}}<section class="panel" id="investigation-live" data-live="{{.Row.URL}}" aria-live="polite"><h2>The assistant works</h2>
+  <p>{{if .Steps}}It used {{len .Steps}} of {{.Calls}} tool calls.{{else}}It reads the record.{{end}} This takes up to 2 minutes, and goes on if you leave the page.</p>
+  <svg class="top-bar color-1" aria-hidden="true" width="100%" height="6"><rect class="bar-track" width="100%" height="6" rx="2"></rect><rect class="fill" width="{{share (len .Steps) .Calls}}%" height="6" rx="2"></rect></svg>
+  {{if .Steps}}<ol class="steps-list">{{range .Steps}}<li>{{text .Title}}: {{if .Problem}}no answer{{else}}{{plural .Count "result"}}{{end}}</li>{{end}}</ol>{{end}}</section>{{end}}
+
+{{define "investigation"}}
+<p class="toolbar">{{template "investigation-state" .Row}} <span class="hint">{{text .Row.Model}} at {{text .Row.Host}}, {{moment .Row.CreatedAt}}{{if .Row.Tokens}}, {{exact .Row.Tokens}} tokens{{end}}</span>{{if .Back.URL}} <a class="push" href="{{.Back.URL}}">Open the {{if eq .Back.Kind "Asset"}}asset{{else}}finding{{end}}</a>{{end}}</p>
+{{if .Row.Running}}
+{{template "investigation-progress" .}}
+<form method="post" action="{{.Row.URL}}/stop" class="progress-actions">{{template "token" .Frame}}<button type="submit" class="secondary-button">Stop</button> <a href="{{.Row.URL}}">Reload</a></form>
+{{else}}
+{{if .Row.Problem}}<div class="notice {{if eq .Row.Status "failed"}}notice-error{{else}}notice-warning{{end}}" role="alert"><strong>There is no answer.</strong> {{text .Row.Problem}}</div>{{end}}
+{{if .Parts}}
+<p class="notice">A language model wrote this. A link shows that the record exists and that the model read it, not that the sentence is right. Nothing in KubeHunt changed.{{if .Cut}} The answer was too long, so KubeHunt kept only a part.{{end}}</p>
+<div class="answer-layout"><div class="stack-wide">
+{{range .Parts}}<section class="panel"><h2>{{.Title}}</h2>
+  {{if .Statements}}<ul class="statements">{{range .Statements}}<li {{if .Marked}}class="unverified"{{else if not .Links}}class="open-question"{{end}}><p>{{text .Text}}{{if .Marked}} <span class="badge badge-warning">Unverified</span>{{end}}</p>
+    {{if .Links}}<ul class="evidence-links">{{range .Links}}<li>{{if .URL}}<a href="{{.URL}}">{{.Kind}}: {{text .Text}}</a>{{else}}<span class="hint">{{.Kind}}: {{.Text}}</span>{{end}}</li>{{end}}</ul>{{end}}
+    {{if .Dropped}}<p class="hint">The model named {{plural .Dropped "record"}} that it never saw.</p>{{end}}</li>{{end}}</ul>
+  {{else if not (or .Gaps .Complete)}}<p class="hint">The model wrote nothing about this.</p>{{end}}
+  {{if .Gaps}}<h3>Not assessed by the last scan</h3><ul class="plain-list">{{range .Gaps}}<li>{{plural .Count "rule"}}: {{text .Reason}}</li>{{end}}</ul><p class="hint">This list comes from KubeHunt, not from the model. <a href="/coverage">See the coverage</a></p>{{else if .Complete}}<p class="hint">KubeHunt itself: the last scan assessed all of its rules. <a href="/coverage">See the coverage</a></p>{{end}}
+</section>{{end}}
+</div><div class="stack-wide">
+  <section class="panel"><h2>Evidence</h2>{{if .Donut}}<div class="chart-wrap">{{.Donut}}</div>{{else}}<p class="hint">There is no sentence that needs evidence.</p>{{end}}</section>
+  <section class="panel"><h2>What it looked at</h2>{{template "investigation-steps" .}}</section>
+  <section class="panel"><h2>Add to case</h2>{{if .Cases}}<form method="post" action="{{.Row.URL}}/case" class="stack">{{template "token" .Frame}}<label>Case<select name="case" required><option value="">Choose a case</option>{{range .Cases}}<option value="{{.ID}}">{{.Number}} {{text .Title}}</option>{{end}}</select></label><p class="hint">The answer becomes a note there, with its marks.</p><button type="submit">Add to case</button></form>{{else}}<p class="hint">There is no open case that you can change.</p>{{end}}{{if .NewCase}}<p><a class="secondary-button" href="{{.NewCase}}">{{template "icon" "cases"}}Open a new case</a></p>{{end}}</section>
+</div></div>
+{{else if .Steps}}<section class="panel"><h2>What it looked at</h2>{{template "investigation-steps" .}}</section>{{end}}
+<div class="toolbar"><a class="secondary-button" href="{{.Again}}">Ask again</a><form method="post" action="{{.Row.URL}}/delete">{{template "token" .Frame}}<button type="submit" class="secondary-button">Delete</button></form></div>
+{{end}}
+{{end}}
+
+{{define "assistant-settings"}}
+{{with .Trial}}{{if .Problem}}<div class="notice notice-error" role="alert"><strong>The model does not work yet.</strong><p>{{text .Problem}}</p></div>{{else}}<div class="notice notice-done" role="status"><strong>The model works.</strong><p>It answered and used a tool. The test sent nothing about a cluster.</p></div>{{end}}{{end}}
+<div class="ask-layout">
+<section class="panel"><h2>Language model</h2>
+<form method="post" action="/settings/assistant" class="stack">{{template "token" .Frame}}
+  <label>Address<input name="url" class="mono" value="{{.Model.URL}}" placeholder="https://llm.example.com/v1" maxlength="512" spellcheck="false" required></label><p class="hint">The start of an API that is compatible with OpenAI. KubeHunt adds <code>/chat/completions</code>.</p>
+  <label>Model<input name="model" class="mono" value="{{.Model.Model}}" maxlength="160" spellcheck="false" required></label><p class="hint">It has to support tool calls.</p>
+  <label>Where the key is<input name="secret" class="mono" value="{{.Model.Secret}}" placeholder="env:KUBEHUNT_MODEL_KEY" spellcheck="false" autocomplete="off"></label>
+  <p class="hint">Do not write the key here. Write <code>env:KUBEHUNT_NAME</code> for an environment variable of KubeHunt, or <code>file:{{.Secrets}}/name</code> for a file. Leave it empty if the provider needs no key. A model inside your network needs <code>--notify-internal</code>.</p>
+  <button type="submit">Save</button></form>
+{{if .Model.URL}}<div class="toolbar"><form method="post" action="/settings/assistant/test">{{template "token" .Frame}}<button type="submit" class="secondary-button">Test the model</button></form><form method="post" action="/settings/assistant/remove">{{template "token" .Frame}}<button type="submit" class="secondary-button">Turn the assistant off</button></form></div>{{end}}
+</section>
+<section class="panel"><h2>What people can do with it</h2>
+  <ul class="plain-list"><li>Everyone who can triage findings can ask it about a finding, an asset, or an attack path.</li><li>They see the first message before it goes out, and have to agree every time.</li><li>The model reads with the rights of that person, with at most 12 tool calls in 2 minutes.</li><li>It cannot change a severity, a score, or a status.</li><li>The audit records show who asked, and every tool call.</li></ul>
+  <h3>Other AI tools</h3><p>An AI tool outside of KubeHunt can use the same data over the Model Context Protocol, at <code>/mcp</code> with an <a href="/settings/keys">API key</a>.</p>
+</section></div>
+{{end}}

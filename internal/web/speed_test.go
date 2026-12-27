@@ -63,7 +63,7 @@ func TestPagesAreFastWithALargeHistory(t *testing.T) {
 	now = end
 	admin := people["admin"]
 	admin.enter(t)
-	for _, path := range []string{"/", "/findings", "/findings?q=severity:critical", "/findings?as=table&by=namespace", "/dashboards/executive", "/compliance", "/compliance/owasp-k8s-2025?days=365", "/attack?open=T1611", "/asset-risk", "/asset-risk?group=all&open=1", "/catalog", "/catalog?as=treemap&by=namespace", "/catalog/1", "/teams", "/signals", "/signals/logs", "/signals/1", "/rules", "/rules/KSCAN-K01-001", "/settings/connections", "/scans", "/changes", apiPrefix + "findings?limit=1000"} {
+	for _, path := range []string{"/", "/findings", "/findings?q=severity:critical", "/findings?as=table&by=namespace", "/dashboards/executive", "/compliance", "/compliance/owasp-k8s-2025?days=365", "/attack?open=T1611", "/asset-risk", "/asset-risk?group=all&open=1", "/catalog", "/catalog?as=treemap&by=namespace", "/catalog/1", "/teams", "/investigations/new?subject=asset:1", "/signals", "/signals/logs", "/signals/1", "/rules", "/rules/KSCAN-K01-001", "/settings/connections", "/scans", "/changes", apiPrefix + "findings?limit=1000"} {
 		var times []time.Duration
 		for range 3 {
 			start := time.Now()

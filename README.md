@@ -159,6 +159,7 @@ Then open `http://127.0.0.1:8080`. The console runs the same deterministic scan 
 | Dashboards | Six ready dashboards and your own ones |
 | Signals | Signs of an attack in the audit logs of the API servers, what each detection can see, and the state of each log |
 | Findings | Search, filter, group, and export findings. Every list has its own address, so you can bookmark or share it. |
+| Assistant | Your questions to a language model about a finding, an asset, or an attack path, with the evidence for each sentence |
 | Attack paths | Correlated paths, verification, and optional AI-assisted hypotheses |
 | Network map | Permitted connections of one workload, with the same data in a table |
 | Changes | Cluster objects that were added, removed, or changed, next to the findings that opened or closed with them |
@@ -327,6 +328,50 @@ What you should know:
 - A monitor of the kind **Signs of an attack** sends a message, and a connection can send signals to your SIEM.
 - KubeHunt cannot block anything. It sees requests to the API, and not what a process does in a container.
 - The API server writes an exec session into the log when the session ends. A list of Secrets counts as one, because the log does not say how many were in it. Events older than 24 hours do not count. A stolen token that is used from another private network is not found.
+
+### Assistant
+
+The assistant answers questions about one finding, asset, or attack path. Press **Investigate** there. It needs a language model that you choose: an administrator enters the address of an API that is compatible with OpenAI under **Settings > Assistant**, the model, and where the key is. KubeHunt takes only `env:NAME` or `file:/path` and never stores the key. The model has to support tool calls. The address has to use HTTPS, and a model inside your network needs `--notify-internal`. Without a model, everything else works as before.
+
+- You see the first message word by word, and nothing leaves KubeHunt before you agree. You agree again for every question.
+- The model can then ask for more with eight tools that only read. It sees what you may see, and nothing else. It gets at most 12 tool calls and two minutes, and you can stop it.
+- The answer has four parts: what is known, what is not known, the possible impact, and suggested steps. Each sentence has to name records that the model really read. KubeHunt checks that, and marks every other sentence as **Unverified**. A link shows that the record exists, not that the sentence is right.
+- KubeHunt adds the rules that the last scan did not assess, whatever the model says about them.
+- The page lists every tool call with its question and the number of results.
+- The assistant changes nothing: no severity, no score, no status. **Add to case** copies the answer into a case as a note, with its marks.
+- Only you can read your questions, and only while you may see their subject. They stay as long as the scan history.
+
+Names in a cluster can hold text that tries to give the model orders. The model gets them as data and is told so, and it has no tool that could change something. Read its answer with the same care as any other text from outside.
+
+### AI tools over the Model Context Protocol
+
+An AI tool outside of KubeHunt can read the same data with the [Model Context Protocol](https://modelcontextprotocol.io). There are eight tools: `search_findings`, `get_finding`, `get_attack_paths`, `get_entity`, `query_analytics`, `compare_scans`, `get_compliance`, and `list_signals`. All of them only read.
+
+On the computer with the data of the console, the AI tool starts KubeHunt by itself:
+
+```json
+{
+  "mcpServers": {
+    "kubehunt": { "command": "kubehunt", "args": ["mcp"] }
+  }
+}
+```
+
+This way sees everything in the data directory, like every other program of the same user. For a console on another computer, use its address with an API key that has the scope `view`. The console needs `--auth`:
+
+```json
+{
+  "mcpServers": {
+    "kubehunt": {
+      "type": "http",
+      "url": "https://kubehunt.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${KUBEHUNT_KEY}" }
+    }
+  }
+}
+```
+
+A key sees what its owner sees, and anything else does not exist for it. One answer has at most 50 records and 100 KB, says when something was left out, and has a cursor for the rest. Every answer has the time of the scan and what the scan did not assess. The audit trail records each call with the name of the tool and the number of results. What the AI tool then does with the data is up to that tool and its provider.
 
 ### Compliance
 
@@ -694,6 +739,7 @@ kubehunt scan cluster [flags]
 kubehunt scan image [REFERENCE...] [flags]
 kubehunt scan code [PATH] [flags]
 kubehunt serve [flags]
+kubehunt mcp [--data PATH]
 kubehunt rules test PATH
 kubehunt user create NAME --role ROLE
 kubehunt audit verify
@@ -743,7 +789,7 @@ Namespace filtering applies to namespaced resources. Cluster-scoped resources su
 | `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret` | The OpenID Connect provider. |
 | `--oidc-groups-claim`, `--oidc-group-role`, `--oidc-name` | Where to find groups, their roles, and the label of the button. |
 | `--no-password-sign-in` | Accept only single sign-on. |
-| `--notify-internal <host or network>` | Allow notifications and connections to a target inside your network. Repeat it for more. |
+| `--notify-internal <host or network>` | Allow notifications, connections, and the assistant to reach a target inside your network. Repeat it for more. |
 | `--chromium <path>` | Chromium or Chrome browser that turns scheduled reports into PDF files. |
 | `--export-dir <path>` | Directory in which connections may write findings as JSON lines. Without it, no connection writes a file. |
 | `--notify-secrets <path>` | Directory of the secret files that channels and connections can name. Defaults to `/etc/kubehunt/secrets`. |
@@ -1039,7 +1085,7 @@ A role from an earlier version without ReplicaSets, Jobs, and CronJobs keeps wor
 - **No Secret collection:** Secret objects and values do not enter the current inventory.
 - **No active exploitation:** KubeHunt reads configuration; it does not execute commands in workloads, probe services, mint tokens, or mutate resources.
 - **No probabilistic adjudication:** rules and correlations are deterministic. ML insights and optional AI analysis stay separate, and they never decide findings, severity, or exit status.
-- **Outgoing connections:** the cluster scan connects only to the Kubernetes API. `--images` also connects to registries and downloads public advisory data. AI analysis connects to the provider that you enter, after you agree. Single sign-on connects to your identity provider. Notifications connect to the channels that an administrator adds.
+- **Outgoing connections:** the cluster scan connects only to the Kubernetes API. `--images` also connects to registries and downloads public advisory data. AI analysis connects to the provider that you enter, and the assistant to the one that an administrator set up, both only after you agree. Single sign-on connects to your identity provider. Notifications connect to the channels that an administrator adds.
 - **Safe kubeconfig default:** local credential plugins require an explicit trust opt-in.
 - **Web boundary:** the console listens only on loopback unless accounts and HTTPS are on. Every address names the permission that it needs, and an address without one is refused. The console disables browser caching, escapes text from the cluster, sends a strict content security policy, and protects every change with a token and an origin check.
 - **Private history:** the database holds names and settings of cluster objects, but no Secret values and no cluster credentials. Passwords are stored as Argon2id hashes, and sessions and API keys as SHA-256 hashes.

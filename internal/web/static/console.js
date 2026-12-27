@@ -124,6 +124,22 @@
     document.querySelectorAll(".menu:popover-open").forEach((menu) => menu.hidePopover());
   }, true);
 
+  // Work in the background: the server renders its state, and the page loads again
+  // when it is done.
+  const follow = async () => {
+    const part = document.querySelector("[data-live]");
+    if (!part) return;
+    try {
+      const response = await fetch(part.dataset.live, {cache: "no-store", headers: {"X-Kubehunt-Part": "progress", "X-Kubehunt-Background": "1"}, signal: AbortSignal.timeout(10000)});
+      if (!response.ok) throw new Error("Unavailable");
+      const next = new DOMParser().parseFromString(await response.text(), "text/html").querySelector("[data-live]");
+      if (!next || next.closest("main")) { location.reload(); return; }
+      if (next.innerHTML !== part.innerHTML) part.replaceChildren(...next.childNodes);
+    } catch { /* The next try says more. */ }
+    setTimeout(follow, 2000);
+  };
+  setTimeout(follow, 1500);
+
   // Charts are drawn on the server for this width.
   const main = byID("main");
   new ResizeObserver(() => {

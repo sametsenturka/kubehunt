@@ -210,6 +210,8 @@ type findingDetail struct {
 	// Cases are the ones that the person can see, and NewCase opens another one.
 	Cases   []store.Case
 	NewCase string
+	// Investigate asks the assistant about the finding.
+	Investigate string
 	// Tickets are in other systems, and Desks can open another one.
 	Tickets []store.Ticket
 	Desks   []store.Connection
@@ -584,7 +586,7 @@ func (explorer explorer) detail(id string) (*findingDetail, error) {
 	if detail.Cases, err = explorer.database.Cases(explorer.ctx(), store.CaseFilter{Access: explorer.caseAccess(auth.View), Finding: id, Limit: relatedLimit}); err != nil {
 		return nil, err
 	}
-	detail.NewCase = caseURL(id)
+	detail.NewCase, detail.Investigate = caseURL(id), investigateURL(findingRef(id), item.ClusterID)
 	if item.Source == store.SourcePath && detail.Posture != nil {
 		detail.NewCase = caseURL(history.PathIDs(item.ClusterID, *detail.Posture)...)
 	}

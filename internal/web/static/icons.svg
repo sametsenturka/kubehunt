@@ -36,6 +36,8 @@
   <symbol id="inbox" viewBox="0 0 16 16"><path d="M2 9l2-6h8l2 6v4.5H2zM2 9h3.5l1 2h3l1-2H14"/></symbol>
   <symbol id="automation" viewBox="0 0 16 16"><path d="M9 1.5L3 9h4.5L7 14.5 13 7H8.5z"/></symbol>
   <symbol id="targets" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/><path d="M8 .8v2.4M8 12.8v2.4M.8 8h2.4M12.8 8h2.4"/></symbol>
+  <symbol id="assistant" viewBox="0 0 16 16"><path d="M7 2.2l1.2 3.6L11.8 7 8.2 8.2 7 11.8 5.8 8.2 2.2 7l3.6-1.2zM12.4 10.4l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z"/></symbol>
+  <symbol id="assistant-settings" viewBox="0 0 16 16"><path d="M7 2.2l1.2 3.6L11.8 7 8.2 8.2 7 11.8 5.8 8.2 2.2 7l3.6-1.2zM12.4 10.4l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z"/></symbol>
   <symbol id="cases" viewBox="0 0 16 16"><path d="M2 5h12v8.5H2zM5.5 5V2.8h5V5M2 9h12"/></symbol>
   <symbol id="monitors" viewBox="0 0 16 16"><path d="M8 2a4 4 0 00-4 4v3l-1.5 2.5h11L12 9V6a4 4 0 00-4-4zM6.5 13.5a1.6 1.6 0 003 0"/></symbol>
   <symbol id="integrations" viewBox="0 0 16 16"><path d="M5.5 2v3M10.5 2v3M3.5 5h9v2.5a4.5 4.5 0 0 1-9 0zM8 12v2.5"/></symbol>

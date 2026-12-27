@@ -57,6 +57,8 @@ type Sender struct {
 	// Roots replaces the certificate authorities of the system.
 	Roots *x509.CertPool
 	Now   func() time.Time
+	// Patience replaces the usual time for one request.
+	Patience time.Duration
 	// Open reads an attachment by its stored name.
 	Open func(name string) (io.ReadCloser, error)
 

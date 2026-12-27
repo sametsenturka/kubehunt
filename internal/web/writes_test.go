@@ -43,6 +43,12 @@ var notHere = map[string]string{
 	"POST /workflows/run":                  "TestOperationsAreRecorded",
 	"POST /workflows/approve":              "TestOperationsAreRecorded",
 	"POST /workflows/cancel":               "TestOperationsAreRecorded",
+	"POST /mcp":                            "TestMCP",
+	"POST /investigations":                 "TestInvestigation",
+	"POST /investigations/{id}/case":       "TestInvestigation",
+	"POST /investigations/{id}/delete":     "TestInvestigation",
+	"POST /investigations/{id}/stop":       "TestInvestigationsStopAndFail",
+	"POST /settings/assistant/test":        "TestInvestigationsStopAndFail",
 }
 
 func oneFinding() *domain.ScanResult {
@@ -162,6 +168,8 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 		{route: apiPrefix + "rules/import", json: strings.Replace(definitionJSON(seccompRule), "definition", "definitions", 1)},
 		{route: "/rules/import", json: "--x\r\nContent-Disposition: form-data; name=\"csrf_token\"\r\n\r\n" + admin.csrf + "\r\n--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"rules.yaml\"\r\n\r\n" + seccompRule + "\r\n--x--\r\n", headers: []string{"Content-Type", "multipart/form-data; boundary=x"}},
 		{route: "/settings/reports", form: url.Values{"domains": {"example.com\n@Example.org"}}},
+		{route: "/settings/assistant", form: url.Values{"url": {"https://llm.example.com/v1"}, "model": {"m"}, "secret": {"env:KUBEHUNT_X"}}},
+		{route: "/settings/assistant/remove"},
 		{route: "PUT " + apiPrefix + "reports/delivery", path: apiPrefix + "reports/delivery", json: `{"domains":["example.com"]}`},
 		{route: "/reports", form: weekly},
 		{route: "/reports/{id}", path: "/reports/1", form: weekly},
