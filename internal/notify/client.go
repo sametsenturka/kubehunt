@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -19,7 +20,7 @@ import (
 const (
 	dialTimeout = 10 * time.Second
 	sendTimeout = 30 * time.Second
-	maxAnswer   = 1 << 16
+	maxAnswer   = 4 << 20
 )
 
 // closed are networks that netip does not already call private or local.
@@ -108,6 +109,12 @@ func (sender *Sender) dialer(host string) *net.Dialer {
 	}}
 }
 
+// CheckAddress explains what is wrong with the address of a target.
+func CheckAddress(text string) error {
+	_, err := link(text)
+	return err
+}
+
 // link checks the address of a target.
 func link(text string) (*url.URL, error) {
 	// The address can hold a token, so no error repeats it.
@@ -124,21 +131,52 @@ func link(text string) (*url.URL, error) {
 	return address, nil
 }
 
-// post sends JSON. It follows no redirect, because the next address would be
-// chosen by the target, and uses no proxy, because a proxy would hide the
-// address that is checked.
+// StatusError is an answer that refuses a request.
+type StatusError struct {
+	Status int
+	// RetryAfter is how long the target asked to wait, or zero.
+	RetryAfter time.Duration
+	// Detail is what the target said about it, or empty.
+	Detail string
+}
+
+func (err *StatusError) Error() string {
+	text := fmt.Sprintf("the target answered with status %d", err.Status)
+	if err.Detail != "" {
+		text += ": " + err.Detail
+	}
+	return text
+}
+
+// Answer is the answer to a request that worked.
+type Answer struct {
+	Status int
+	Body   []byte
+}
+
 func (sender *Sender) post(ctx context.Context, target string, body []byte, headers map[string]string) error {
+	_, err := sender.Request(ctx, http.MethodPost, target, body, headers)
+	return err
+}
+
+// Request sends one request, JSON unless a header says otherwise. It follows no
+// redirect, because the next address would be chosen by the target, and uses no
+// proxy, because a proxy would hide the address that is checked. An answer that
+// is no success becomes a *StatusError, with the body in the answer.
+func (sender *Sender) Request(ctx context.Context, method, target string, body []byte, headers map[string]string) (Answer, error) {
 	address, err := link(target)
 	if err != nil {
-		return err
+		return Answer{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address.String(), bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, method, address.String(), bytes.NewReader(body))
 	if err != nil {
-		return errors.New("the address of the target is not valid")
+		return Answer{}, errors.New("the address of the target is not valid")
 	}
-	request.Header.Set("Content-Type", "application/json")
+	if len(body) > 0 {
+		request.Header.Set("Content-Type", "application/json")
+	}
 	request.Header.Set("User-Agent", "KubeHunt")
 	for name, value := range headers {
 		request.Header.Set(name, value)
@@ -147,14 +185,31 @@ func (sender *Sender) post(ctx context.Context, target string, body []byte, head
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := client.Do(request)
 	if err != nil {
-		return reason(err)
+		return Answer{}, reason(err)
 	}
 	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, maxAnswer))
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxAnswer))
+	answer := Answer{response.StatusCode, data}
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return fmt.Errorf("the target answered with status %d", response.StatusCode)
+		return answer, &StatusError{Status: response.StatusCode, RetryAfter: sender.retryAfter(response.Header.Get("Retry-After"))}
 	}
-	return nil
+	if err != nil {
+		return answer, reason(err)
+	}
+	return answer, nil
+}
+
+// longestWait limits what a target can ask for.
+const longestWait = 24 * time.Hour
+
+func (sender *Sender) retryAfter(text string) time.Duration {
+	var wait time.Duration
+	if seconds, err := strconv.Atoi(strings.TrimSpace(text)); err == nil {
+		wait = time.Duration(min(max(seconds, 0), int(longestWait/time.Second))) * time.Second
+	} else if at, err := http.ParseTime(text); err == nil {
+		wait = at.Sub(sender.Now())
+	}
+	return min(max(wait, 0), longestWait)
 }
 
 func (sender *Sender) tls(host string) *tls.Config {

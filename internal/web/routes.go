@@ -176,6 +176,18 @@ func (console *console) routeTable() []route {
 		{post, "/settings/channels/{id}", auth.Administer, "channel.update", (*visit).handleSaveChannel},
 		{post, "/settings/channels/{id}/test", auth.Administer, "channel.test", (*visit).handleTestChannel},
 		{post, "/settings/channels/{id}/delete", auth.Administer, "channel.delete", (*visit).handleDeleteChannel},
+		{get, connectionsPath, auth.Administer, "", (*visit).handleConnections},
+		{post, connectionsPath, auth.Administer, "connection.create", (*visit).handleSaveConnection},
+		{get, connectionsPath + "/new", auth.Administer, "", (*visit).handleConnection},
+		{get, connectionsPath + "/{id}", auth.Administer, "", (*visit).handleConnection},
+		{post, connectionsPath + "/{id}", auth.Administer, "connection.update", (*visit).handleSaveConnection},
+		{post, connectionsPath + "/{id}/turn", auth.Administer, "connection.turn", (*visit).handleTurnConnection},
+		{post, connectionsPath + "/{id}/try", auth.Administer, "connection.test", (*visit).handleTryConnection},
+		{post, connectionsPath + "/{id}/retry", auth.Administer, "connection.retry", (*visit).handleRetryConnection},
+		{post, connectionsPath + "/{id}/delete", auth.Administer, "connection.delete", (*visit).handleDeleteConnection},
+		{get, connectionsPath + "/{id}/savedsearches.conf", auth.Administer, "", (*visit).handleSplunkSearches},
+		{get, connectionsPath + "/{id}/dashboard.xml", auth.Administer, "", (*visit).handleSplunkDashboard},
+		{post, "/findings/ticket", auth.Triage, "ticket.create", (*visit).handleTicket},
 		{get, ownersPath, auth.Administer, "", (*visit).handleOwners},
 		{post, ownersPath, auth.Administer, "ownership.upload", (*visit).handleUploadOwners},
 		{post, ownersPath + "/labels", auth.Administer, "ownership.labels", (*visit).handleOwnerLabels},
@@ -214,7 +226,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

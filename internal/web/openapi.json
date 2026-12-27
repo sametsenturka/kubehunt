@@ -2921,6 +2921,653 @@
         }
       }
     },
+    "/connections": {
+      "get": {
+        "operationId": "listConnections",
+        "summary": "Systems that get findings or tickets",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Connection"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createConnection",
+        "summary": "Create a connection",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/connections/{id}": {
+      "get": {
+        "operationId": "getConnection",
+        "summary": "One connection",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateConnection",
+        "summary": "Replace the settings of a connection",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteConnection",
+        "summary": "Delete a connection",
+        "description": "KubeHunt forgets its tickets. They stay in the other system.",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The answer."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/connections/{id}/state": {
+      "post": {
+        "operationId": "turnConnection",
+        "summary": "Turn a connection on or off",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/ifMatch"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionState"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/connections/{id}/test": {
+      "post": {
+        "operationId": "testConnection",
+        "summary": "Try a connection",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTrial"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/connections/{id}/retry": {
+      "post": {
+        "operationId": "retryConnection",
+        "summary": "Try again now",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/tickets": {
+      "get": {
+        "operationId": "listTickets",
+        "summary": "Tickets in other systems, newest first",
+        "x-permission": "administer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "connection_id",
+            "in": "query",
+            "description": "Only this connection.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only this state.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "waiting",
+                "open",
+                "done",
+                "gone"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Ticket"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/findings/{id}/tickets": {
+      "get": {
+        "operationId": "listFindingTickets",
+        "summary": "The tickets of a finding",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Ticket"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "openTicket",
+        "summary": "Ask for a ticket",
+        "description": "KubeHunt opens it within seconds. A finding never gets a second ticket in the same connection.",
+        "x-permission": "triage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/idempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
     "/reports": {
       "get": {
         "operationId": "listReports",
@@ -6504,6 +7151,355 @@
           "timezone": {
             "type": "string",
             "description": "A repeated downtime keeps its time of day in this zone."
+          }
+        }
+      },
+      "ConnectionSettings": {
+        "type": "object",
+        "description": "How to reach a system, and what it gets. Which fields apply depends on the kind. Secrets are references such as env:KUBEHUNT_NAME, never values.",
+        "required": [],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "A reference to the token, the key, or the password."
+          },
+          "username": {
+            "type": "string",
+            "description": "jira and servicenow"
+          },
+          "site": {
+            "type": "string",
+            "description": "datadog"
+          },
+          "index": {
+            "type": "string",
+            "description": "splunk and elastic"
+          },
+          "file": {
+            "type": "string",
+            "description": "file: a name in the export directory"
+          },
+          "snapshot": {
+            "type": "boolean",
+            "description": "Also send every open finding after each scan."
+          },
+          "project": {
+            "type": "string",
+            "description": "jira"
+          },
+          "issue_type": {
+            "type": "string",
+            "description": "jira"
+          },
+          "table": {
+            "type": "string",
+            "description": "servicenow"
+          },
+          "repository": {
+            "type": "string",
+            "description": "github: owner/name"
+          },
+          "ticket_per": {
+            "type": "string",
+            "enum": [
+              "finding",
+              "cause"
+            ]
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "Open tickets for new findings without a person."
+          },
+          "daily_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "The most tickets that KubeHunt opens by itself in 24 hours."
+          },
+          "close": {
+            "type": "boolean",
+            "description": "Close a ticket when a scan proves the fix."
+          },
+          "close_code": {
+            "type": "string",
+            "description": "servicenow"
+          },
+          "evidence": {
+            "type": "boolean",
+            "description": "Include the values that prove a finding."
+          }
+        }
+      },
+      "Connection": {
+        "type": "object",
+        "description": "A system that gets findings, or in which KubeHunt opens tickets.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "config",
+          "query",
+          "enabled",
+          "version",
+          "attempts",
+          "stopped",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "health",
+          "waiting"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "splunk",
+              "datadog",
+              "elastic",
+              "ocsf",
+              "file",
+              "jira",
+              "servicenow",
+              "github"
+            ]
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConnectionSettings"
+          },
+          "query": {
+            "type": "string",
+            "description": "Which findings it is about. Empty means every one."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "description": "It is also the ETag."
+          },
+          "attempts": {
+            "type": "integer",
+            "description": "Failed attempts since the last success."
+          },
+          "next_attempt_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "stopped": {
+            "type": "boolean",
+            "description": "Set after the last attempt. Use retry to go on."
+          },
+          "last_delivered_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "off",
+              "working",
+              "retrying",
+              "stopped"
+            ]
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "Events that the target does not have yet, or tickets that are not open yet."
+          }
+        }
+      },
+      "ConnectionInput": {
+        "type": "object",
+        "description": "What to store. A new connection is off.",
+        "required": [
+          "name",
+          "config"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "splunk",
+              "datadog",
+              "elastic",
+              "ocsf",
+              "file",
+              "jira",
+              "servicenow",
+              "github"
+            ],
+            "description": "It cannot change later."
+          },
+          "query": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConnectionSettings"
+          }
+        }
+      },
+      "ConnectionState": {
+        "type": "object",
+        "description": "Whether a connection is on. One that is turned on gets only what changes from then on.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConnectionTrial": {
+        "type": "object",
+        "description": "The outcome of a test. A system for events gets a sample event. In a system for tickets, KubeHunt only looks at the settings.",
+        "required": [
+          "works"
+        ],
+        "properties": {
+          "works": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "description": "The status of the answer, if there was one."
+          },
+          "problem": {
+            "type": "string"
+          }
+        }
+      },
+      "Ticket": {
+        "type": "object",
+        "description": "A task in another system for one finding or one root cause.",
+        "required": [
+          "id",
+          "connection_id",
+          "connection",
+          "kind",
+          "title",
+          "state",
+          "opened_by",
+          "attempts",
+          "stopped",
+          "created_at",
+          "findings",
+          "open_findings"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "connection_id": {
+            "type": "integer"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "jira",
+              "servicenow",
+              "github"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Empty below a finding, because it can name other objects."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "open",
+              "done",
+              "gone"
+            ],
+            "description": "waiting: not open yet. gone: deleted in the other system."
+          },
+          "reference": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "remote_status": {
+            "type": "string",
+            "description": "The status in the words of the other system."
+          },
+          "opened_by": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "next_attempt_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "stopped": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "findings": {
+            "type": "integer"
+          },
+          "open_findings": {
+            "type": "integer"
+          }
+        }
+      },
+      "TicketInput": {
+        "type": "object",
+        "description": "Where to open the ticket.",
+        "required": [
+          "connection_id"
+        ],
+        "properties": {
+          "connection_id": {
+            "type": "integer"
           }
         }
       },

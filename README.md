@@ -39,6 +39,7 @@ Current capabilities include:
 - Your own rules as YAML with CEL expressions, tests, and versions.
 - Coverage per OWASP category: evaluated, partial, or not assessed.
 - Compliance reports for the CIS Kubernetes Benchmark, the NSA/CISA hardening guide, the Pod Security Standards, and your own frameworks.
+- Connections to Splunk, Datadog, Elasticsearch, and any OCSF target, and tickets in Jira, ServiceNow, and GitHub.
 - Terminal, versioned JSON, and SARIF 2.1.0 reports, and a severity threshold for CI.
 - A web console with the history of every finding, dashboards, search, scheduled scans of several clusters, roles, single sign-on, an audit trail, and a REST API.
 - Namespace and kubeconfig-context selection.
@@ -236,6 +237,42 @@ def valid(key: bytes, header: str, body: bytes) -> bool:
     expected = hmac.new(key, parts["t"].encode() + b"." + body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, parts["v1"]) and abs(time.time() - int(parts["t"])) < 300
 ```
+
+### Connections
+
+**Settings > Connections** brings findings to the systems where people already work. Only an administrator adds one, and nothing goes out before the administrator turns it on. **Try the connection** sends a sample event, or looks at the settings of a system with tickets, and shows the answer.
+
+| Target | What it gets |
+| --- | --- |
+| Splunk | Events for an HTTP Event Collector. Saved searches and a dashboard are ready to download. |
+| Datadog | Logs for the intake of your site. |
+| Elasticsearch | Documents in the Elastic Common Schema, in a data stream or an index. |
+| OCSF over HTTPS | JSON in the Open Cybersecurity Schema Framework 1.10.0 for any address. |
+| File | The same OCSF as JSON lines in the directory of `--export-dir`. A file is renamed at 100 MB, and the five newest old files stay. |
+| Jira Cloud | Issues in a project. |
+| ServiceNow | Records in a table, such as `incident`. |
+| GitHub Issues | Issues in a private repository. A public one is refused, because everyone could read the findings. |
+
+For the systems that get events:
+
+- Only changes go out: a finding is new, resolved, back, or has another severity, status, owner, or mute. You can also ask for every open finding after each scan.
+- Every event arrives at least once. After a lost answer it can arrive twice with the same ID, so remove duplicates by `event_id`. The field is `metadata.uid` in OCSF, and `event.id` in Elasticsearch, which drops the copy itself.
+- A batch has at most 500 events or 1 MB.
+
+For the systems with tickets:
+
+- One ticket is for one root cause, such as one package in one image, or for one finding. The same cause never opens a second ticket in a connection.
+- People open tickets from a finding. KubeHunt opens them by itself only if you choose that, up to a daily limit, and never for what the first scan of a cluster finds.
+- When a ticket is closed there, the status of its findings becomes **Done**, and the next scan checks the fix. If the problem is still there, the ticket gets a comment.
+- When a scan proves the fix, the ticket gets a comment. Closing it is a separate choice, and for ServiceNow it works only with the table `incident`.
+
+For all of them:
+
+- A secret is never typed into the console. The rules for secrets, TLS, and addresses inside your network are those of the notifications above, with the same flags.
+- Evidence stays in KubeHunt unless you turn it on for a connection.
+- A connection that fails is tried again on the same schedule as a notification. Then it stops, and an administrator can start it again. Nothing is lost in between.
+
+The tests check every target against a server that plays its part, and the OCSF events against the published schema. No target has been tried with a real account yet.
 
 ### Reports
 
@@ -662,9 +699,10 @@ Namespace filtering applies to namespaced resources. Cluster-scoped resources su
 | `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret` | The OpenID Connect provider. |
 | `--oidc-groups-claim`, `--oidc-group-role`, `--oidc-name` | Where to find groups, their roles, and the label of the button. |
 | `--no-password-sign-in` | Accept only single sign-on. |
-| `--notify-internal <host or network>` | Allow notifications to a target inside your network. Repeat it for more. |
+| `--notify-internal <host or network>` | Allow notifications and connections to a target inside your network. Repeat it for more. |
 | `--chromium <path>` | Chromium or Chrome browser that turns scheduled reports into PDF files. |
-| `--notify-secrets <path>` | Directory of the secret files that channels can name. Defaults to `/etc/kubehunt/secrets`. |
+| `--export-dir <path>` | Directory in which connections may write findings as JSON lines. Without it, no connection writes a file. |
+| `--notify-secrets <path>` | Directory of the secret files that channels and connections can name. Defaults to `/etc/kubehunt/secrets`. |
 
 ### Managed-cluster credentials
 

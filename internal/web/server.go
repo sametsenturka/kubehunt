@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +56,9 @@ type Options struct {
 	NotifyInternal []string
 	// NotifySecrets is the directory of the secrets of channels.
 	NotifySecrets string
+	// ExportDir is the directory for the files of connections. Without one, no
+	// connection can write a file.
+	ExportDir string
 	// Chromium is a browser that makes PDF files. Without one, reports are HTML
 	// files that a person can print.
 	Chromium               string
@@ -133,6 +137,12 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 	if options.NotifySecrets != "" {
 		console.queue.Sender.Secrets.Directory = options.NotifySecrets
 	}
+	if options.ExportDir != "" {
+		if info, err := os.Stat(options.ExportDir); err != nil || !info.IsDir() {
+			return fmt.Errorf("--export-dir: %q is not a directory", options.ExportDir)
+		}
+	}
+	console.connections.Exports, console.connections.Address = options.ExportDir, console.watcher.Address
 	if err := database.InterruptScans(ctx); err != nil {
 		return err
 	}
@@ -176,6 +186,7 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 	console.scans.Go(func() { console.keepTargets(ctx) })
 	console.scans.Go(func() { console.watcher.Loop(ctx) })
 	console.scans.Go(func() { console.queue.Loop(ctx) })
+	console.scans.Go(func() { console.connections.Loop(ctx) })
 	console.scans.Go(func() { console.makeReports(ctx) })
 	console.firstScans()
 	serveErrors := make(chan error, 1)

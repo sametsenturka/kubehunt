@@ -1,0 +1,93 @@
+{{define "connection-health"}}<span class="badge {{if eq .Health "stopped"}}badge-error{{else if eq .Health "retrying"}}badge-warning{{end}}">{{.HealthLabel}}</span>{{end}}
+
+{{define "delivery-charts"}}<div class="{{if and .Donut .Sent}}framework-charts{{else}}stack-wide{{end}}">
+  {{if .Donut}}<section class="panel" data-widget="tickets"><h2>Tickets by state</h2><div class="chart-wrap">{{.Donut}}</div></section>{{end}}
+  {{if .Sent}}<section class="panel" data-widget="sent"><h2>Delivered in the last 30 days</h2><div class="chart-wrap">{{.Sent}}</div>{{template "day-table" .Table}}</section>{{end}}
+</div>{{end}}
+
+{{define "integrations"}}
+{{if not .Address}}{{template "no-address"}}{{end}}
+{{if or .Sent .Donut}}{{template "delivery-charts" .}}{{end}}
+<section class="panel list"><h2 class="list-title">Connections</h2>
+  {{if .Rows}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Name</th><th scope="col">State</th><th scope="col">Target</th><th scope="col">Last delivery</th><th scope="col" class="number">Waiting</th><th scope="col">Last problem</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead><tbody>{{range .Rows}}<tr><td><a class="row-link" href="/settings/connections/{{.ID}}">{{text .Name}}</a><p class="hint">{{.Label}}</p></td><td>{{template "connection-health" .}}</td><td class="mono wrap">{{text .Target}}</td><td>{{if .DeliveredAt.IsZero}}<span class="secondary">Never</span>{{else}}{{moment .DeliveredAt}}{{end}}</td><td class="number">{{exact .Waiting}}</td><td class="wrap">{{if .Problem}}{{title (text .Problem)}}{{if and .Enabled (not .Stopped)}}<p class="hint">Next attempt {{moment .NextAt}}</p>{{end}}{{else}}<span class="secondary">None</span>{{end}}</td><td>{{if and .Enabled .Problem}}<form method="post" action="/settings/connections/{{.ID}}/retry">{{template "token" $.Frame}}<button type="submit" class="secondary-button">Try now</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<div class="empty"><h2>No connection yet</h2><p>Choose one of the systems below. Nothing leaves KubeHunt before you turn the connection on.</p></div>{{end}}
+</section>
+<h2 class="section-title">Send findings to</h2>
+<ul class="kind-list">{{range .Kinds}}{{if not .Tickets}}<li><a class="panel kind-card" href="/settings/connections/new?kind={{.Name}}"><strong>{{.Label}}</strong><span>{{.Help}}</span></a></li>{{end}}{{end}}</ul>
+<h2 class="section-title">Open tickets in</h2>
+<ul class="kind-list">{{range .Kinds}}{{if .Tickets}}<li><a class="panel kind-card" href="/settings/connections/new?kind={{.Name}}"><strong>{{.Label}}</strong><span>{{.Help}}</span></a></li>{{end}}{{end}}</ul>
+{{end}}
+
+{{define "integration"}}
+<div class="toolbar"><a class="secondary-button" href="/settings/connections">All connections</a>{{if .Row.ID}}
+  {{if eq .Row.Kind "splunk"}}<a class="secondary-button" href="/settings/connections/{{.Row.ID}}/savedsearches.conf" download>Splunk searches</a><a class="secondary-button" href="/settings/connections/{{.Row.ID}}/dashboard.xml" download>Splunk dashboard</a>{{end}}
+  <form method="post" action="/settings/connections/{{.Row.ID}}/try" class="push">{{template "token" .Frame}}<button type="submit" class="secondary-button">Try the connection</button></form>
+  <form method="post" action="/settings/connections/{{.Row.ID}}/turn">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Row.Version}}"><input type="hidden" name="enabled" value="{{if .Row.Enabled}}no{{else}}yes{{end}}"><button type="submit" {{if .Row.Enabled}}class="secondary-button"{{end}}>{{if .Row.Enabled}}Turn off{{else}}Turn on{{end}}</button></form>{{end}}</div>
+{{with .Trial}}{{if .Problem}}<div class="notice notice-error" role="alert"><strong>The connection does not work.</strong><p>{{title (text .Problem)}}.</p></div>{{else}}<div class="notice notice-done" role="status"><strong>The connection works{{if .Status}}: the target answered with status {{.Status}}{{end}}.</strong><p>{{if $.Kind.Tickets}}KubeHunt only looked at the settings there. It opened no ticket.{{else}}Look for an event named connection_test. It is not a finding.{{end}}</p></div>{{end}}{{end}}
+{{if .Problem}}<p class="notice notice-error" role="alert">{{text .Problem}}</p>{{end}}
+{{if not .Address}}{{template "no-address"}}{{end}}
+{{if .Row.ID}}
+<ul class="tiles" aria-label="State">
+  <li><div class="tile"><span class="tile-label">State</span><strong>{{.Row.HealthLabel}}</strong><span class="tile-note">{{if not .Row.Enabled}}Nothing leaves KubeHunt{{else if .Row.Stopped}}The last attempt failed. Nothing is lost{{else if .Row.Problem}}Next attempt {{moment .Row.NextAt}}{{else}}Changes go out within seconds{{end}}</span></div></li>
+  <li><div class="tile"><span class="tile-label">Last delivery</span><strong>{{if .Row.DeliveredAt.IsZero}}Never{{else}}{{moment .Row.DeliveredAt}}{{end}}</strong><span class="tile-note">When the target last accepted something</span></div></li>
+  <li><div class="tile"><span class="tile-label">Waiting</span><strong>{{exact .Row.Waiting}}</strong><span class="tile-note">{{if .Kind.Tickets}}Tickets that are not open yet{{else}}Events that the target does not have yet{{end}}</span></div></li>
+</ul>
+{{if .Row.Problem}}<div class="notice {{if .Row.Stopped}}notice-error{{else}}notice-warning{{end}}"><strong>{{if .Row.Stopped}}Stopped after {{plural .Row.Attempts "attempt"}}{{else}}{{plural .Row.Attempts "failed attempt"}}{{end}}</strong><p>{{title (text .Row.Problem)}}.</p>{{if .Row.Enabled}}<form method="post" action="/settings/connections/{{.Row.ID}}/retry">{{template "token" .Frame}}<button type="submit" class="secondary-button">Try now</button></form>{{end}}</div>{{end}}
+{{if or .Sent .Donut}}{{template "delivery-charts" .}}{{end}}
+{{if .Kind.Tickets}}<section class="panel list" id="tickets"><h2 class="list-title">Tickets</h2>{{if .Tickets}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Ticket</th><th scope="col">About</th><th scope="col">Status there</th><th scope="col" class="number">Open findings</th><th scope="col">Opened by</th><th scope="col">Checked</th></tr></thead><tbody>{{range .Tickets}}<tr><td>{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{text .Ref}}</a>{{else}}<span class="secondary">Not open yet</span>{{end}}</td><td class="wrap">{{text .Title}}{{if .Problem}}<p class="hint">{{title (text .Problem)}}</p>{{end}}</td><td>{{if eq .State "gone"}}<span class="badge">Deleted</span>{{else}}{{text .Remote}}{{end}}</td><td class="number">{{exact .Unresolved}} of {{exact .Findings}}</td><td>{{text .OpenedBy}}</td><td>{{if not .Synced.IsZero}}{{moment .Synced}}{{end}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty"><p>No ticket yet.{{if .Config.Automatic}} The next new finding opens one.{{else}} Open one from the details of a finding.{{end}}</p></div>{{end}}</section>{{end}}
+{{end}}
+<form method="post" action="{{if .Row.ID}}/settings/connections/{{.Row.ID}}{{else}}/settings/connections{{end}}" class="panel stack rule-form">{{template "token" .Frame}}<input type="hidden" name="kind" value="{{.Row.Kind}}">{{if .Row.ID}}<input type="hidden" name="version" value="{{.Row.Version}}"><h2>Settings</h2>{{end}}
+  <label>Name<input name="name" maxlength="100" value="{{.Row.Name}}" placeholder="{{.Kind.Label}}" required></label>
+  {{if eq .Row.Kind "splunk"}}
+  <label>Address of the HTTP Event Collector<input name="url" class="mono" value="{{.Config.URL}}" placeholder="https://http-inputs-example.splunkcloud.com" spellcheck="false" required></label>
+  <label>Index<input name="index" class="mono" value="{{.Config.Index}}" placeholder="The default index of the token" spellcheck="false"></label>
+  {{template "connection-secret" (secretField . "Where the token is" "env:KUBEHUNT_SPLUNK_TOKEN" true)}}
+  {{else if eq .Row.Kind "datadog"}}
+  <label>Site<select name="site">{{range .Sites}}<option {{if eq . $.Config.Site}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  {{template "connection-secret" (secretField . "Where the API key is" "env:KUBEHUNT_DATADOG_KEY" true)}}
+  <p class="hint">Find the events with <code>source:kubehunt</code>, and the critical ones with <code>source:kubehunt @kubehunt.working_severity:critical</code>.</p>
+  {{else if eq .Row.Kind "elastic"}}
+  <label>Address<input name="url" class="mono" value="{{.Config.URL}}" placeholder="https://example.es.eu-west-1.aws.elastic.cloud" spellcheck="false" required></label>
+  <label>Index or data stream<input name="index" class="mono" value="{{.Config.Index}}" placeholder="logs-kubehunt.finding-default" spellcheck="false"></label>
+  {{template "connection-secret" (secretField . "Where the API key is" "env:KUBEHUNT_ELASTIC_KEY" true)}}
+  <p class="hint">Use the encoded form of the key. It needs the privilege <code>create_doc</code> for this index. Find the events with <code>event.module: kubehunt</code>.</p>
+  {{else if eq .Row.Kind "ocsf"}}
+  <label>Address<input name="url" class="mono" value="{{.Config.URL}}" placeholder="https://lake.example.com/kubehunt" spellcheck="false" required></label>
+  {{template "connection-secret" (secretField . "Where the bearer token is" "env:KUBEHUNT_LAKE_TOKEN" false)}}
+  <p class="hint">Each request is a JSON list with up to 500 events.</p>
+  {{else if eq .Row.Kind "file"}}
+  <label>File name<input name="file" class="mono" value="{{.Config.File}}" placeholder="findings.jsonl" spellcheck="false" required></label>
+  <p class="hint">{{if .Exports}}The file is in <code>{{.Exports}}</code>. At 100 MB a new one starts, and 5 old ones stay.{{else}}Files are closed. The operator opens a directory for them with <code>--export-dir</code>.{{end}}</p>
+  {{else if eq .Row.Kind "jira"}}
+  <label>Address<input name="url" class="mono" value="{{.Config.URL}}" placeholder="https://example.atlassian.net" spellcheck="false" required></label>
+  <label>Mail address of the account<input name="username" value="{{.Config.Username}}" placeholder="kubehunt@example.com" autocomplete="off" required></label>
+  {{template "connection-secret" (secretField . "Where the API token is" "env:KUBEHUNT_JIRA_TOKEN" true)}}
+  <label>Project key<input name="project" class="mono" value="{{.Config.Project}}" placeholder="SEC" spellcheck="false" required></label>
+  <label>Issue type<input name="issue_type" value="{{.Config.IssueType}}" placeholder="Task"></label>
+  {{else if eq .Row.Kind "servicenow"}}
+  <label>Address<input name="url" class="mono" value="{{.Config.URL}}" placeholder="https://example.service-now.com" spellcheck="false" required></label>
+  <label>User name<input name="username" value="{{.Config.Username}}" autocomplete="off" required></label>
+  {{template "connection-secret" (secretField . "Where the password is" "env:KUBEHUNT_SERVICENOW_PASSWORD" true)}}
+  <label>Table<input name="table" class="mono" value="{{.Config.Table}}" placeholder="incident" spellcheck="false"></label>
+  <label>Close code<input name="close_code" value="{{.Config.CloseCode}}" placeholder="Solution provided"></label>
+  {{else if eq .Row.Kind "github"}}
+  <label>Repository<input name="repository" class="mono" value="{{.Config.Repository}}" placeholder="example/operations" spellcheck="false" required></label>
+  {{template "connection-secret" (secretField . "Where the token is" "env:KUBEHUNT_GITHUB_TOKEN" true)}}
+  <label>API address<input name="url" class="mono" value="{{.Config.URL}}" placeholder="https://api.github.com" spellcheck="false"></label>
+  <p class="hint">The token needs the permission to read and write issues of this repository only.</p>
+  {{end}}
+  {{if ne .Row.Kind "file"}}<p class="hint">Do not write a secret here. Write <code>env:KUBEHUNT_NAME</code> for an environment variable of KubeHunt, or <code>file:{{.Secrets}}/name</code> for a file. Targets must be on the Internet, unless the operator allows an internal one with <code>--notify-internal</code>.</p>{{end}}
+  <label>Only findings that match<input name="q" class="mono" value="{{.Row.Query}}" placeholder="severity:>=high namespace:prod-*" spellcheck="false"></label><p class="hint">The same language as the search of findings. Empty means every finding.</p>
+  {{if .Kind.Tickets}}
+  <label>One ticket for<select name="ticket_per"><option value="cause">Each root cause, such as one package in one image</option><option value="finding" {{if eq .Config.Each "finding"}}selected{{end}}>Each finding</option></select></label>
+  <label class="check"><input type="checkbox" name="automatic" value="yes" {{if .Config.Automatic}}checked{{end}}>Open tickets for new findings without a person</label>
+  <label>Most new tickets in 24 hours<input type="number" name="daily_limit" min="1" max="200" value="{{.Config.Limit}}"></label><p class="hint">What comes on top waits for the next day. Tickets that a person asks for do not count. What was open before the connection was turned on, and what the first scan of a cluster finds, opens no ticket.</p>
+  <label class="check"><input type="checkbox" name="close" value="yes" {{if .Config.Close}}checked{{end}}>Close a ticket when a scan proves the fix</label><p class="hint">Without this, the ticket only gets a comment.</p>
+  {{else}}<label class="check"><input type="checkbox" name="snapshot" value="yes" {{if .Config.Snapshot}}checked{{end}}>Also send every open finding after each scan</label><p class="hint">Without this, only changes go out, which is much less data.</p>{{end}}
+  <label class="check"><input type="checkbox" name="evidence" value="yes" {{if .Config.Evidence}}checked{{end}}>Include the evidence</label><p class="hint">Evidence shows how your clusters are configured, and code. Without this, only the names of the settings go out.</p>
+  <div class="actions"><button type="submit">Save connection</button></div>
+</form>
+{{if .Row.ID}}<form method="post" action="/settings/connections/{{.Row.ID}}/delete" class="panel stack rule-form">{{template "token" .Frame}}<h2>Delete this connection</h2><p>What already went out stays there.{{if .Kind.Tickets}} KubeHunt forgets its tickets, and no longer follows them.{{end}}</p><label>Write {{text .Row.Name}} to confirm<input name="confirm" autocomplete="off" required></label><button type="submit" class="danger-button">Delete connection</button></form>{{end}}
+{{end}}
+
+{{define "connection-secret"}}<label>{{.Label}}<input name="secret" class="mono" value="{{.Value}}" placeholder="{{.Example}}" spellcheck="false" autocomplete="off" {{if .Needed}}required{{end}}></label>{{end}}

@@ -74,10 +74,19 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 		if err := tx.QueueNotification(store.Notification{Event: "e", ChannelID: channel, Kind: "test", Message: json.RawMessage("{}")}); err != nil {
 			return err
 		}
+		desk, err := tx.CreateConnection(store.Connection{Name: "Desk", Kind: "github", Config: json.RawMessage(`{"repository":"acme/ops","ticket_per":"finding"}`)})
+		if err != nil {
+			return err
+		}
+		if err := tx.TurnConnection(desk, true, 1); err != nil {
+			return err
+		}
 		return tx.EndAttempt(1, "no answer", time.Time{})
 	}); err != nil {
 		t.Fatal(err)
 	}
+	console.connections.Exports = t.TempDir()
+	connection := url.Values{"kind": {"file"}, "name": {"File"}, "file": {"findings.json"}, "secret": {secret}, "version": {"1"}}
 	channel := url.Values{"kind": {"webhook"}, "name": {"Hook"}, "url": {"https://example.com/hook"}, "secret": {"env:KUBEHUNT_HOOK"}, "version": {"1"}}
 	watch := url.Values{"kind": {"threshold"}, "name": {"Open"}, "metric": {"open"}, "alarm": {"5"}, "max_age": {"7"}, "channel": {"2"}, "message": {secret}, "version": {"1"}}
 	weekly := url.Values{"name": {"Weekly"}, "source": {"findings"}, "query": {"q=severity:critical"}, "format": {"csv"}, "frequency": {"weekly"}, "weekday": {"1"}, "time": {"08:00"}, "version": {"1"}}
@@ -109,6 +118,20 @@ func TestEveryWriteLeavesAnAuditRecord(t *testing.T) {
 		{route: apiPrefix + "downtimes", json: `{"name":"Work","scope":"all","starts_at":"` + soon.Format(time.RFC3339) + `","ends_at":"` + later.Format(time.RFC3339) + `"}`},
 		{route: "DELETE " + apiPrefix + "downtimes/{id}", path: apiPrefix + "downtimes/2", json: "{}"},
 		{route: "/settings/channels/{id}/delete", path: "/settings/channels/2/delete"},
+		{route: connectionsPath, form: connection},
+		{route: connectionsPath + "/{id}", path: connectionsPath + "/2", form: connection},
+		{route: connectionsPath + "/{id}/turn", path: connectionsPath + "/2/turn", form: url.Values{"version": {"2"}, "enabled": {"yes"}}},
+		{route: connectionsPath + "/{id}/try", path: connectionsPath + "/2/try"},
+		{route: connectionsPath + "/{id}/retry", path: connectionsPath + "/2/retry"},
+		{route: connectionsPath + "/{id}/delete", path: connectionsPath + "/2/delete", form: url.Values{"confirm": {"File"}}},
+		{route: "/findings/ticket", form: url.Values{"id": {finding}, "connection": {"1"}}},
+		{route: apiPrefix + "findings/{id}/tickets", path: apiPrefix + "findings/" + finding + "/tickets", json: `{"connection_id":1}`},
+		{route: apiPrefix + "connections", json: `{"name":"API","kind":"file","config":{"file":"api.json"}}`},
+		{route: "PUT " + apiPrefix + "connections/{id}", path: apiPrefix + "connections/3", json: `{"name":"Other","config":{"file":"api.json"}}`, headers: []string{"If-Match", `"1"`}},
+		{route: apiPrefix + "connections/{id}/state", path: apiPrefix + "connections/3/state", json: `{"enabled":true}`, headers: []string{"If-Match", `"2"`}},
+		{route: apiPrefix + "connections/{id}/test", path: apiPrefix + "connections/3/test", json: "{}"},
+		{route: apiPrefix + "connections/{id}/retry", path: apiPrefix + "connections/3/retry", json: "{}"},
+		{route: "DELETE " + apiPrefix + "connections/{id}", path: apiPrefix + "connections/3", json: "{}", headers: []string{"If-Match", `"3"`}},
 		{route: "/settings/frameworks", form: url.Values{"definition": {frameworkText}}},
 		{route: "/settings/frameworks/{id}", path: "/settings/frameworks/house", form: url.Values{"version": {"1"}, "definition": {frameworkText}}},
 		{route: "/settings/frameworks/{id}/delete", path: "/settings/frameworks/house/delete"},

@@ -20,6 +20,15 @@ const (
 // undeliverable.
 var waits = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 12 * time.Hour}
 
+// Wait returns the time until the next attempt after some failed ones, or false
+// if there is no other attempt.
+func Wait(failed int) (time.Duration, bool) {
+	if failed < 1 || failed > len(waits) {
+		return 0, false
+	}
+	return waits[failed-1], true
+}
+
 // Queue sends the stored messages.
 type Queue struct {
 	Store  *store.Store
@@ -106,8 +115,8 @@ func (queue *Queue) attempt(ctx context.Context, item store.Notification, channe
 	problem, next := "", time.Time{}
 	if err != nil {
 		problem = shorten(err.Error(), 500)
-		if item.Kind != KindTest && item.Attempts < len(waits) {
-			next = queue.Store.Now().Add(waits[item.Attempts])
+		if wait, again := Wait(item.Attempts + 1); again && item.Kind != KindTest {
+			next = queue.Store.Now().Add(wait)
 		}
 	}
 	// The outcome of a sent message must be stored even while KubeHunt stops.
