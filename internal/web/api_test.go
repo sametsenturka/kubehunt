@@ -178,7 +178,7 @@ func (contract contract) answer(method, path string, answer *httptest.ResponseRe
 func TestAPIDocumentListsEveryRoute(t *testing.T) {
 	contract := readContract(t)
 	routes := map[string]bool{}
-	for _, route := range slices.Concat(apiRoutes, workRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes) {
 		operation := contract.operation(route.method, "/"+route.pattern)
 		if operation == nil {
 			t.Errorf("%s %s is not in the document", route.method, route.pattern)
@@ -207,10 +207,17 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Helper()
 		address, _, _ := strings.Cut(path, "?")
 		pattern := address
-		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/"} {
+		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/"} {
 			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" {
 				pattern = resource + "{id}"
 			}
+		}
+		if parts := strings.Split(address, "/"); parts[1] == "cases" && len(parts) > 3 {
+			parts[2] = "{id}"
+			if len(parts) > 4 {
+				parts[4] = "{task}"
+			}
+			pattern = strings.Join(parts, "/")
 		}
 		return contract.answer(method, pattern, client.json(method, strings.TrimSuffix(apiPrefix, "/")+path, body, headers...))
 	}
@@ -330,6 +337,27 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 	read("/targets?days=7")
 	ask(http.MethodDelete, path, "", "If-Match", `"2"`)
 
+	id := finding["id"].(string)
+	ask(http.MethodPost, "/cases", `{"title":""}`)
+	made, _ = ask(http.MethodPost, "/cases", `{"title":"Shop","priority":"P1","finding_ids":["`+id+`"],"plan_id":1,"due_at":"2030-01-01T00:00:00Z","watchers":["admin"]}`).(object)
+	path = fmt.Sprint("/cases/", made["id"])
+	first(read("/cases"))
+	first(read("/cases?status=open&priority=P1&finding=" + id + "&q=sho"))
+	read("/cases?status=late")
+	ask(http.MethodPost, path+"/findings", `{"ids":["`+id+`"]}`)
+	ask(http.MethodPost, path+"/findings", `{"ids":["nothing"]}`)
+	ask(http.MethodPost, path+"/notes", `{"text":"Hello"}`)
+	task, _ := ask(http.MethodPost, path+"/tasks", `{"title":"Call","owner":"admin","needs_note":true}`).(object)
+	step := fmt.Sprint(path, "/tasks/", task["id"])
+	ask(http.MethodPatch, step, `{"status":"done"}`, "If-Match", `"1"`)
+	ask(http.MethodPatch, step, `{"status":"done","note":"Called"}`, "If-Match", `"1"`)
+	ask(http.MethodPatch, step, `{"status":"open"}`, "If-Match", `"1"`)
+	ask(http.MethodPatch, path, `{"status":"waiting","due_at":""}`, "If-Match", `"1"`)
+	ask(http.MethodPatch, path, `{"status":"closed","resolution":"fixed","explanation":"It is fixed now."}`, "If-Match", `"2"`)
+	ask(http.MethodPatch, path, `{"status":"closed","resolution":"fixed","explanation":"It is fixed now.","confirm":true}`, "If-Match", `"2"`)
+	read(path)
+	first(read("/plans"))
+
 	ask(http.MethodPost, "/scans", "")
 	ask(http.MethodPost, "/scans?cluster=staging", "")
 	console.scans.Wait()
@@ -347,7 +375,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 func TestAPIDocumentNamesEveryParameter(t *testing.T) {
 	_, people := newAccounts(t, everyone)
 	contract := readContract(t)
-	for _, route := range slices.Concat(apiRoutes, workRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes) {
 		if route.method != http.MethodGet || route.pattern == "openapi.json" {
 			continue
 		}

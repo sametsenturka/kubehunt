@@ -1,0 +1,135 @@
+{{define "priority"}}<span class="priority priority-{{.}}">{{.}}</span>{{end}}
+
+{{define "case-status"}}<span class="case-status case-{{.}}">{{label "case_status" .}}</span>{{end}}
+
+{{define "ready"}}<span class="badge ready">{{template "icon" "check"}}Ready to close</span>{{end}}
+
+{{define "case-progress"}}{{if .Tasks}}<span class="progress"><svg class="top-bar color-1" aria-hidden="true" width="100%" height="6"><rect class="bar-track" width="100%" height="6" rx="2"></rect><rect class="fill" width="{{casePercent .}}%" height="6" rx="2"></rect></svg><span>{{.TasksDone}} of {{plural .Tasks "task"}}</span></span>{{end}}{{end}}
+
+{{define "case-options"}}<option value="">{{.Empty}}</option>{{range .Items}}<option {{if eq . $.Chosen}}selected{{end}}>{{.}}</option>{{end}}{{end}}
+
+{{define "case-card"}}
+<li class="case-card">
+  <div class="case-head">{{template "priority" .Priority}}<span class="mono">{{.Number}}</span>{{if .Ready}}{{template "ready"}}{{end}}
+    {{if .Moves}}<button type="button" class="icon-button push" popovertarget="move-{{.ID}}" aria-label="Change the status of {{.Number}}">{{template "icon" "more"}}</button>
+    <div id="move-{{.ID}}" class="menu" popover><form method="post" action="/cases/{{.ID}}">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Version}}"><input type="hidden" name="return" value="{{.Return}}">
+      {{range .Moves}}{{if eq . "closed"}}<a class="menu-item" href="/cases/{{$.ID}}?close=yes" data-to="closed">Close…</a>{{else}}<button type="submit" class="menu-item" name="status" value="{{.}}" data-to="{{.}}">Move to {{label "case_status" .}}</button>{{end}}{{end}}</form></div>{{end}}</div>
+  <a class="row-link" href="/cases/{{.ID}}">{{text .Title}}</a>
+  {{template "case-progress" .Case}}
+  <p class="inbox-foot"><span>{{label "assignee" .Owner}}</span><span>{{.Open}} of {{plural .Findings "finding"}} open</span>{{if not .Due.IsZero}}<span class="inbox-due">{{template "due" (caseDue .Case)}}</span>{{end}}</p>
+</li>
+{{end}}
+
+{{define "cases"}}
+<div class="toolbar"><nav class="segments" aria-label="Which cases">{{range .Views}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+  <nav class="segments" aria-label="Display">{{range .Displays}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+  <form class="case-filter" method="get" action="/cases">{{if .View}}<input type="hidden" name="view" value="{{.View}}">{{end}}{{if .Board}}<input type="hidden" name="as" value="board">{{end}}<input type="search" name="q" value="{{.Search}}" placeholder="Title or KH-1" aria-label="Search cases"><select name="priority" aria-label="Priority"><option value="">Every priority</option>{{$chosen := .Priority}}{{range priorities}}<option {{if eq . $chosen}}selected{{end}}>{{.}}</option>{{end}}</select><button type="submit" class="secondary-button">Filter</button></form>
+  <div class="actions push">{{if .CanPlan}}<a class="secondary-button" href="/plans">Response plans</a>{{end}}{{if .CanWrite}}<a class="primary-button" href="/cases/new">Open case</a>{{end}}</div>
+</div>
+{{if .Board}}
+<div class="case-board" data-case-board>{{range .Columns}}<section data-status="{{.Status}}" aria-labelledby="column-{{.Status}}"><h2 id="column-{{.Status}}">{{template "case-status" .Status}} <span class="count">{{len .Cards}}{{if .More}}+{{end}}</span></h2><ol>{{range .Cards}}{{template "case-card" .}}{{else}}<li class="hint">No case</li>{{end}}</ol>{{if .More}}<p class="hint">Only the newest cases are here. The table has all of them.</p>{{end}}</section>{{end}}</div>
+{{else if .Cases}}
+<section class="panel list"><div class="table-wrap"><table class="data"><thead><tr><th scope="col">Case</th><th scope="col">Priority</th><th scope="col">Status</th><th scope="col">Owner</th><th scope="col">Team</th><th scope="col" class="number">Open findings</th><th scope="col">Tasks</th><th scope="col">Due</th><th scope="col">Changed</th></tr></thead>
+<tbody>{{range .Cases}}<tr><td class="cell-title"><a class="row-link" href="/cases/{{.ID}}">{{text .Title}}</a><span class="secondary mono">{{.Number}}</span></td><td>{{template "priority" .Priority}}</td><td>{{template "case-status" .Status}}{{if .Ready}} {{template "ready"}}{{end}}</td><td>{{label "assignee" .Owner}}</td><td>{{label "team" .Team}}</td><td class="number">{{.Open}} of {{.Findings}}</td><td>{{template "case-progress" .}}</td><td>{{if .Due.IsZero}}<span class="hint">No date</span>{{else}}{{template "due" (caseDue .)}}{{end}}</td><td>{{moment .UpdatedAt}}</td></tr>{{end}}</tbody></table></div>
+{{if .Older}}<div class="list-form"><a href="{{.Older}}">Older cases</a></div>{{end}}</section>
+{{else}}<section class="empty panel"><h2>{{if or .View .Search .Priority}}No case matches{{else}}No open case{{end}}</h2><p>Select findings on the <a href="/findings">findings page</a>, or open an <a href="/attack-paths">attack path</a>, to solve them together in one case.</p></section>{{end}}
+{{end}}
+
+{{define "new-case"}}
+{{if .IDs}}<section class="panel"><h2>Findings</h2><ul class="plain-list">{{range .Examples}}<li>{{template "mark" .Severity}} {{text .Title}} <span class="secondary mono">{{text .Object}}</span></li>{{end}}{{if .More}}<li class="hint">and {{exact .More}} more</li>{{end}}</ul></section>{{end}}
+<div class="{{if .Existing}}grid-2{{end}}">
+<section class="panel"><h2>New case</h2>
+  <form method="post" action="/cases" class="stack">{{template "token" .Frame}}{{range .IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}
+    <label>Title<input name="title" maxlength="200" value="{{.Case.Title}}" required></label>
+    <label>Summary<textarea name="summary" rows="4" maxlength="4000"></textarea></label>
+    <div class="form-row"><label>Priority<select name="priority">{{range priorities}}<option {{if eq . $.Case.Priority}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label>Owner<select name="owner">{{template "case-options" (options "Nobody" .Case.Owner .People)}}</select></label>
+    <label>Team<select name="team">{{template "case-options" (options "No team" .Case.Team .Owners)}}</select></label>
+    <label>Due<input type="date" name="due" value="{{if not .Case.Due.IsZero}}{{.Case.Due.Format "2006-01-02"}}{{end}}"></label></div>
+    <label>Response plan<select name="plan"><option value="0">No plan</option>{{range .Plans}}<option value="{{.ID}}">{{text .Name}}, {{plural (len .Tasks) "task"}}</option>{{end}}</select></label>
+    <button type="submit">Open case</button></form></section>
+{{if .Existing}}<section class="panel"><h2>Add to an existing case</h2>
+  <form method="post" action="/cases/add" class="stack">{{template "token" .Frame}}{{range .IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}
+    <label>Case<select name="case" required><option value="">Choose a case</option>{{range .Existing}}<option value="{{.ID}}">{{.Number}} {{text .Title}}</option>{{end}}</select></label>
+    <p class="hint">Findings that are already in the case stay as they are.</p><button type="submit" class="secondary-button">Add {{plural (len .IDs) "finding"}}</button></form></section>{{end}}
+</div>
+{{end}}
+
+{{define "case-task"}}
+<li class="task task-{{.Status}}">{{if eq .Status "done"}}{{template "icon" "check"}}{{else}}<span class="task-mark" aria-hidden="true"></span>{{end}}
+  <div><p><strong>{{text .Title}}</strong></p><p class="inbox-foot"><span>{{label "case_status" .Status}}</span><span>{{label "assignee" .Owner}}</span>{{if .NeedsNote}}<span>Needs a note</span>{{end}}{{if .DoneBy}}<span>{{text .DoneBy}}, {{moment .DoneAt}}</span>{{end}}</p>{{if .Note}}{{template "note-text" .Note}}{{end}}
+  {{if .Edit}}<details class="task-edit"><summary>Change</summary><form method="post" action="/cases/{{.Case}}/tasks/{{.ID}}" class="stack">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Version}}">
+    <div class="form-row"><label>Status<select name="status">{{range taskStatuses}}<option value="{{.}}" {{if eq . $.Status}}selected{{end}}>{{label "case_status" .}}</option>{{end}}</select></label><label>Owner<select name="owner">{{template "case-options" (options "Nobody" .Owner .People)}}</select></label></div>
+    <label>Note{{if .NeedsNote}} (necessary to finish){{end}}<textarea name="note" rows="2" maxlength="4000">{{.Note}}</textarea></label><button type="submit">Save task</button></form></details>{{end}}</div></li>
+{{end}}
+
+{{define "case"}}
+<div class="toolbar">{{template "case-status" .Status}}{{template "priority" .Priority}}{{if .Ready}}{{template "ready"}}{{end}}{{if .Late now}}{{template "due" (caseDue .Case)}}{{end}}
+  {{if .CanWrite}}<div class="actions push">{{if .Edit}}<button type="button" class="secondary-button" popovertarget="case-moves">Change status</button><div id="case-moves" class="menu" popover><form method="post" action="/cases/{{.ID}}">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Version}}">{{range .Moves}}{{if ne . "closed"}}<button type="submit" class="menu-item" name="status" value="{{.}}">{{label "case_status" .}}</button>{{end}}{{end}}</form></div><a class="primary-button" href="/cases/{{.ID}}?close=yes">Close case</a>
+  {{else}}<form method="post" action="/cases/{{.ID}}">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Version}}"><button type="submit" name="status" value="open">Open again</button></form>{{end}}</div>{{end}}</div>
+{{if .Ready}}<p class="notice"><strong>Ready to close.</strong> Scans resolved every finding of this case. KubeHunt does not close it by itself.</p>{{end}}
+{{if eq .Status "closed"}}<div class="notice"><strong>Closed {{moment .ClosedAt}}: {{label "resolution" .Resolution}}</strong>{{template "note-text" .Explanation}}</div>{{end}}
+{{if .Closing}}<section class="panel" id="close"><h2>Close this case</h2><form method="post" action="/cases/{{.ID}}" class="stack">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Version}}"><input type="hidden" name="status" value="closed">
+  <label>How did it end?<select name="resolution" required autofocus><option value="">Choose one</option>{{range resolutions}}<option value="{{.}}">{{label "resolution" .}}</option>{{end}}</select></label>
+  <label>Explanation<textarea name="explanation" rows="3" minlength="10" maxlength="4000" required></textarea></label>
+  {{if .Open}}<label class="check"><input type="checkbox" name="confirm" value="yes" required>{{plural .Open "finding"}} of this case {{if eq .Open 1}}is{{else}}are{{end}} still open. Closing the case does not resolve {{if eq .Open 1}}it{{else}}them{{end}}.</label>{{end}}
+  <div class="actions"><button type="submit">Close case</button><a class="secondary-button" href="/cases/{{.ID}}">Cancel</a></div></form></section>{{end}}
+<div class="case-layout">
+<div class="case-main">
+  {{if .Summary}}<section class="panel"><h2>Summary</h2>{{template "note-text" .Summary}}</section>{{end}}
+  <section class="panel"><div class="panel-heading"><h2>Response plan</h2>{{template "case-progress" .Case}}</div>
+    {{range .Groups}}{{if .Phase}}<h3>{{text .Phase}}</h3>{{end}}<ol class="tasks">{{range .Tasks}}{{template "case-task" .}}{{end}}</ol>{{else}}<p class="hint">No task yet.</p>{{end}}
+    {{if .Edit}}<div class="actions case-add"><button type="button" class="secondary-button" popovertarget="add-task">Add task</button><button type="button" class="secondary-button" popovertarget="add-plan">Add plan</button></div>
+    <div id="add-task" class="menu wide" popover><h3>Add a task</h3><form method="post" action="/cases/{{.ID}}/tasks" class="stack">{{template "token" .Frame}}<label>Task<input name="title" maxlength="200" required></label><label>Phase<input name="phase" maxlength="60" list="phases"></label><datalist id="phases">{{range .Groups}}<option>{{.Phase}}</option>{{end}}</datalist><label>Owner<select name="owner">{{template "case-options" (options "Nobody" "" .People)}}</select></label><label class="check"><input type="checkbox" name="needs_note" value="yes">Needs a note before it is done</label><button type="submit">Add task</button></form></div>
+    <div id="add-plan" class="menu wide" popover><h3>Add the tasks of a plan</h3><form method="post" action="/cases/{{.ID}}/plan" class="stack">{{template "token" .Frame}}<label>Plan<select name="plan" required><option value="">Choose a plan</option>{{range .Plans}}<option value="{{.ID}}">{{text .Name}}, {{plural (len .Tasks) "task"}}</option>{{end}}</select></label><button type="submit">Add tasks</button></form></div>{{end}}
+  </section>
+  <section class="panel"><h2>Timeline</h2>
+    {{if .CanWrite}}<form method="post" action="/cases/{{.ID}}/notes" class="stack note-form">{{template "token" .Frame}}<label>Note<textarea name="text" rows="3" maxlength="4000" required></textarea></label><p class="hint">Lines that start with # or - become headings and lists. Do not write passwords or keys here.</p><button type="submit">Add note</button></form>{{end}}
+    <ol class="steps-list">{{range .Steps}}{{if .Note}}<li class="step-note"><p class="step-head"><strong>{{text .Actor}}</strong> wrote a note {{moment .At}}</p>{{template "note-text" .Note.Text}}
+      {{if .Note.Earlier}}<details><summary>Edited, {{plural (len .Note.Earlier) "earlier text"}}</summary>{{range .Note.Earlier}}<div class="earlier"><p class="hint">{{moment .At}}</p>{{template "note-text" .Text}}</div>{{end}}</details>{{end}}
+      {{if .Own}}<details><summary>Edit</summary><form method="post" action="/cases/{{$.ID}}/notes" class="stack">{{template "token" $.Frame}}<input type="hidden" name="note" value="{{.Note.ID}}"><label>New text<textarea name="text" rows="3" maxlength="4000" required>{{.Note.Text}}</textarea></label><p class="hint">Everybody can still read the text from before.</p><button type="submit">Save note</button></form></details>{{end}}</li>
+      {{else}}<li><p class="step-head"><strong>{{if .Actor}}{{text .Actor}}{{else}}KubeHunt{{end}}</strong> <span>{{text .Text}}</span> {{moment .At}}</p></li>{{end}}{{end}}</ol>
+  </section>
+</div>
+<div class="case-side">
+  <section class="panel"><div class="panel-heading"><h2>Details</h2>{{if .Edit}}<button type="button" class="secondary-button" popovertarget="case-edit">Edit</button>{{end}}</div>
+    <dl class="facts"><div><dt>Owner</dt><dd>{{label "assignee" .Owner}}</dd></div><div><dt>Team</dt><dd>{{label "team" .Team}}</dd></div><div><dt>Due</dt><dd>{{if .Due.IsZero}}No date{{else}}{{.Due.Format "2 Jan 2006"}} {{if ne .Status "closed"}}{{template "due" (caseDue .Case)}}{{end}}{{end}}</dd></div><div><dt>Watchers</dt><dd>{{range $index, $name := .Watchers}}{{if $index}}, {{end}}{{text $name}}{{else}}Nobody{{end}}</dd></div><div><dt>Opened</dt><dd>{{text .CreatedBy}}, {{moment .CreatedAt}}</dd></div><div><dt>Changed</dt><dd>{{moment .UpdatedAt}}</dd></div></dl>
+    {{if .Edit}}<div id="case-edit" class="menu wide case-edit" popover><h3>Edit {{.Number}}</h3><form method="post" action="/cases/{{.ID}}" class="stack">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Version}}"><input type="hidden" name="set_watchers" value="yes">
+      <input type="hidden" name="was_title" value="{{.Case.Title}}"><input type="hidden" name="was_summary" value="{{.Summary}}"><input type="hidden" name="was_priority" value="{{.Priority}}"><input type="hidden" name="was_owner" value="{{.Owner}}"><input type="hidden" name="was_team" value="{{.Team}}"><input type="hidden" name="was_due" value="{{.DueDay}}">
+      <label>Title<input name="title" maxlength="200" value="{{.Case.Title}}" required></label><label>Summary<textarea name="summary" rows="4" maxlength="4000">{{.Summary}}</textarea></label>
+      <div class="form-row"><label>Priority<select name="priority">{{range priorities}}<option {{if eq . $.Priority}}selected{{end}}>{{.}}</option>{{end}}</select></label><label>Due<input type="date" name="due" value="{{.DueDay}}"></label></div>
+      <label>Owner<select name="owner">{{template "case-options" (options "Nobody" .Owner .People)}}</select></label><label>Team<select name="team">{{template "case-options" (options "No team" .Team .Owners)}}</select></label>
+      {{if .People}}<fieldset class="watchers"><legend>Watchers</legend>{{range .People}}<label class="check"><input type="checkbox" name="watchers" value="{{.}}" {{if $.Watches .}}checked{{end}}>{{text .}}</label>{{end}}</fieldset>{{end}}
+      <button type="submit">Save</button></form></div>{{end}}
+  </section>
+  <section class="panel"><h2>Findings <span class="count">{{.Open}} of {{.Findings}} open</span></h2>
+    {{if .Linked}}<ul class="linked">{{range .Linked}}<li>{{template "mark" .Severity}}<div><a href="/findings?open={{.ID}}">{{text .Title}}</a><p class="secondary mono">{{text .Object}}</p><p class="inbox-foot"><span>{{label "state" .State}}</span><span>{{label "status" .Status}}</span><span>{{label "assignee" .Assignee}}</span></p></div>{{if $.Edit}}<form method="post" action="/cases/{{$.ID}}/findings/remove">{{template "token" $.Frame}}<input type="hidden" name="finding" value="{{.ID}}"><button type="submit" class="icon-button" aria-label="Remove {{text .Title}} from the case">×</button></form>{{end}}</li>{{end}}</ul>{{end}}
+    {{if .Rest}}<p class="hint">The {{len .Linked}} most severe ones are here. {{exact .Rest}} more are in the case.</p>{{end}}
+    {{if .Hidden}}<p class="hint">{{plural .Hidden "finding"}} of this case {{if eq .Hidden 1}}is{{else}}are{{end}} outside your namespaces and teams, so you cannot see {{if eq .Hidden 1}}it{{else}}them{{end}}.</p>{{end}}
+    {{if not .Findings}}<p class="hint">No finding yet. Select some on the <a href="/findings">findings page</a>.</p>{{end}}</section>
+  <section class="panel"><h2>Objects</h2>
+    {{if .Assets}}<ul class="linked">{{range .Assets}}<li><div><a class="mono" href="{{objectFindings .Object}}">{{text .Object}}</a><p class="secondary">{{text .Cluster}}</p></div>{{if $.Edit}}<form method="post" action="/cases/{{$.ID}}/assets">{{template "token" $.Frame}}<input type="hidden" name="cluster" value="{{.ClusterID}}"><input type="hidden" name="object" value="{{.Object}}"><input type="hidden" name="remove" value="yes"><button type="submit" class="icon-button" aria-label="Remove {{text .Object}} from the case">×</button></form>{{end}}</li>{{end}}</ul>{{else}}<p class="hint">Objects that matter for this case without a finding.</p>{{end}}
+    {{if and .Edit .Clusters}}<details><summary>Add an object</summary><form method="post" action="/cases/{{.ID}}/assets" class="stack">{{template "token" .Frame}}<label>Cluster<select name="cluster">{{range .Clusters}}<option value="{{.ID}}">{{text .Name}}</option>{{end}}</select></label><label>Object<input name="object" class="mono" placeholder="Deployment/shop/web" required spellcheck="false"></label><button type="submit" class="secondary-button">Add object</button></form></details>{{end}}</section>
+</div></div>
+{{end}}
+
+{{define "conflict"}}
+<section class="panel"><h2>What is different</h2>
+{{if .Rows}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Field</th><th scope="col">Now</th><th scope="col">Yours</th></tr></thead><tbody>{{range .Rows}}<tr><th scope="row">{{.Label}}</th><td class="wrap"><del>{{text .Now}}</del></td><td class="wrap"><ins>{{text .Mine}}</ins></td></tr>{{end}}</tbody></table></div>
+{{else}}<p>Someone already made the same change.</p>{{end}}
+<div class="actions conflict-actions">{{if .Rows}}<form method="post" action="{{.Action}}">{{template "token" .Frame}}{{range .Fields}}<input type="hidden" name="{{.Label}}" value="{{.Mine}}">{{end}}<button type="submit">Save mine</button></form>{{end}}<a class="secondary-button" href="{{.Back}}">Keep what is there now</a></div></section>
+{{end}}
+
+{{define "plans"}}
+<div class="toolbar"><a class="primary-button push" href="/plans/new">New plan</a></div>
+{{if .Plans}}<section class="panel list"><div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Plan</th><th scope="col" class="number">Tasks</th><th scope="col">Changed by</th></tr></thead><tbody>{{range .Plans}}<tr><td class="cell-title"><a class="row-link" href="/plans/{{.ID}}">{{text .Name}}</a><span class="secondary">{{text .Description}}</span></td><td class="number">{{len .Tasks}}</td><td>{{text .UpdatedBy}}</td></tr>{{end}}</tbody></table></div></section>
+{{else}}<section class="empty panel"><h2>No plan yet</h2><p>A plan gives every case of one kind the same steps.</p></section>{{end}}
+{{end}}
+
+{{define "plan"}}
+<section class="panel list"><form method="post" action="/plans{{if .ID}}/{{.ID}}{{end}}">{{template "token" .Frame}}<input type="hidden" name="version" value="{{.Version}}">
+  <div class="stack plan-head"><label>Name<input name="name" maxlength="100" value="{{.Name}}" required></label><label>Description<textarea name="description" rows="2" maxlength="4000">{{.Description}}</textarea></label></div>
+  <div class="table-wrap free"><table class="data policy-table plan-table"><thead><tr><th scope="col">Phase</th><th scope="col">Task</th><th scope="col">Note</th></tr></thead><tbody>{{range .Tasks}}<tr><td><input name="phase" maxlength="60" value="{{.Phase}}" aria-label="Phase"></td><td><input name="task" maxlength="200" value="{{.Title}}" aria-label="Task"></td><td><select name="needs_note" aria-label="Note"><option value="no">Optional</option><option value="yes" {{if .NeedsNote}}selected{{end}}>Necessary to finish</option></select></td></tr>{{end}}</tbody></table></div>
+  <div class="list-form"><p class="hint">Save to get three more empty rows.</p><button type="submit">Save plan</button></div></form>
+{{if .ID}}<form method="post" action="/plans/{{.ID}}/delete" class="list-form">{{template "token" .Frame}}<button type="submit" class="danger-button">Delete plan</button></form>{{end}}</section>
+{{end}}

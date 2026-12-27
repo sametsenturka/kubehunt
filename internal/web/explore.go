@@ -212,6 +212,9 @@ type findingDetail struct {
 	Owners    []string
 	Today     string
 	Latest    string
+	// Cases are the ones that the person can see, and NewCase opens another one.
+	Cases   []store.Case
+	NewCase string
 }
 
 // CategoryTitle returns the full name of the OWASP category.
@@ -601,6 +604,13 @@ func (explorer explorer) detail(id string) (*findingDetail, error) {
 		}
 		detail.Changes = explorer.changeRows(changes)
 		detail.Object = explorer.with(openFindings.Where("object", item.Object))
+	}
+	if detail.Cases, err = explorer.database.Cases(explorer.ctx(), store.CaseFilter{Access: explorer.caseAccess(auth.View), Finding: id, Limit: relatedLimit}); err != nil {
+		return nil, err
+	}
+	detail.NewCase = caseURL(id)
+	if item.Source == store.SourcePath && detail.Posture != nil {
+		detail.NewCase = caseURL(history.PathIDs(item.ClusterID, *detail.Posture)...)
 	}
 	if err := explorer.triage(detail); err != nil {
 		return nil, err

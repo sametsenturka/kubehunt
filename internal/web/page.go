@@ -19,6 +19,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/chart"
 	"github.com/sametsenturka/kubehunt/internal/dashboard"
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/history"
 	"github.com/sametsenturka/kubehunt/internal/query"
 	"github.com/sametsenturka/kubehunt/internal/store"
 )
@@ -108,6 +109,7 @@ var doneMessages = map[string]string{
 	"scan": "The scan has started.", "sessions": "The person is signed out everywhere.", "password": "The new password is set.", "revoked": "The key no longer works.",
 	"paused": "The schedule is paused.", "resumed": "The schedule is on again.", "expected": "The day is marked as expected.", "added": "The widget is on your dashboard.",
 	"changed": "Changed.", "undone": "The change is undone.", "undone_partly": "The change is undone, except for findings that someone changed again.", "ordered": "The new order applies now.",
+	"case": "The case is open.", "case_added": "The findings are in the case.", "moved": "The status is changed.", "noted": "The note is saved.", "planned": "The tasks of the plan are in the case.",
 }
 
 type menuItem struct {
@@ -122,7 +124,7 @@ var menu = []struct {
 	items []menuItem
 }{
 	{"General", []menuItem{{name: "overview", label: "Overview", path: "/"}, {name: "dashboards", label: "Dashboards", path: "/dashboards"}}},
-	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "findings", label: "Findings", path: "/findings"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
+	{"Investigate", []menuItem{{name: "inbox", label: "Inbox", path: "/inbox"}, {name: "findings", label: "Findings", path: "/findings"}, {name: "cases", label: "Cases", path: "/cases"}, {name: "paths", label: "Attack paths", path: "/attack-paths"}, {name: "changes", label: "Changes", path: "/changes"}, {name: "network", label: "Network map", path: "/network"}, {name: "insights", label: "Unusual settings", path: "/insights"}}},
 	{"Assets", []menuItem{{name: "vulnerabilities", label: "Images and packages", path: "/vulnerabilities"}, {name: "code", label: "Code security", path: "/code", whole: true}, {name: "inventory", label: "Inventory", path: "/inventory", whole: true}}},
 	{"Manage", []menuItem{{name: "targets", label: "Targets", path: "/targets"}, {name: "automation", label: "Automation", path: "/automation", permission: auth.Configure}, {name: "coverage", label: "Coverage", path: "/coverage"}, {name: "scans", label: "Scans", path: "/scans", whole: true}, {name: "workflows", label: "AI workflows", path: "/workflows", permission: auth.Scan, whole: true}, {name: "terminal", label: "Terminal output", path: "/terminal", whole: true}}},
 	{"Settings", []menuItem{{name: "schedules", label: "Schedules", path: "/settings/scans", permission: auth.Administer}, {name: "users", label: "Users and teams", path: "/settings/users", permission: auth.Administer}, {name: "keys", label: "API keys", path: "/settings/keys"}, {name: "audit", label: "Audit records", path: "/settings/audit", permission: auth.Audit}, {name: "retention", label: "Retention", path: "/settings/retention", permission: auth.Administer}}},
@@ -368,6 +370,14 @@ func (console *console) parseTemplates() (*template.Template, error) {
 		"due":               func(item store.Finding) dueView { return newDue(item, console.now()) },
 		"event":             eventText,
 		"notes":             noteBlocks,
+		"objectFindings":    func(object string) string { return findingsURL("object", object) },
+		"caseDue":           func(item store.Case) dueView { return caseDue(item, console.now()) },
+		"casePercent":       func(item store.Case) int { return item.TasksDone * 100 / max(1, item.Tasks) },
+		"now":               console.now,
+		"options":           func(empty, chosen string, items []string) choices { return choices{empty, chosen, items} },
+		"priorities":        func() []string { return store.CasePriorities },
+		"resolutions":       func() []string { return store.CaseResolutions },
+		"taskStatuses":      func() []string { return store.TaskStatuses },
 		"complianceTable":   func(name string, rows []complianceRow) complianceTable { return complianceTable{name, rows} },
 		"severities":        func() []string { return []string{"critical", "high", "medium", "low", "info"} },
 		"round":             func(value float64) int { return int(math.Round(value)) },
@@ -381,13 +391,14 @@ type framed struct{ Frame pageData }
 
 func (framed *framed) setFrame(data pageData) { framed.Frame = data }
 
-func attackPathViews(findings []domain.Finding) []attackPathView {
+func attackPathViews(cluster string, findings []domain.Finding) []attackPathView {
 	views := make([]attackPathView, 0)
 	for _, finding := range findings {
 		if len(finding.AttackPath) == 0 {
 			continue
 		}
 		view := attackPathView{
+			Case:         caseURL(history.PathIDs(cluster, finding)...),
 			RuleID:       finding.RuleID,
 			Title:        finding.Title,
 			Severity:     finding.Severity,
@@ -473,6 +484,8 @@ func pathNodeLabel(node domain.AttackPathNode) string {
 // attackPathView is a presentation-only projection of a correlated finding.
 // It does not traverse the graph or infer any additional relationship.
 type attackPathView struct {
+	// Case is the address that opens a case with the path and its findings.
+	Case         string
 	RuleID       string
 	Title        string
 	Severity     domain.Severity

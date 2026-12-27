@@ -40,6 +40,7 @@
     {{if ne .WorkingSeverity .Severity}}<div><dt>Working severity</dt><dd>{{template "mark" .WorkingSeverity}} {{template "by-rule" (.DecidedBy "severity")}}</dd></div>{{end}}
     {{if .Tags}}<div><dt>Tags</dt><dd>{{range .Tags}}<span class="badge">{{.}}</span> {{end}}</dd></div>{{end}}
   </dl>
+  {{if or .Cases .CanTriage}}<div class="case-links"><strong>Cases</strong>{{range .Cases}} <a href="/cases/{{.ID}}">{{.Number}} {{text .Title}}</a>{{end}}{{if .CanTriage}} <a class="secondary-button" href="{{.NewCase}}">{{template "icon" "cases"}}{{if .Cases}}Another case{{else}}Open case{{end}}</a>{{end}}</div>{{end}}
   {{if .Notes}}<section><h3>Notes</h3><ul class="notes">{{range .Notes}}<li><p class="hint">{{text .Actor}}, {{moment .At}}</p>{{template "note-text" .Text}}</li>{{end}}</ul></section>{{end}}
 </section>
 {{end}}

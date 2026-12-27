@@ -96,7 +96,9 @@ func TestEveryPageRendersWithAndWithoutOptionalModules(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	for name, result := range map[string]*domain.ScanResult{"empty": {}, "full": full} {
+	// The empty result comes first, because findings of an earlier scan would stay.
+	for _, name := range []string{"empty", "full"} {
+		result := map[string]*domain.ScanResult{"empty": {}, "full": full}[name]
 		give(t, d, result)
 		for _, route := range d.console.routes {
 			path := strings.TrimSuffix(route.pattern, "{$}")

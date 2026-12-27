@@ -160,7 +160,7 @@ func (visit *visit) principal(user store.User) (*auth.Principal, error) {
 			}
 		}
 	}
-	return &auth.Principal{Actor: store.Actor{Type: "user", ID: fmt.Sprint(user.ID), Name: user.Username}, UserID: user.ID, Bindings: bindings, Teams: user.Teams}, nil
+	return &auth.Principal{Actor: store.Actor{Type: "user", ID: fmt.Sprint(user.ID), Name: user.Username}, UserID: user.ID, Username: user.Username, Bindings: bindings, Teams: user.Teams}, nil
 }
 
 func (visit *visit) identifyKey(header string) error {

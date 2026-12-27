@@ -54,7 +54,7 @@ func (visit *visit) handleResult() error {
 	if screen.view != nil {
 		data.Content = screen.view(result, visit.r.URL.Query())
 	} else {
-		data.AttackPaths = attackPathViews(result.Findings)
+		data.AttackPaths = attackPathViews(visit.cluster.ID, result.Findings)
 		data.AttackPathCount = len(data.AttackPaths)
 		if visit.cluster.target == nil && screen.name == "terminal" {
 			if data.TerminalOutput, err = terminalText(*result); err != nil {

@@ -40,6 +40,25 @@ func (console *console) routeTable() []route {
 		{post, "/findings/undo/{id}", auth.Triage, "finding.undo", (*visit).handleUndo},
 		{get, "/inbox", auth.View, "", (*visit).handleInbox},
 
+		{get, "/cases", auth.View, "", (*visit).handleCases},
+		{post, "/cases", auth.Triage, "case.create", (*visit).handleOpenCase},
+		{get, "/cases/new", auth.Triage, "", (*visit).handleNewCase},
+		{post, "/cases/add", auth.Triage, "case.findings", (*visit).handleAddToCase},
+		{get, "/cases/{id}", auth.View, "", (*visit).handleCase},
+		{post, "/cases/{id}", auth.Triage, "case.update", (*visit).handleChangeCase},
+		{post, "/cases/{id}/notes", auth.Triage, "case.note", (*visit).handleCaseNote},
+		{post, "/cases/{id}/tasks", auth.Triage, "case.task", (*visit).handleAddTask},
+		{post, "/cases/{id}/tasks/{task}", auth.Triage, "case.task", (*visit).handleChangeTask},
+		{post, "/cases/{id}/plan", auth.Triage, "case.plan", (*visit).handleAddPlan},
+		{post, "/cases/{id}/findings/remove", auth.Triage, "case.findings", (*visit).handleRemoveFinding},
+		{post, "/cases/{id}/assets", auth.Triage, "case.assets", (*visit).handleCaseAsset},
+		{get, "/plans", auth.Configure, "", (*visit).handlePlans},
+		{post, "/plans", auth.Configure, "plan.create", (*visit).handleSavePlan},
+		{get, "/plans/new", auth.Configure, "", (*visit).handlePlan},
+		{get, "/plans/{id}", auth.Configure, "", (*visit).handlePlan},
+		{post, "/plans/{id}", auth.Configure, "plan.update", (*visit).handleSavePlan},
+		{post, "/plans/{id}/delete", auth.Configure, "plan.delete", (*visit).handleDeletePlan},
+
 		{get, "/automation", auth.Configure, "", (*visit).handleAutomation},
 		{post, "/automation", auth.Configure, "automation.create", (*visit).handleSaveRule},
 		{post, "/automation/preview", auth.Configure, "automation.preview", (*visit).handlePreviewRule},
@@ -115,7 +134,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)
