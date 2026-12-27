@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"math"
 	"slices"
+	"strconv"
 )
 
 // Part is one named amount.
@@ -85,6 +86,110 @@ func (svg *svg) tile(part Part, total, x, y, width, height float64) {
 	if part.Link != "" {
 		svg.WriteString(`</a>`)
 	}
+}
+
+// Donut draws a few parts of a whole as a ring, with the total in the middle
+// and a legend that names every part, so no part depends on its color.
+func Donut(width, height int, summary, unit string, parts []Part) template.HTML {
+	svg := open("donut", width, height, summary)
+	total := 0.0
+	for _, part := range parts {
+		total += part.Value
+	}
+	if total <= 0 {
+		return svg.done()
+	}
+	const (
+		row     = 24.0
+		space   = 20.0
+		minimum = 170.0 // The narrowest legend that can still name its parts.
+		widest  = 280.0
+	)
+	across, down := float64(width), float64(height)
+	legend := row * float64(len(parts))
+	// The legend is on the right. A narrow chart has it below.
+	size := math.Min(math.Min(down, across-space-minimum), 260)
+	below := size < 96
+	if below {
+		size = math.Max(math.Min(across, down-legend-12), 48)
+	}
+	names := math.Min(across-size-space, widest)
+	left := (across - size - space - names) / 2
+	centerX, centerY := left+size/2, down/2
+	x, y := left+size+space, (down-legend)/2
+	if below {
+		names, x = math.Min(across, widest), math.Max((across-widest)/2, 0)
+		centerX, centerY, y = across/2, size/2, size+12
+	}
+	outer, inner := size/2-1, size/2*0.66
+	point := func(share, radius float64) (float64, float64) {
+		angle := 2*math.Pi*share - math.Pi/2
+		return centerX + radius*math.Cos(angle), centerY + radius*math.Sin(angle)
+	}
+	start := 0.0
+	for index, part := range parts {
+		share := part.Value / total
+		label := fmt.Sprintf("%s: %s, %s", part.Name, Exact(part.Value), percent(share))
+		if part.Link != "" {
+			svg.add(`<a href="%s" aria-label="%s">`, part.Link, label)
+		}
+		svg.add(`<g class="tile-mark slice %s"><title>%s</title>`, part.Color, label)
+		// An arc cannot end where it starts, so a whole ring has two halves.
+		svg.WriteString(`<path class="fill" d="`)
+		steps := 1
+		if share > 0.5 {
+			steps = 2
+		}
+		for step := range steps {
+			from, to := start+share*float64(step)/float64(steps), start+share*float64(step+1)/float64(steps)
+			if step == 0 {
+				outerX, outerY := point(from, outer)
+				svg.add(`M%v %v`, outerX, outerY)
+			}
+			outerX, outerY := point(to, outer)
+			svg.add(`A%v %v 0 0 1 %v %v`, outer, outer, outerX, outerY)
+		}
+		innerX, innerY := point(start+share, inner)
+		if share >= 1 {
+			svg.add(`ZM%v %v`, innerX, innerY)
+		} else {
+			svg.add(`L%v %v`, innerX, innerY)
+		}
+		for step := steps - 1; step >= 0; step-- {
+			innerX, innerY = point(start+share*float64(step)/float64(steps), inner)
+			svg.add(`A%v %v 0 0 0 %v %v`, inner, inner, innerX, innerY)
+		}
+		svg.WriteString(`Z"/>`)
+		start += share
+		top := y + row*float64(index)
+		svg.add(`<rect class="hit" x="%v" y="%v" width="%v" height="%v"/>`, x, top, names, row)
+		svg.add(`<rect class="fill" x="%v" y="%v" width="10" height="10" rx="2"/>`, x, top+7)
+		value := Compact(part.Value)
+		svg.add(`<text class="part-name" x="%v" y="%v">%s</text>`, x+16, top+16, Clip(part.Name, names-16-42-float64(len(value))*characterWidth-10))
+		svg.add(`<text class="part-value" x="%v" y="%v" text-anchor="end">%s</text>`, x+names-42, top+16, value)
+		svg.add(`<text class="part-share" x="%v" y="%v" text-anchor="end">%s</text></g>`, x+names, top+16, percent(share))
+		if part.Link != "" {
+			svg.WriteString(`</a>`)
+		}
+	}
+	// The unit is left out where the hole is too small for it.
+	if float64(len(unit))*characterWidth < inner*1.75 {
+		svg.add(`<text class="donut-total" x="%v" y="%v" text-anchor="middle">%s</text><text x="%v" y="%v" text-anchor="middle">%s</text>`, centerX, centerY+3, Compact(total), centerX, centerY+20, unit)
+	} else {
+		svg.add(`<text class="donut-total" x="%v" y="%v" text-anchor="middle">%s</text>`, centerX, centerY+8, Compact(total))
+	}
+	return svg.done()
+}
+
+// percent never rounds a small part to nothing, or a large part to everything.
+func percent(share float64) string {
+	switch {
+	case share > 0 && share < 0.01:
+		return "<1%"
+	case share > 0.99 && share < 1:
+		return ">99%"
+	}
+	return strconv.Itoa(int(math.Round(share*100))) + "%"
 }
 
 // Flow is an amount between two named steps. The columns are numbered from 0.

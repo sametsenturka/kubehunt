@@ -373,7 +373,7 @@ func (explorer explorer) facets(view *findingsView) error {
 }
 
 // displays are the ways to look at the same findings.
-var displays = []struct{ name, label string }{{"list", "List"}, {"table", "Table"}, {"time", "Time series"}, {"top", "Top list"}, {"treemap", "Treemap"}}
+var displays = []struct{ name, label string }{{"list", "List"}, {"table", "Table"}, {"time", "Time series"}, {"top", "Top list"}, {"donut", "Donut"}, {"treemap", "Treemap"}}
 
 func (explorer explorer) display(view *findingsView) error {
 	address := explorer.address.clone()
@@ -416,7 +416,7 @@ func (explorer explorer) display(view *findingsView) error {
 	view.By, view.Measure = address.Get("by"), address.Get("measure")
 	if field := store.FindingSchema.Field(view.By); field == nil || !field.Groupable() {
 		view.By = "rule"
-		if view.Display == "time" {
+		if view.Display == "time" || view.Display == "donut" {
 			view.By = "severity"
 		}
 	}
@@ -441,6 +441,8 @@ func (explorer explorer) display(view *findingsView) error {
 		widget.Type, widget.Display, widget.Limit = dashboard.TypeTime, "area", 8
 	case "top":
 		widget.Type = dashboard.TypeTop
+	case "donut":
+		widget.Type = dashboard.TypeDonut
 	case "treemap":
 		widget.Type = dashboard.TypeTreemap
 	}

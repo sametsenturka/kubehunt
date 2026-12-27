@@ -306,7 +306,7 @@ func (visit *visit) sizedWidget(renderer *dashboard.Renderer, widget dashboard.W
 			text := mustParse(widget.Query).And(frame.filter)
 			pairs := []string{"q", text.String(), "range", frame.span.Name, "measure", metric.Name}
 			if len(widget.Groups) > 0 {
-				display := map[string]string{dashboard.TypeTime: "time", dashboard.TypeTop: "top", dashboard.TypeTreemap: "treemap"}[widget.Type]
+				display := map[string]string{dashboard.TypeTime: "time", dashboard.TypeTop: "top", dashboard.TypeTreemap: "treemap", dashboard.TypeDonut: "donut"}[widget.Type]
 				if display == "" {
 					display = "table"
 				}

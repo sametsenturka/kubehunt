@@ -52,6 +52,12 @@ type Metric struct {
 // count what happened during a period.
 func (metric *Metric) Stock() bool { return metric.kind == openAt || metric.Name == "score" }
 
+// Additive reports whether the values of all groups add up to the total. An
+// object can have findings in several groups, so objects do not.
+func (metric *Metric) Additive() bool {
+	return metric.Filtered() && metric.Name != "objects" && (metric.Unit == UnitCount || metric.Unit == UnitPoints)
+}
+
 // Filtered reports whether a query on findings can narrow the metric.
 func (metric *Metric) Filtered() bool { return metric.kind < fromScans }
 

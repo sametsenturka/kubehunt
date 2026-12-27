@@ -95,11 +95,56 @@
       "display": "bars"
     },
     {
+      "id": "severities",
+      "type": "donut",
+      "title": "Open findings by severity",
+      "x": 0,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "severity"
+      ]
+    },
+    {
+      "id": "sources",
+      "type": "donut",
+      "title": "Open findings by source",
+      "x": 4,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "source"
+      ]
+    },
+    {
+      "id": "teams",
+      "type": "donut",
+      "title": "Risk by team",
+      "x": 8,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "risk"
+      ],
+      "groups": [
+        "team"
+      ]
+    },
+    {
       "id": "namespaces",
       "type": "treemap",
       "title": "Risk by namespace",
       "x": 0,
-      "y": 7,
+      "y": 11,
       "width": 6,
       "height": 5,
       "metrics": [
@@ -115,7 +160,7 @@
       "type": "table",
       "title": "Riskiest objects",
       "x": 6,
-      "y": 7,
+      "y": 11,
       "width": 6,
       "height": 5,
       "metrics": [
@@ -133,7 +178,7 @@
       "type": "forecast",
       "title": "When will no critical finding be left?",
       "x": 0,
-      "y": 12,
+      "y": 16,
       "width": 6,
       "height": 5,
       "query": "severity:critical"
@@ -143,7 +188,7 @@
       "type": "unusual",
       "title": "Needs attention",
       "x": 6,
-      "y": 12,
+      "y": 16,
       "width": 6,
       "height": 5
     },
@@ -152,7 +197,7 @@
       "type": "coverage",
       "title": "Not assessed",
       "x": 0,
-      "y": 17,
+      "y": 21,
       "width": 12,
       "height": 3
     }

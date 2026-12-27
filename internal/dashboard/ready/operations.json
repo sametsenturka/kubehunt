@@ -93,11 +93,58 @@
       "display": "bars"
     },
     {
+      "id": "opened-severity",
+      "type": "donut",
+      "title": "New findings by severity",
+      "x": 0,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "opened"
+      ],
+      "groups": [
+        "severity"
+      ]
+    },
+    {
+      "id": "statuses",
+      "type": "donut",
+      "title": "Open findings by status",
+      "x": 4,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "status"
+      ],
+      "query": "-muted:yes"
+    },
+    {
+      "id": "targets",
+      "type": "donut",
+      "title": "Open findings by target",
+      "x": 8,
+      "y": 7,
+      "width": 4,
+      "height": 4,
+      "metrics": [
+        "open"
+      ],
+      "groups": [
+        "target"
+      ],
+      "query": "-muted:yes"
+    },
+    {
       "id": "age",
       "type": "distribution",
       "title": "Age of open findings",
       "x": 0,
-      "y": 7,
+      "y": 11,
       "width": 4,
       "height": 5,
       "groups": [
@@ -109,7 +156,7 @@
       "type": "table",
       "title": "Teams",
       "x": 4,
-      "y": 7,
+      "y": 11,
       "width": 8,
       "height": 5,
       "metrics": [
@@ -129,7 +176,7 @@
       "type": "sankey",
       "title": "From source to severity to team",
       "x": 0,
-      "y": 12,
+      "y": 16,
       "width": 8,
       "height": 6,
       "metrics": [
@@ -146,7 +193,7 @@
       "type": "unusual",
       "title": "Unusual increases",
       "x": 8,
-      "y": 12,
+      "y": 16,
       "width": 4,
       "height": 6
     },
@@ -155,7 +202,7 @@
       "type": "findings",
       "title": "Newest critical and high findings",
       "x": 0,
-      "y": 18,
+      "y": 22,
       "width": 12,
       "height": 5,
       "query": "severity:(critical OR high) first_seen:>=-7d",

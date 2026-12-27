@@ -31,6 +31,11 @@
 .selection { fill: var(--c1); fill-opacity: .15; pointer-events: none; }
 .chart .tile-name, .chart .tile-value { fill: var(--t, #fff); pointer-events: none; }
 .chart .tile-name { font-weight: 600; }
+.slice path { stroke: var(--c-surface); stroke-width: 2; stroke-linejoin: round; transition: opacity .15s; }
+.chart-donut:has(.slice:hover) .slice:not(:hover) path { opacity: .4; }
+.chart .part-name, .chart .part-value { fill: var(--c-text); font-size: 12px; }
+.chart .part-value { font-weight: 600; } .chart .part-value, .chart .part-share { font-variant-numeric: tabular-nums; }
+.chart .donut-total { fill: var(--c-text); font-size: 24px; font-weight: 600; }
 .flow { fill: none; stroke: var(--c, var(--c1)); stroke-opacity: .32; }
 .chart .node-name { fill: var(--c-text); }
 .gauge-track, .gauge-value { fill: none; stroke-width: 14; stroke-linecap: butt; }
