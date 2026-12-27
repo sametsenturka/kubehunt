@@ -75,7 +75,11 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 		}
 	}
 
-	owners := ownership.New(result.State)
+	settings, err := ownership.Load(tx, cluster)
+	if err != nil {
+		return err
+	}
+	owners := ownership.New(result.State, settings)
 	entities := entity.New(result, owners)
 	links := map[string][]string{}
 	for _, item := range observe(result, owners) {
@@ -166,7 +170,7 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 		return err
 	}
 	scan.Rules, scan.Score = posture(result.Coverage, failing)
-	if err := inventory.Record(tx, id, cluster, result.State); err != nil {
+	if err := inventory.Record(tx, id, cluster, result.State, owners); err != nil {
 		return err
 	}
 	if err := tx.SaveChecks(id, cluster, result.Coverage); err != nil {
@@ -175,6 +179,11 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 	if err := tx.SaveSnapshot(id, result); err != nil {
 		return err
 	}
+	assets, unowned, err := tx.AssetCounts(cluster, entity.OwnedKinds())
+	if err != nil {
+		return err
+	}
+	scan.Assets, scan.Unowned = &assets, &unowned
 	return tx.CompleteScan(scan)
 }
 

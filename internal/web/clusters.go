@@ -147,7 +147,8 @@ func (visit *visit) result() (*domain.ScanResult, error) {
 		return nil, nil
 	}
 	if visit.cluster.target != nil {
-		return limit(visit.cluster.target.snapshot().Result, visit.access()), nil
+		state := visit.cluster.target.snapshot()
+		return visit.limit(state.Result, state.ClusterID)
 	}
 	scans, err := visit.database.Scans(visit.ctx(), store.ScanFilter{Clusters: []string{visit.cluster.ID}, Statuses: []string{store.ScanSucceeded}, Limit: 1})
 	if err != nil || len(scans) == 0 {
@@ -157,7 +158,7 @@ func (visit *visit) result() (*domain.ScanResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	return limit(result, visit.access()), nil
+	return visit.limit(result, visit.cluster.ID)
 }
 
 // lastScans returns the latest successful scan of the selected clusters.

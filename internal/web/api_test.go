@@ -178,7 +178,7 @@ func (contract contract) answer(method, path string, answer *httptest.ResponseRe
 func TestAPIDocumentListsEveryRoute(t *testing.T) {
 	contract := readContract(t)
 	routes := map[string]bool{}
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes) {
 		operation := contract.operation(route.method, "/"+route.pattern)
 		if operation == nil {
 			t.Errorf("%s %s is not in the document", route.method, route.pattern)
@@ -207,12 +207,12 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 		t.Helper()
 		address, _, _ := strings.Cut(path, "?")
 		pattern := address
-		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/", "/asset-risk/"} {
+		for _, resource := range []string{"/findings/", "/scans/", "/dashboards/", "/automation/", "/targets/goals/", "/cases/", "/monitors/", "/downtimes/", "/channels/", "/compliance/", "/frameworks/", "/asset-risk/", "/assets/"} {
 			if strings.HasPrefix(address, resource) && address != "/findings/changes" && address != "/automation/preview" && address != "/monitors/preview" {
 				pattern = resource + "{id}"
 			}
 		}
-		if parts := strings.Split(address, "/"); (parts[1] == "cases" || parts[1] == "asset-risk") && len(parts) > 3 {
+		if parts := strings.Split(address, "/"); (parts[1] == "cases" || parts[1] == "asset-risk" || parts[1] == "assets") && len(parts) > 3 {
 			parts[2] = "{id}"
 			if len(parts) > 4 {
 				parts[4] = "{task}"
@@ -370,6 +370,31 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 	ask(http.MethodPut, asset+"/decision", `{"decision":"critical","note":"The shop needs it."}`, "If-Match", `"1"`)
 	ask(http.MethodPut, asset+"/decision", `{"decision":"maybe"}`, "If-Match", `"2"`)
 	ask(http.MethodPut, asset+"/decision", `{"decision":""}`, "If-Match", `"1"`)
+	first(read("/assets?limit=3"))
+	first(read("/assets?q=team:finance&sort=name&order=asc&group=workloads"))
+	read("/assets?q=tem:finance")
+	read("/assets?sort=labels")
+	read("/assets?group=pets")
+	listed := fmt.Sprint("/assets/", first(read("/assets?group=workloads&q=namespace:payments"))["id"])
+	read(listed)
+	read("/assets/999999")
+	ask(http.MethodPut, listed+"/owner", `{"team":"billing","note":"They wrote it."}`)
+	if value, _ := ask(http.MethodPut, listed+"/owner", `{"team":"billing","note":"They wrote it."}`, "If-Match", `"1"`).(object); value["team"] != "billing" || value["team_source"] != "manual" {
+		t.Errorf("the owner is %v from %v", value["team"], value["team_source"])
+	}
+	ask(http.MethodPut, listed+"/owner", `{"team":"billing"}`, "If-Match", `"1"`)
+	ask(http.MethodPut, listed+"/owner", `{"note":"?"}`, "If-Match", `"2"`)
+	read("/ownership")
+	ask(http.MethodPut, "/ownership/labels", `{"labels":["not a label"]}`)
+	ask(http.MethodPut, "/ownership/labels", `{"labels":["squad"]}`)
+	csv := []string{"Content-Type", "text/csv"}
+	ask(http.MethodPost, "/ownership/table/preview", "{}")
+	ask(http.MethodPost, "/ownership/table/preview", ownersTable, csv...)
+	ask(http.MethodPut, "/ownership/table", "namespace,team\n", csv...)
+	ask(http.MethodPut, "/ownership/table", ownersTable, csv...)
+	read("/ownership")
+	ask(http.MethodDelete, "/ownership/table", "")
+	ask(http.MethodDelete, "/ownership/table", "")
 	read("/attack")
 	read("/attack?namespace=payments&cluster=production")
 	first(read("/compliance"))
@@ -442,7 +467,7 @@ func TestAPIAnswersFollowTheDocument(t *testing.T) {
 func TestAPIDocumentNamesEveryParameter(t *testing.T) {
 	_, people := newAccounts(t, everyone)
 	contract := readContract(t)
-	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes) {
+	for _, route := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes) {
 		if route.method != http.MethodGet || route.pattern == "openapi.json" {
 			continue
 		}

@@ -28,22 +28,66 @@ type Entity struct {
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
 	Team      string `json:"team"`
-	Exposed   bool   `json:"exposed"`
+	// TeamSource says which step of the ownership order decided the team.
+	TeamSource string `json:"team_source"`
+	Exposed    bool   `json:"exposed"`
 	// Reachable is the number of workloads that a workload can connect to. It is
 	// nil for other kinds, and if the network was not assessed.
-	Reachable *int     `json:"reachable_workloads"`
-	Signals   []Signal `json:"signals"`
-	Missing   []string `json:"not_assessed"`
-	// Labeled is set if a label in the cluster marks the entity as critical.
+	Reachable         *int     `json:"reachable_workloads"`
+	Signals           []Signal `json:"signals"`
+	Missing           []string `json:"not_assessed"`
+	Environment       string   `json:"environment"`
+	EnvironmentSource string   `json:"environment_source"`
+	Criticality       string   `json:"criticality"`
+	CriticalitySource string   `json:"criticality_source"`
+	// Labeled is set if a label or the ownership table marks the entity as critical.
 	Labeled   bool      `json:"labeled_critical"`
 	Mark      string    `json:"decision"`
 	MarkNote  string    `json:"decision_note,omitempty"`
 	MarkActor string    `json:"decided_by,omitempty"`
 	MarkedAt  time.Time `json:"decided_at,omitzero"`
-	Version   int       `json:"version"`
-	FirstSeen time.Time `json:"first_seen"`
-	LastSeen  time.Time `json:"last_seen"`
-	GoneAt    time.Time `json:"gone_at,omitzero"`
+	// Owner is the team that a person chose. It wins over every label.
+	Owner      string    `json:"chosen_owner,omitempty"`
+	OwnerNote  string    `json:"owner_note,omitempty"`
+	OwnerActor string    `json:"owner_chosen_by,omitempty"`
+	OwnedAt    time.Time `json:"owner_chosen_at,omitzero"`
+	Version    int       `json:"version"`
+	FirstSeen  time.Time `json:"first_seen"`
+	LastSeen   time.Time `json:"last_seen"`
+	GoneAt     time.Time `json:"gone_at,omitzero"`
+	// RecreatedAt is when a scan last saw a new object with the same name.
+	RecreatedAt time.Time `json:"recreated_at,omitzero"`
+	// State is what the last scan saw of the entity.
+	State string `json:"state"`
+
+	// Declared, UID, Labels, and Annotations are only for storing.
+	Declared    Declared          `json:"-"`
+	UID         string            `json:"-"`
+	Labels      map[string]string `json:"-"`
+	Annotations map[string]string `json:"-"`
+}
+
+// States of an entity.
+const (
+	AssetPresent     = "present"
+	AssetNotObserved = "not_observed"
+	AssetGone        = "gone"
+)
+
+const (
+	// entityNamespace lets the people of a namespace see the namespace itself.
+	entityNamespace = `CASE e.kind WHEN 'Namespace' THEN e.name ELSE e.namespace END`
+	// A scan writes the same time into the cluster and into everything it saw.
+	entityState = `CASE WHEN e.gone_at IS NOT NULL THEN 'gone' WHEN e.last_seen < c.last_seen THEN 'not_observed' ELSE 'present' END`
+
+	entityColumns = `e.id, e.cluster_id, c.name, e.object, e.kind, e.namespace, e.name, e.team, e.team_source, e.exposed, e.reachable, e.signals, e.missing, e.environment, e.environment_source, e.criticality, e.criticality_source, e.labeled, e.mark, e.mark_note, e.mark_actor, e.marked_at, e.owner, e.owner_note, e.owner_actor, e.owned_at, e.version, e.first_seen, e.last_seen, e.gone_at, e.recreated_at, ` + entityState + `, e.declared_team, e.declared_environment, e.declared_criticality`
+	entityTables  = ` FROM entities e JOIN clusters c ON c.id = e.cluster_id`
+)
+
+func (entity *Entity) targets() []any {
+	return []any{&entity.ID, &entity.ClusterID, &entity.Cluster, &entity.Object, &entity.Kind, &entity.Namespace, &entity.Name, &entity.Team, &entity.TeamSource, &entity.Exposed, &entity.Reachable, document{&entity.Signals}, document{&entity.Missing},
+		&entity.Environment, &entity.EnvironmentSource, &entity.Criticality, &entity.CriticalitySource, &entity.Labeled, &entity.Mark, &entity.MarkNote, &entity.MarkActor, instant{&entity.MarkedAt}, &entity.Owner, &entity.OwnerNote, &entity.OwnerActor, instant{&entity.OwnedAt}, &entity.Version,
+		instant{&entity.FirstSeen}, instant{&entity.LastSeen}, instant{&entity.GoneAt}, instant{&entity.RecreatedAt}, &entity.State, &entity.Declared.Team, &entity.Declared.Environment, &entity.Declared.Criticality}
 }
 
 // Critical reports whether the organization depends on the entity.
@@ -58,7 +102,7 @@ type EntityFilter struct {
 
 func (filter EntityFilter) conditions() conditions {
 	var conditions conditions
-	conditions.access(filter.Access, "e.namespace", "e.team")
+	conditions.access(filter.Access, entityNamespace, "e.team")
 	if filter.Cluster != "" {
 		conditions.add("e.cluster_id = ?", filter.Cluster)
 	}
@@ -73,13 +117,12 @@ func entities(query reader, conditions conditions) ([]Entity, error) {
 	var items []Entity
 	err := query(func(rows *sql.Rows) error {
 		var item Entity
-		if err := rows.Scan(&item.ID, &item.ClusterID, &item.Cluster, &item.Object, &item.Kind, &item.Namespace, &item.Name, &item.Team, &item.Exposed, &item.Reachable, document{&item.Signals}, document{&item.Missing},
-			&item.Labeled, &item.Mark, &item.MarkNote, &item.MarkActor, instant{&item.MarkedAt}, &item.Version, instant{&item.FirstSeen}, instant{&item.LastSeen}, instant{&item.GoneAt}); err != nil {
+		if err := rows.Scan(item.targets()...); err != nil {
 			return err
 		}
 		items = append(items, item)
 		return nil
-	}, `SELECT e.id, e.cluster_id, c.name, e.object, e.kind, e.namespace, e.name, e.team, e.exposed, e.reachable, e.signals, e.missing, e.labeled, e.mark, e.mark_note, e.mark_actor, e.marked_at, e.version, e.first_seen, e.last_seen, e.gone_at FROM entities e JOIN clusters c ON c.id = e.cluster_id`+where+` ORDER BY e.id`, arguments...)
+	}, `SELECT `+entityColumns+entityTables+where+` ORDER BY e.id`, arguments...)
 	return items, err
 }
 
@@ -95,17 +138,33 @@ func (tx *Tx) Entities(filter EntityFilter) ([]Entity, error) {
 	return entities(tx.query, filter.conditions())
 }
 
-// SaveEntity stores what a scan saw, and returns the lasting ID. The decision
-// of a person stays, also for an entity that was gone.
+func signals(items []Signal) []Signal {
+	if items == nil {
+		return []Signal{}
+	}
+	return items
+}
+
+func pairs(values map[string]string) string {
+	if values == nil {
+		return "{}"
+	}
+	return encode(values)
+}
+
+// SaveEntity stores what a scan saw, and returns the lasting ID. The decisions
+// of people stay, also for an entity that was gone. The UID only tells if the
+// object was made again under the same name.
 func (tx *Tx) SaveEntity(item Entity) (int64, error) {
 	var id int64
-	signals, missing := item.Signals, item.Missing
-	if signals == nil {
-		signals = []Signal{}
-	}
-	err := tx.one(`INSERT INTO entities (cluster_id, object, kind, namespace, name, team, exposed, reachable, signals, missing, labeled, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(cluster_id, object) DO UPDATE SET team = excluded.team, exposed = excluded.exposed, reachable = excluded.reachable, signals = excluded.signals, missing = excluded.missing, labeled = excluded.labeled, last_seen = excluded.last_seen, gone_at = NULL
-RETURNING id`, []any{item.ClusterID, item.Object, item.Kind, item.Namespace, item.Name, item.Team, item.Exposed, item.Reachable, encode(signals), list(missing), item.Labeled, millis(tx.Now), millis(tx.Now)}, &id)
+	err := tx.one(`INSERT INTO entities (cluster_id, object, kind, namespace, name, team, team_source, declared_team, declared_environment, declared_criticality, environment, environment_source, criticality, criticality_source, exposed, reachable, signals, missing, labeled, uid, labels, annotations, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(cluster_id, object) DO UPDATE SET team = excluded.team, team_source = excluded.team_source, declared_team = excluded.declared_team, declared_environment = excluded.declared_environment, declared_criticality = excluded.declared_criticality,
+  environment = excluded.environment, environment_source = excluded.environment_source, criticality = excluded.criticality, criticality_source = excluded.criticality_source,
+  exposed = excluded.exposed, reachable = excluded.reachable, signals = excluded.signals, missing = excluded.missing, labeled = excluded.labeled, labels = excluded.labels, annotations = excluded.annotations, last_seen = excluded.last_seen, gone_at = NULL,
+  recreated_at = CASE WHEN entities.uid <> '' AND excluded.uid <> '' AND entities.uid <> excluded.uid THEN excluded.last_seen ELSE entities.recreated_at END,
+  uid = CASE excluded.uid WHEN '' THEN entities.uid ELSE excluded.uid END
+RETURNING id`, []any{item.ClusterID, item.Object, item.Kind, item.Namespace, item.Name, item.Team, item.TeamSource, item.Declared.Team, item.Declared.Environment, item.Declared.Criticality, item.Environment, item.EnvironmentSource, item.Criticality, item.CriticalitySource,
+		item.Exposed, item.Reachable, encode(signals(item.Signals)), list(item.Missing), item.Labeled, item.UID, pairs(item.Labels), pairs(item.Annotations), millis(tx.Now), millis(tx.Now)}, &id)
 	return id, err
 }
 

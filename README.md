@@ -161,6 +161,8 @@ Then open `http://127.0.0.1:8080`. The console runs the same deterministic scan 
 | Scans | Every scan with its duration and result, and a comparison of any two |
 | Inventory | Every object that the scan read |
 | Coverage | What each OWASP category evaluated and which resource kinds could not be read |
+| All assets | Everything that the scans found, with its owner, risk, settings, and connections |
+| Teams | What each team owns and has to fix, and the workloads that nobody owns |
 | Asset risk | One score for each workload, identity, namespace, image, and node, and suggestions for critical assets |
 | ATT&CK map | The MITRE ATT&CK techniques for containers that open findings ease, and the ones that KubeHunt has rules for |
 | Compliance | The controls of security frameworks, with a score, its trend, and evidence for auditors |
@@ -272,6 +274,33 @@ The score is the weighted share of passed controls: critical 8, high 6, medium 3
 
 Administrators add their own frameworks as JSON in **Settings > Frameworks**, also starting from a copy of an existing one. A control names rules that check it completely (`rules`), rules that check a part of it (`partial`), or only a `note`. An unknown rule is refused.
 
+### Assets and owners
+
+The **All assets** page lists clusters, namespaces, workloads, services, Ingresses, service accounts, users, groups, roles, images, and nodes. Search it like the findings, for example `team:none exposed:yes` or `kind:Deployment environment:production`, or see it as a treemap. The page of an asset shows its owner, risk, findings, changes, security settings, labels, and the assets that it is connected to.
+
+An asset is its cluster, kind, namespace, and name. If somebody deletes an object and creates it again under the same name, its history stays, and the page says so. An asset that is gone stays for 90 days, or longer if a person made a decision about it. A kind that the last scan could not read is **not observed**, which does not mean that it is gone. KubeHunt does not list Secrets, and it hides values of labels and annotations that look like one.
+
+The first of these that names a team decides the owner:
+
+1. The team that a person sets on the page of the asset. This needs the analyst role.
+2. A label or annotation of the asset itself: `kubehunt.io/team`, `app.kubernetes.io/part-of`, `team`, or `owner`.
+3. The same for its namespace.
+4. The ownership table.
+
+An image without its own owner belongs to the team of the workload that uses it. Findings, targets, and automation rules follow the owner at once. Access that is limited to a team follows it too, so a person who can set owners decides who sees an asset.
+
+Administrators change the label names and upload the ownership table in **Settings > Ownership**. The table is a CSV file:
+
+```csv
+cluster,namespace,kind,name,team,environment,criticality
+production,payments,,,payments,production,
+,payments,Deployment,api,payments-core,,critical
+```
+
+An empty column matches everything, and the most specific row wins. KubeHunt first shows what would change and which rows fit nothing. A file with a wrong row changes nothing at all. The last ten tables can come back.
+
+The metric **Assets without an owner** is available for your dashboards. The API has the catalog at `/api/v1/assets`, and administrators can replace the table with `PUT /api/v1/ownership/table`, for example from a service catalog.
+
 ### Asset risk
 
 The **Asset risk** page adds up the open findings on each workload, service account, user, group, namespace, image, and node. The score is between 0 and 100:
@@ -291,7 +320,7 @@ The **Asset risk** page adds up the open findings on each workload, service acco
 
 A node counts the findings that let a workload on it escape to the node. A service account, user, or group counts the findings about its roles.
 
-KubeHunt suggests an asset as critical if at least two of these are true: it can be reached from outside, its identity can do everything, its identity can read Secrets, more than five workloads can connect to it through a service, or a label says that it is in production. A person decides. A rejected suggestion does not come back. The label `kubehunt.io/criticality: high` also marks an asset, and KubeHunt never writes labels.
+KubeHunt suggests an asset as critical if at least two of these are true: it can be reached from outside, its identity can do everything, its identity can read Secrets, more than five workloads can connect to it through a service, or a label says that it is in production. A person decides. A rejected suggestion does not come back. The label `kubehunt.io/criticality: high` or the ownership table also marks an asset, and KubeHunt never writes labels.
 
 Use `critical_asset:true` in searches, monitors, and automation rules, and `asset:"Deployment/shop/web"` to find everything that counts on an asset. The API has the same data at `/api/v1/asset-risk`.
 

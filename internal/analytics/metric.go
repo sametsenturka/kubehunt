@@ -50,7 +50,9 @@ type Metric struct {
 
 // Stock reports whether the metric describes a point in time. Other metrics
 // count what happened during a period.
-func (metric *Metric) Stock() bool { return metric.kind == openAt || metric.Name == "score" }
+func (metric *Metric) Stock() bool {
+	return metric.kind == openAt || metric.Name == "score" || metric.Name == "unowned"
+}
 
 // Additive reports whether the values of all groups add up to the total. An
 // object can have findings in several groups, so objects do not.
@@ -114,6 +116,22 @@ func score(scans []store.Scan) (float64, bool) {
 	return float64(sum) / float64(max(len(latest), 1)), len(latest) > 0
 }
 
+// unowned is the share of assets without an owner in the last scan of every
+// cluster. Scans of older versions did not count them.
+func unowned(scans []store.Scan) (float64, bool) {
+	latest := map[string]store.Scan{}
+	for _, scan := range scans {
+		if scan.Assets != nil && scan.Unowned != nil {
+			latest[scan.ClusterID] = scan
+		}
+	}
+	total, without := 0, 0
+	for _, scan := range latest {
+		total, without = total+*scan.Assets, without+*scan.Unowned
+	}
+	return 100 * float64(without) / float64(max(total, 1)), total > 0
+}
+
 func duration(scans []store.Scan) (float64, bool) {
 	seconds := make([]float64, 0, len(scans))
 	for _, scan := range scans {
@@ -136,6 +154,7 @@ var Metrics = []Metric{
 	{Name: "time_to_resolve", Label: "Median time to resolve", Help: "Half of the findings that were resolved during the period took longer than this, from the first time KubeHunt saw them.", Unit: UnitDays, Falling: true, kind: closedIn, sum: share(0.5, fix)},
 	{Name: "time_to_resolve_p90", Label: "Time to resolve, slowest tenth", Help: "One in ten findings that were resolved during the period took longer than this.", Unit: UnitDays, Falling: true, kind: closedIn, sum: share(0.9, fix)},
 	{Name: "score", Label: "Posture score", Help: "The share of assessed rules without an open finding, weighted by severity: critical 10, high 5, medium 2, low 1. Several clusters count equally.", Unit: UnitPercent, kind: fromScans, scan: score},
+	{Name: "unowned", Label: "Assets without an owner", Help: "The share of workloads, namespaces, services, entry points, service accounts, and images that no team claims.", Unit: UnitPercent, Falling: true, kind: fromScans, scan: unowned},
 	{Name: "scans", Label: "Successful scans", Help: "Scans that ended with a complete result during the period.", Unit: UnitCount, kind: fromScans, scan: func(scans []store.Scan) (float64, bool) { return float64(len(scans)), true }},
 	{Name: "scans_failed", Label: "Failed scans", Help: "Scans that failed or were interrupted during the period.", Unit: UnitCount, Falling: true, kind: fromScans, failed: true, scan: func(scans []store.Scan) (float64, bool) { return float64(len(scans)), true }},
 	{Name: "scan_time", Label: "Median scan time", Help: "Half of the successful scans during the period took longer than this.", Unit: UnitSeconds, Falling: true, kind: fromScans, scan: duration},

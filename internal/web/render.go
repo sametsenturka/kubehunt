@@ -176,12 +176,12 @@ func (visit *visit) gaps(ctx context.Context, scans []store.Scan) ([]dashboard.G
 func (visit *visit) scanResult(ctx context.Context, scan store.Scan) (*domain.ScanResult, error) {
 	for _, target := range visit.targets {
 		if state := target.snapshot(); state.ScanID == scan.ID && state.Result != nil {
-			return limit(state.Result, visit.access()), nil
+			return visit.limit(state.Result, scan.ClusterID)
 		}
 	}
 	result, err := visit.database.Snapshot(ctx, scan.ID)
 	if err != nil {
 		return nil, err
 	}
-	return limit(result, visit.access()), nil
+	return visit.limit(result, scan.ClusterID)
 }

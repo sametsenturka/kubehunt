@@ -97,14 +97,14 @@ func selector(value domain.LabelSelector) string {
 }
 
 // describe lists the tracked objects of a scan.
-func describe(state domain.ClusterState) []store.Resource {
-	owners := ownership.New(state)
+func describe(state domain.ClusterState, owners *ownership.Index) []store.Resource {
 	var resources []store.Resource
 	add := func(kind string, metadata domain.Metadata, values settings) {
-		owner := owners.Of(domain.ResourceReference{Kind: kind, Namespace: metadata.Namespace, Name: metadata.Name})
+		resource := domain.ResourceReference{Kind: kind, Namespace: metadata.Namespace, Name: metadata.Name}
+		owner := owners.Of(resource)
 		resources = append(resources, store.Resource{
 			Object: store.ObjectName(kind, metadata.Namespace, metadata.Name), Kind: kind, Namespace: metadata.Namespace, Name: metadata.Name,
-			Team: owner.Team, TeamSource: string(owner.Source), Settings: values,
+			Team: owner.Team, TeamSource: string(owner.Source), Settings: values, UID: metadata.UID, Declared: owners.Declared(resource).Team,
 		})
 	}
 	for kind, items := range map[string][]domain.Workload{"Deployment": state.Deployments, "StatefulSet": state.StatefulSets, "DaemonSet": state.DaemonSets, "CronJob": state.CronJobs} {

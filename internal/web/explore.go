@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -121,15 +122,8 @@ type fieldHelp struct {
 
 type findingsView struct {
 	framed
-	Query     string
-	Problem   *query.Error
-	Before    string
-	Wrong     string
-	Rest      string
-	Suggested string
-	Fields    []fieldHelp
-	Chips     []chip
-	Clear     string
+	queryBox
+	Clear string
 	Everything,
 	OpenOnly string
 	OnlyOpen bool
@@ -243,11 +237,7 @@ func (visit *visit) explorer() explorer {
 
 // with returns the address with another query, starting at the first page.
 func (explorer explorer) with(changed query.Query) string {
-	next := explorer.address.clone()
-	next.values.Del("page")
-	next.values.Del("open")
-	next.values["q"] = []string{changed.String()}
-	return next.String()
+	return explorer.address.withQuery(changed.String())
 }
 
 func (explorer explorer) selection() store.FindingQuery {
@@ -269,37 +259,15 @@ func (visit *visit) handleFindings() error {
 		}
 		return visit.fragment("finding-detail", detail)
 	}
-	view := &findingsView{Query: explorer.address.Get("q"), Problem: explorer.problem, Close: explorer.address.With("open", "")}
-	if !explorer.address.values.Has("q") {
-		view.Query = explorer.query.String()
-	}
-	for _, field := range store.FindingSchema.Fields {
-		if !field.Hidden {
-			view.Fields = append(view.Fields, fieldHelp{field.Name, field.Label, field.Help, field.Type.String(), field.Values})
-		}
-	}
+	view := &findingsView{queryBox: newQueryBox(store.FindingSchema, explorer.address, explorer.query, explorer.problem), Close: explorer.address.With("open", "")}
+	view.Example = "severity:critical namespace:prod"
 	if err := explorer.savedViews(view); err != nil {
 		return err
 	}
 	view.Everything = explorer.with(mustParse(""))
 	view.OpenOnly = explorer.with(openFindings)
 	if explorer.problem != nil {
-		runes := view.Query
-		start, end := min(explorer.problem.Start, len(runes)), min(max(explorer.problem.End, explorer.problem.Start), len(runes))
-		view.Before, view.Wrong, view.Rest = runes[:start], runes[start:end], runes[end:]
-		if explorer.problem.Suggestion != "" {
-			next := explorer.address.clone()
-			next.values["q"] = []string{view.Before + explorer.problem.Suggestion + view.Rest}
-			view.Suggested = next.String()
-		}
 		return visit.show(findingsScreen, view)
-	}
-	for _, part := range explorer.query.Conditions() {
-		next := explorer.address.clone()
-		next.values.Del("page")
-		next.values.Del("open")
-		next.values["q"] = []string{part.Without}
-		view.Chips = append(view.Chips, chip{part.Text, next.String()})
 	}
 	view.Clear = explorer.with(openFindings)
 	view.OnlyOpen = explorer.query.String() == openFindings.String()
@@ -675,10 +643,16 @@ func (visit *visit) handleSuggest() error {
 			values = append(values, item.Value)
 		}
 	}
-	if values == nil {
-		values = []string{}
+	return visit.json(http.StatusOK, suggested(values))
+}
+
+// suggested names a missing value the way that a query does.
+func suggested(values []string) []string {
+	result := make([]string, len(values))
+	for index, value := range values {
+		result[index] = cmp.Or(value, query.None)
 	}
-	return visit.json(http.StatusOK, values)
+	return result
 }
 
 func (explorer explorer) savedViews(view *findingsView) error {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
+	"github.com/sametsenturka/kubehunt/internal/ownership"
 	"github.com/sametsenturka/kubehunt/internal/store"
 )
 
@@ -36,7 +37,7 @@ func (recorder *recorder) record(state domain.ClusterState) []string {
 		if err != nil {
 			return err
 		}
-		return Record(tx, recorder.scan, cluster, state)
+		return Record(tx, recorder.scan, cluster, state, ownership.New(state, ownership.Settings{}))
 	}); err != nil {
 		recorder.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func TestSecretReferencesHoldNoValues(t *testing.T) {
 	container := &item.Template.Spec.Containers[0]
 	container.SecretEnvironmentVariables = []domain.SecretEnvironmentVariable{{Name: "PASSWORD", SecretName: "db", SecretKey: "hunter2"}}
 	container.ClusterComponent = &domain.ClusterComponentConfiguration{Name: "kube-apiserver", Flags: map[string]string{"token": "hunter2"}}
-	data, err := json.Marshal(describe(domain.ClusterState{Deployments: []domain.Workload{item}}))
+	data, err := json.Marshal(describe(domain.ClusterState{Deployments: []domain.Workload{item}}, ownership.From(nil, ownership.Settings{})))
 	if err != nil || strings.Contains(string(data), "hunter2") {
 		t.Errorf("%s, %v", data, err)
 	}

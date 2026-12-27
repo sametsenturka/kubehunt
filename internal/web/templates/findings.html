@@ -1,16 +1,7 @@
 {{define "findings"}}
-<script type="application/json" id="query-fields">{{.Fields}}</script>
+{{template "query-fields" .}}
 <div class="toolbar findings-toolbar">
-  <form class="searchbar query-form" method="get" action="/findings" role="search">
-    <label for="page-search" class="visually-hidden">Search findings</label>
-    <div class="query-box"><input id="page-search" name="q" type="text" value="{{.Query}}" placeholder="severity:critical namespace:prod" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="query-suggestions" aria-autocomplete="list" {{if .Problem}}aria-invalid="true" aria-describedby="query-problem"{{end}}><ul id="query-suggestions" class="suggestions" role="listbox" aria-label="Suggestions" hidden></ul></div>
-    <button type="submit" class="secondary-button">Search</button>
-  </form>
-  <button type="button" class="secondary-button" popovertarget="query-help">{{template "icon" "info"}}Fields</button>
-  <div id="query-help" class="menu wide" popover>
-    <p>Combine conditions with a space, OR, and parentheses. A minus sign excludes. Examples: <code>severity:(critical OR high)</code>, <code>-namespace:kube-*</code>, <code>risk:>=70</code>, <code>first_seen:>=-7d</code>.</p>
-    <table class="data compact"><thead><tr><th scope="col">Field</th><th scope="col">Meaning</th></tr></thead><tbody>{{range .Fields}}<tr><td class="mono">{{.Name}}</td><td class="wrap">{{.Help}}</td></tr>{{end}}</tbody></table>
-  </div>
+  {{template "query-box" .}}
   <button type="button" class="secondary-button" popovertarget="saved-views">{{template "icon" "star"}}Views</button>
   <div id="saved-views" class="menu wide" popover>
     {{if .Saved}}<ul>{{range .Saved}}<li class="split"><a href="{{.URL}}">{{text .Name}}{{if .Shared}} <span class="badge">Shared</span>{{end}}</a>{{if .Mine}}<form method="post" action="/views/{{.ID}}/delete">{{template "token" $.Frame}}<button type="submit" class="info" aria-label="Delete view {{text .Name}}">×</button></form>{{end}}</li>{{end}}</ul>{{else}}<p class="hint">You have no saved views yet.</p>{{end}}
@@ -20,11 +11,7 @@
   <div id="export-menu" class="menu" popover><ul>{{range .Exports}}<li><a href="{{.URL}}">{{.Label}}</a></li>{{end}}{{if .Schedule}}<li><a href="{{.Schedule}}">Schedule a report</a></li>{{end}}</ul>{{if .Limited}}<p class="hint">{{.Limited}}</p>{{end}}</div>{{end}}
 </div>
 {{if .Problem}}
-<section class="notice notice-error" role="alert" id="query-problem">
-  <strong>{{.Problem.Message}}</strong>
-  <p class="mono query-error">{{.Before}}<mark>{{or .Wrong "␣"}}</mark>{{.Rest}}</p>
-  {{if .Suggested}}<p>Did you mean <a href="{{.Suggested}}">{{.Problem.Suggestion}}</a>?</p>{{end}}
-</section>
+{{template "query-problem" .}}
 {{else}}
 <ul class="chips" aria-label="Active filters">
   {{range .Chips}}<li><a class="chip mono" href="{{.URL}}" aria-label="Remove {{.Text}}">{{.Text}} <span aria-hidden="true">×</span></a></li>{{end}}
@@ -32,15 +19,7 @@
   {{if .MutedURL}}<li><a class="muted-count" href="{{.MutedURL}}">{{template "icon" "mute"}}{{exact .Muted}} muted</a></li>{{end}}
 </ul>
 <div class="list-layout">
-  <details class="facets" open>
-    <summary>Filters</summary>
-    {{range $facet := .Facets}}
-    <section><h2 title="{{.Help}}">{{.Label}}</h2>
-      <ul>{{range .Values}}<li class="facet-row"><a href="{{.URL}}" class="facet" {{if .Active}}aria-current="true"{{end}}><span class="facet-box" aria-hidden="true"></span><span class="facet-label" title="{{text .Label}}">{{text .Label}}</span><span class="facet-count">{{exact .Count}}</span></a><span class="facet-actions"><a href="{{.Only}}" aria-label="Only {{text .Label}}">Only</a><a href="{{.Exclude}}" aria-label="Exclude {{text .Label}}">Exclude</a></span></li>{{end}}</ul>
-      {{if .Hidden}}<p class="hint">{{.Hidden}} more. Search with <code>{{$facet.Field}}:</code></p>{{end}}
-    </section>
-    {{end}}
-  </details>
+  {{template "query-facets" .Facets}}
   <div class="list-main">
     <section class="panel list" aria-label="Findings">
       <div class="list-tools"><nav class="tabs" aria-label="Display">{{range .Displays}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav><span class="actions"><span class="count" role="status">{{plural .Total "finding"}}</span>{{if .Change}}<a class="secondary-button" href="{{.Change}}">Change all</a>{{end}}</span></div>

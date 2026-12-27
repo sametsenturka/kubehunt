@@ -149,7 +149,15 @@ func (shop *shop) objects() []runtime.Object {
 	names := []string{"web", "api", "worker", "cache", "queue", "search", "auth", "report"}
 	for position, namespace := range []string{"checkout", "payments", "platform", "monitoring", "data"} {
 		team := []string{"storefront", "finance", "platform", "platform", "data"}[position]
-		objects = append(objects, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: namespace, Labels: map[string]string{"team": team, "pod-security.kubernetes.io/enforce": "baseline"}}})
+		marks := map[string]string{"team": team, "pod-security.kubernetes.io/enforce": "baseline"}
+		if shop.name == "staging" {
+			marks["environment"] = "staging"
+			if namespace == "monitoring" {
+				// Only some workloads in here say who owns them.
+				delete(marks, "team")
+			}
+		}
+		objects = append(objects, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: namespace, Labels: marks}})
 		if position < 2 {
 			objects = append(objects, &networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: "default-deny", Namespace: namespace}, Spec: networkingv1.NetworkPolicySpec{PolicyTypes: []networkingv1.PolicyType{"Ingress", "Egress"}}})
 		}
@@ -166,10 +174,14 @@ func (shop *shop) objects() []runtime.Object {
 				container.SecurityContext = &corev1.SecurityContext{Privileged: &yes}
 			}
 			labels := map[string]string{"app": name}
+			own := map[string]string{}
+			if namespace == "monitoring" && index < 3 {
+				own["kubehunt.io/team"] = team
+			}
 			spec := corev1.PodSpec{ServiceAccountName: name, Containers: []corev1.Container{container}, HostNetwork: namespace == "monitoring" && index == 0}
 			objects = append(objects,
 				&corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}},
-				&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}, Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: labels}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: spec}}})
+				&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Labels: own}, Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: labels}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: spec}}})
 			if index < 2 {
 				kind := corev1.ServiceTypeClusterIP
 				if index == 0 && position < 3 {

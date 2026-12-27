@@ -39,7 +39,7 @@ func TestAssetRiskMatchesTheFindings(t *testing.T) {
 				t.Errorf("%s: %s is at the wrong place", name, asset.Object)
 			}
 			last = asset.Score
-			if name == "scoped" && asset.Namespace != "checkout" {
+			if name == "scoped" && asset.Namespace != "checkout" && asset.Object != "Namespace/checkout" {
 				t.Errorf("the scoped person sees %s", asset.Object)
 			}
 			if asset.Findings == 0 || counted > 25 {

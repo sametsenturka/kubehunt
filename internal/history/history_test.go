@@ -11,6 +11,7 @@ import (
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	"github.com/sametsenturka/kubehunt/internal/entity"
+	"github.com/sametsenturka/kubehunt/internal/ownership"
 	"github.com/sametsenturka/kubehunt/internal/store"
 	"github.com/sametsenturka/kubehunt/internal/work"
 )
@@ -471,7 +472,7 @@ func TestAssetsKeepTheirDecision(t *testing.T) {
 	if items, err := database.Entities(t.Context(), everything); err != nil || slices.ContainsFunc(items, func(item store.Entity) bool { return item.ID == web.ID }) {
 		t.Errorf("a deleted workload is still listed: %v", err)
 	}
-	first.State.Deployments[0].Metadata.Labels[entity.CriticalityLabel] = "high"
+	first.State.Deployments[0].Metadata.Labels[ownership.CriticalityLabel] = "high"
 	clock.advance(24 * time.Hour)
 	scan(t, database, first)
 	if back := find(); back.ID != web.ID || back.Mark != store.MarkRejected || !back.Critical() {

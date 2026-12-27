@@ -46,6 +46,10 @@ var riskGroups = []struct{ name, label string }{
 	{entity.GroupWorkloads, "Workloads"}, {entity.GroupIdentities, "Identities"}, {entity.GroupNamespaces, "Namespaces"}, {entity.GroupImages, "Images"}, {entity.GroupNodes, "Nodes"}, {everyGroup, "All"},
 }
 
+func inRiskGroups(kind string) bool {
+	return slices.ContainsFunc(riskGroups, func(item struct{ name, label string }) bool { return item.name == entity.GroupOf(kind) })
+}
+
 var assetLabels = map[string]string{assetCritical: "Critical asset", assetSuggested: "Suggested", assetOther: "Not marked"}
 
 // riskyAsset is an entity with its score.
@@ -108,16 +112,18 @@ func (visit *visit) entityFilter() store.EntityFilter {
 	return store.EntityFilter{Access: visit.access(), Cluster: visit.cluster.filter()}
 }
 
-// riskyAsset returns one entity, or not found if the person cannot see it.
+// riskyAsset returns one asset with its labels, or not found if the person cannot
+// see it. It can also be one that is gone.
 func (visit *visit) riskyAsset(id int64, access store.Access) (riskyAsset, error) {
-	assets, err := visit.riskyAssets(store.EntityFilter{Access: access, ID: id})
-	if err == nil && len(assets) == 0 {
-		err = store.ErrNotFound
-	}
+	item, err := visit.database.Asset(visit.ctx(), id, access)
 	if err != nil {
 		return riskyAsset{}, err
 	}
-	return assets[0], nil
+	findings, err := visit.database.EntityFindings(visit.ctx(), store.EntityFilter{Access: access, ID: id})
+	if err != nil {
+		return riskyAsset{}, err
+	}
+	return riskyAsset{Entity: item, Score: entity.Calculate(findings[id], item.Critical())}, nil
 }
 
 // riskTrend is the score of an asset on each of the last days.
@@ -230,6 +236,8 @@ func (visit *visit) handleAssetRisk() error {
 	if err != nil {
 		return err
 	}
+	// The catalog has more kinds than this page.
+	assets = slices.DeleteFunc(assets, func(asset riskyAsset) bool { return !inRiskGroups(asset.Kind) })
 	group := cmp.Or(address.Get("group"), entity.GroupWorkloads)
 	view := &assetRiskPage{Known: len(assets) > 0, Workloads: group == entity.GroupWorkloads || group == everyGroup, Detail: detail, Model: entity.Model, Trends: visit.access().All, Return: address.With("open", ""), AllSuggested: visit.link("/asset-risk", "group", everyGroup, "importance", assetSuggested), AllCritical: visit.link("/asset-risk", "group", everyGroup, "importance", assetCritical)}
 	counts := map[string]int{}

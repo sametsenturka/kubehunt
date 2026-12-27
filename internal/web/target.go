@@ -229,12 +229,31 @@ func keep[T any](items []T, wanted func(T) bool) []T {
 	return slices.DeleteFunc(slices.Clone(items), func(item T) bool { return !wanted(item) })
 }
 
-// limit returns the part of a scan result that a person can see.
-func limit(result *domain.ScanResult, access store.Access) *domain.ScanResult {
-	if result == nil || access.All {
-		return result
+// ownership returns what decides about the owners in a cluster next to its labels.
+func (visit *visit) ownership(cluster string) (ownership.Settings, error) {
+	known, err := visit.database.Ownership(visit.ctx(), cluster)
+	if err != nil {
+		return ownership.Settings{}, err
 	}
-	sees := sees{access, ownership.New(result.State)}
+	return visit.tables.Settings(known, func(id int64) (store.OwnershipTable, error) {
+		return visit.database.OwnershipTable(visit.ctx(), id)
+	})
+}
+
+// limit returns the part of a scan result that a person can see.
+func (visit *visit) limit(result *domain.ScanResult, cluster string) (*domain.ScanResult, error) {
+	if result == nil || visit.access().All {
+		return result, nil
+	}
+	settings, err := visit.ownership(cluster)
+	if err != nil {
+		return nil, err
+	}
+	return limit(result, visit.access(), ownership.New(result.State, settings)), nil
+}
+
+func limit(result *domain.ScanResult, access store.Access, owners *ownership.Index) *domain.ScanResult {
+	sees := sees{access, owners}
 	visible := &domain.ScanResult{State: domain.ClusterState{Cluster: result.State.Cluster, Gaps: result.State.Gaps}}
 	for _, finding := range result.Findings {
 		if !sees.object(finding.Resource) || !sees.path(finding.AttackPath) {
