@@ -35,7 +35,8 @@
     try {
       const response = await fetch(button.formAction + location.search, {method: "POST", body, signal: current.signal});
       if (!response.ok) throw new Error(response.status === 403 ? "You are signed out, or you cannot try rules. Keep a copy of your text, and load the page again." : "The server could not check the rule.");
-      result.innerHTML = await response.text();
+      const part = new DOMParser().parseFromString(await response.text(), "text/html");
+      result.replaceChildren(...part.body.childNodes);
     } catch (error) {
       if (error.name === "AbortError") return;
       const notice = document.createElement("p");
