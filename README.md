@@ -1,12 +1,94 @@
 <div align="center">
   <img width="240" height="182" alt="KubeHunt logo" src="https://github.com/user-attachments/assets/77c72662-c71d-455e-97f9-1e3f940b681d" />
   <h1>KubeHunt</h1>
-  <p>Deterministic Kubernetes security posture scanning, from your terminal or a web console with history, dashboards, and an API.</p>
-  <p>Mapped to the <a href="https://owasp.org/www-project-kubernetes-top-ten/">OWASP Kubernetes Top 10:2025</a>.</p>
+  <p><strong>Find, understand, and fix security problems in Kubernetes, from the terminal, in CI, or in a web console for the whole organization.</strong></p>
+  <p>Mapped to the <a href="https://owasp.org/www-project-kubernetes-top-ten/">OWASP Kubernetes Top 10:2025</a>. Read-only on your clusters.</p>
+  <p>
+    <a href="#installation">Install</a> ·
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#web-console">Web console</a> ·
+    <a href="#reports-and-ci">CI</a> ·
+    <a href="#rest-api">API</a> ·
+    <a href="#cli-reference">CLI reference</a>
+  </p>
 </div>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/screenshots/executive-dark.png">
+  <img alt="Executive dashboard with the posture score, open findings over time, and donut charts by severity, source, and team" src=".github/screenshots/executive-light.png">
+</picture>
 
 > [!IMPORTANT]
 > KubeHunt is under active development. A category without findings is not a pass: every report states what was evaluated, what was evaluated in part, and what was not assessed.
+
+## A look at the console
+
+All pictures show made-up example data. Select one to see it in full size.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/overview-light.png"><img alt="Overview with open findings over time and three donut charts" src=".github/screenshots/overview-light.png"></a>
+      <p><strong>Overview.</strong> Open findings over time, what stands out, and the state of every cluster.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/findings-light.png"><img alt="List of findings with filters and a chart" src=".github/screenshots/findings-light.png"></a>
+      <p><strong>Findings.</strong> Search with a query language, filter, group, assign, and export.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/vulnerabilities-dark.png"><img alt="Vulnerability dashboard in the dark theme" src=".github/screenshots/vulnerabilities-dark.png"></a>
+      <p><strong>Vulnerabilities.</strong> Which image update removes the most risk, with KEV and EPSS.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/images-dark.png"><img alt="List of images with their risk in the dark theme" src=".github/screenshots/images-dark.png"></a>
+      <p><strong>Images and packages.</strong> What is inside every image, and its bill of materials as a download.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/signals-light.png"><img alt="Signals over time, by severity, detection, and identity" src=".github/screenshots/signals-light.png"></a>
+      <p><strong>Signals.</strong> Signs of an attack in the audit logs of the API servers.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/attack-light.png"><img alt="Matrix of the MITRE ATT&amp;CK techniques for containers" src=".github/screenshots/attack-light.png"></a>
+      <p><strong>ATT&amp;CK map.</strong> The attacker techniques that your open findings make easier.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/compliance-light.png"><img alt="Compliance scores of four frameworks" src=".github/screenshots/compliance-light.png"></a>
+      <p><strong>Compliance.</strong> CIS, NSA/CISA, OWASP, and Pod Security Standards, with evidence for auditors.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/catalog-light.png"><img alt="Asset catalog with owners and teams" src=".github/screenshots/catalog-light.png"></a>
+      <p><strong>Assets.</strong> Everything in your clusters, who owns it, and how risky it is.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/teams-light.png"><img alt="Teams with their open findings" src=".github/screenshots/teams-light.png"></a>
+      <p><strong>Teams.</strong> What each team owns, has to fix, and fixed on time.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/connections-light.png"><img alt="Connections and tickets" src=".github/screenshots/connections-light.png"></a>
+      <p><strong>Connections.</strong> Findings go to Splunk, Datadog, and others, and become tickets in Jira.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/paths-light.png"><img alt="Two correlated attack paths" src=".github/screenshots/paths-light.png"></a>
+      <p><strong>Attack paths.</strong> Chains of configuration from an entry point to a sensitive permission.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href=".github/screenshots/operations-light.png"><img alt="Security operations dashboard with new and resolved findings" src=".github/screenshots/operations-light.png"></a>
+      <p><strong>Dashboards.</strong> Six ready ones, and an editor for your own.</p>
+    </td>
+  </tr>
+</table>
+
+The console has a light and a dark theme, works on a phone, and can be used with the keyboard alone. [Web console](#web-console) explains every page.
 
 ## What KubeHunt does
 
@@ -14,9 +96,8 @@ KubeHunt connects to the Kubernetes cluster selected by your kubeconfig, builds 
 
 The scanner is deliberately deterministic: findings come from Kubernetes objects, documented Kubernetes semantics, and explicit graph relationships. Neither an LLM nor the anomaly model decides whether a resource is vulnerable.
 
-Current capabilities include:
+### Finds problems
 
-- Cluster inventory across 19 Kubernetes resource types, including ReplicaSets, Jobs, and CronJobs.
 - OWASP K01:2025 workload configuration checks.
 - OWASP K02:2025 effective RBAC analysis across subjects, bindings, roles, and permissions.
 - OWASP K03:2025 Secret environment-reference checks without reading Secret values.
@@ -27,26 +108,36 @@ Current capabilities include:
 - OWASP K08:2025 indicators for workload identities, metadata-service egress, and static cloud credential references.
 - OWASP K09:2025 checks for anonymous RBAC, default ServiceAccount credential automount, and explicit kubelet anonymous authentication.
 - OWASP K10:2025 checks for explicit empty API-server audit policy and local audit log settings.
-- Analysis of regular and init containers, plus ephemeral containers where the applicable rule supports them.
-- Deduplication of supported controller templates and their child Pods.
+- Known vulnerabilities in container images, with CVSS scores, fixed versions, known-exploited status, and exploitation probability.
+- Static analysis of Go, Python, JavaScript, TypeScript, Dockerfiles, and Kubernetes manifests.
+- Your own rules as YAML with CEL expressions, tests, and versions.
+- Detections of attacks in the audit log of the Kubernetes API server.
+
+### Explains the risk
+
 - An in-memory attack graph with stable node identifiers and evidence-bearing semantic edges.
 - High-confidence correlation for Pod creation and RBAC modification opportunities.
 - A network reachability graph that combines NetworkPolicies, Services, and Ingresses.
-- Known vulnerabilities in container images, with CVSS scores, fixed versions, known-exploited status, and exploitation probability.
-- A software bill of materials for one image or a whole cluster, as CycloneDX 1.6 or SPDX 2.3.
-- A gate for pull requests that blocks new problems by your policy, and never old ones.
-- Static analysis of Go, Python, JavaScript, TypeScript, Dockerfiles, and Kubernetes manifests.
 - A transparent context score that orders findings and lists every point.
 - Local anomaly detection for unusual workloads and identities, kept apart from findings.
-- Your own rules as YAML with CEL expressions, tests, and versions.
 - Coverage per OWASP category: evaluated, partial, or not assessed.
 - Compliance reports for the CIS Kubernetes Benchmark, the NSA/CISA hardening guide, the Pod Security Standards, and your own frameworks.
-- Detections of attacks in the audit log of the Kubernetes API server.
-- Connections to Splunk, Datadog, Elasticsearch, and any OCSF target, and tickets in Jira, ServiceNow, and GitHub.
-- Terminal, versioned JSON, and SARIF 2.1.0 reports, and a severity threshold for CI.
+
+### Fits into your work
+
 - A web console with the history of every finding, dashboards, search, scheduled scans of several clusters, roles, single sign-on, an audit trail, and a REST API.
-- Namespace and kubeconfig-context selection.
+- A gate for pull requests that blocks new problems by your policy, and never old ones.
+- A software bill of materials for one image or a whole cluster, as CycloneDX 1.6 or SPDX 2.3.
+- Terminal, versioned JSON, and SARIF 2.1.0 reports, and a severity threshold for CI.
+- Connections to Splunk, Datadog, Elasticsearch, and any OCSF target, and tickets in Jira, ServiceNow, and GitHub.
+
+### Reads your cluster with care
+
 - Client-side enforcement of read-only Kubernetes API access.
+- Cluster inventory across 19 Kubernetes resource types, including ReplicaSets, Jobs, and CronJobs.
+- Analysis of regular and init containers, plus ephemeral containers where the applicable rule supports them.
+- Deduplication of supported controller templates and their child Pods.
+- Namespace and kubeconfig-context selection.
 
 ## Installation
 
