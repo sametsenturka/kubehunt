@@ -3,6 +3,8 @@
 package vulndb
 
 import (
+	"bufio"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/csv"
@@ -15,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -74,6 +77,8 @@ type stored struct {
 	Index     *Index
 	KEV       []string
 	EPSS      map[string]float64
+	// Published is the day of the source, which is not the day of the download.
+	Published string
 }
 
 func (database *Database) now() time.Time {
@@ -170,6 +175,7 @@ func (database *Database) enrich(ctx context.Context, force bool) {
 	kev, err := database.fetch(ctx, "kev", "CISA KEV", force, func(target *stored) error {
 		return database.stream(ctx, first(database.KEVURL, defaultKEVURL), func(reader io.Reader) error {
 			var catalog struct {
+				Released        time.Time `json:"dateReleased"`
 				Vulnerabilities []struct {
 					ID string `json:"cveID"`
 				} `json:"vulnerabilities"`
@@ -180,6 +186,7 @@ func (database *Database) enrich(ctx context.Context, force bool) {
 			for _, item := range catalog.Vulnerabilities {
 				target.KEV = append(target.KEV, item.ID)
 			}
+			target.Published = date(catalog.Released, target.UpdatedAt)
 			if len(target.KEV) == 0 {
 				return errors.New("KEV catalog is empty")
 			}
@@ -191,20 +198,22 @@ func (database *Database) enrich(ctx context.Context, force bool) {
 		for _, id := range kev.KEV {
 			database.kev[id] = struct{}{}
 		}
-		database.status.KEV = true
+		database.status.KEV, database.status.KEVDate = true, cmp.Or(kev.Published, date(time.Time{}, kev.UpdatedAt))
 	} else {
 		database.warn("Known exploited vulnerability data is unavailable, so exploited CVEs are not marked: " + err.Error())
 	}
 	epss, err := database.fetch(ctx, "epss", "EPSS scores", force, func(target *stored) error {
 		return database.stream(ctx, first(database.EPSSURL, defaultEPSSURL), func(reader io.Reader) error {
 			var err error
-			target.EPSS, err = readEPSS(reader)
+			var scored time.Time
+			target.EPSS, scored, err = readEPSS(reader)
+			target.Published = date(scored, target.UpdatedAt)
 			return err
 		})
 	})
 	if err == nil {
 		database.epss = epss.EPSS
-		database.status.EPSS = true
+		database.status.EPSS, database.status.EPSSDate = true, cmp.Or(epss.Published, date(time.Time{}, epss.UpdatedAt))
 	} else {
 		database.warn("EPSS data is unavailable, so exploitation probability is not shown: " + err.Error())
 	}
@@ -329,12 +338,30 @@ func writeStored(path string, value stored) (err error) {
 	return os.Rename(file.Name(), path)
 }
 
-func readEPSS(reader io.Reader) (map[string]float64, error) {
+// date uses the day of the download if the source does not name its own.
+func date(published, downloaded time.Time) string {
+	if published.IsZero() {
+		published = downloaded
+	}
+	return published.UTC().Format(time.DateOnly)
+}
+
+var scoreDate = regexp.MustCompile(`score_date:(\d{4}-\d{2}-\d{2})`)
+
+func readEPSS(reader io.Reader) (map[string]float64, time.Time, error) {
+	var scored time.Time
 	decompressed, err := gzip.NewReader(reader)
 	if err != nil {
-		return nil, fmt.Errorf("decode EPSS scores: %w", err)
+		return nil, scored, fmt.Errorf("decode EPSS scores: %w", err)
 	}
-	rows := csv.NewReader(decompressed)
+	// The first line is a comment with the model and the day of the scores.
+	content := bufio.NewReader(decompressed)
+	if start, _ := content.Peek(200); len(start) > 0 && start[0] == '#' {
+		if match := scoreDate.FindSubmatch(start); match != nil {
+			scored, _ = time.Parse(time.DateOnly, string(match[1]))
+		}
+	}
+	rows := csv.NewReader(content)
 	rows.Comment = '#'
 	rows.FieldsPerRecord = -1
 	rows.ReuseRecord = true
@@ -345,7 +372,7 @@ func readEPSS(reader io.Reader) (map[string]float64, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("decode EPSS scores: %w", err)
+			return nil, scored, fmt.Errorf("decode EPSS scores: %w", err)
 		}
 		if len(row) < 2 || !strings.HasPrefix(row[0], "CVE-") {
 			continue
@@ -355,9 +382,9 @@ func readEPSS(reader io.Reader) (map[string]float64, error) {
 		}
 	}
 	if len(result) == 0 {
-		return nil, errors.New("EPSS scores are empty")
+		return nil, scored, errors.New("EPSS scores are empty")
 	}
-	return result, nil
+	return result, scored, nil
 }
 
 func first(value, fallback string) string {

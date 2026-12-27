@@ -95,7 +95,7 @@
 </form>
 <button type="button" class="secondary-button" popovertarget="query-help">{{template "icon" "info"}}Fields</button>
 <div id="query-help" class="menu wide" popover>
-  <p>Combine conditions with a space, OR, and parentheses. A minus sign excludes. Examples: <code>{{.Example}}</code>, <code>-namespace:kube-*</code>, <code>risk:>=70</code>, <code>first_seen:>=-7d</code>.</p>
+  <p>Combine conditions with a space, OR, and parentheses. A minus sign excludes. Examples: <code>{{.Example}}</code>{{range .Fields}}{{if eq .Name "namespace"}}, <code>-namespace:kube-*</code>{{else if eq .Name "risk"}}, <code>risk:>=70</code>{{else if eq .Name "first_seen"}}, <code>first_seen:>=-7d</code>{{end}}{{end}}.</p>
   <table class="data compact"><thead><tr><th scope="col">Field</th><th scope="col">Meaning</th></tr></thead><tbody>{{range .Fields}}<tr><td class="mono">{{.Name}}</td><td class="wrap">{{.Help}}</td></tr>{{end}}</tbody></table>
 </div>
 {{end}}

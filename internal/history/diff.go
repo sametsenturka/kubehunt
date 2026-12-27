@@ -1,6 +1,8 @@
 package history
 
 import (
+	"encoding/json"
+	"fmt"
 	"slices"
 
 	"github.com/sametsenturka/kubehunt/internal/domain"
@@ -24,6 +26,48 @@ func Findings(cluster string, result domain.ScanResult) []store.Finding {
 		return right.Risk - left.Risk
 	})
 	return items
+}
+
+// Result turns findings back into a result, so that a report can show a part of
+// a scan. The other parts of the result stay empty.
+func Result(findings []store.Finding, root string) (domain.ScanResult, error) {
+	var result domain.ScanResult
+	images := map[string]int{}
+	for _, item := range findings {
+		var err error
+		switch item.Source {
+		case store.SourceVulnerability:
+			var details VulnerabilityDetails
+			err = json.Unmarshal(item.Payload, &details)
+			if result.Images == nil {
+				result.Images = &domain.ImageScan{}
+			}
+			position, known := images[details.Image]
+			if !known {
+				position = len(result.Images.Images)
+				images[details.Image] = position
+				result.Images.Images = append(result.Images.Images, domain.ImageReport{Reference: details.Image, Digest: details.Digest, Workloads: details.Workloads})
+			}
+			image := &result.Images.Images[position]
+			image.Vulnerabilities = append(image.Vulnerabilities, details.Vulnerability)
+		case store.SourceCode:
+			var finding domain.CodeFinding
+			err = json.Unmarshal(item.Payload, &finding)
+			if result.Code == nil {
+				result.Code = &domain.CodeScan{Root: root}
+			}
+			result.Code.Findings = append(result.Code.Findings, finding)
+			result.Code.Files = len(result.Code.Findings)
+		default:
+			var finding domain.Finding
+			err = json.Unmarshal(item.Payload, &finding)
+			result.Findings = append(result.Findings, finding)
+		}
+		if err != nil {
+			return domain.ScanResult{}, fmt.Errorf("read finding %s: %w", item.Rule, err)
+		}
+	}
+	return result, nil
 }
 
 // Difference compares two scans of one cluster.

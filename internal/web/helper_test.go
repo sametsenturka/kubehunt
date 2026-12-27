@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
@@ -111,13 +113,53 @@ func (shop *shop) Connect(context.Context, kubeclient.Options) (kubeclient.Conne
 	return kubeclient.Connection{Client: client, ContextName: shop.name, ClusterName: shop.name, Server: "https://" + shop.name + ".invalid"}, nil
 }
 
+// madeUpContents has five system packages, which can be vulnerable, and more that
+// are not.
+func madeUpContents(index int, digest string) *domain.ImageInventory {
+	system, release := "debian", "12"
+	ecosystem, kind := "Debian", "deb"
+	if index%4 == 3 {
+		system, release, ecosystem, kind = "alpine", "3.22", "Alpine", "apk"
+	}
+	contents := &domain.ImageInventory{
+		Digest: "sha256:" + digest, System: system, Release: release,
+		Layers: []domain.ImageLayer{{DiffID: "sha256:" + strings.Repeat("a1", 32), Files: 3200, Packages: true}, {DiffID: "sha256:" + strings.Repeat("b2", 32), Files: 14 + index%50}},
+	}
+	for position, name := range []string{"openssl", "zlib", "curl", "glibc", "busybox"} {
+		version := fmt.Sprintf("%d.%d.%d", 1+position, index%3, index%2)
+		contents.Components = append(contents.Components, domain.Component{Ecosystem: ecosystem, Name: name, Version: version, PURL: "pkg:" + kind + "/" + system + "/" + name + "@" + version, Path: "var/lib/" + kind})
+	}
+	for number := range 20 + index%7 {
+		name, version := fmt.Sprintf("module-%d", number), fmt.Sprintf("0.%d.0", number%4)
+		contents.Components = append(contents.Components, domain.Component{Ecosystem: []string{"npm", "Go", "PyPI"}[number%3], Name: name, Version: version, PURL: "pkg:generic/" + name + "@" + version, Path: "app/lock"})
+	}
+	if index%9 == 8 {
+		contents.Unmatched = []string{"npm"}
+	}
+	return contents
+}
+
 func (shop *shop) scanner() *app.Scanner {
 	scanner := app.NewScanner()
 	scanner.Clients = shop
 	scanner.Images = func(_ context.Context, _ app.ImageOptions, requests []supply.Request) (*domain.ImageScan, error) {
 		result := &domain.ImageScan{}
 		for index, request := range requests {
-			report := domain.ImageReport{Reference: request.Reference, OS: "Debian 12", Packages: 80 + index, Workloads: request.Workloads}
+			report := domain.ImageReport{Reference: request.Reference, Workloads: request.Workloads}
+			if index%13 == 12 {
+				report.Error = "The registry refused the image: unauthorized."
+				result.Images = append(result.Images, report)
+				continue
+			}
+			sum := sha256.Sum256([]byte(request.Reference))
+			report.Inventory = madeUpContents(int(sum[0]), hex.EncodeToString(sum[:]))
+			report.OS, report.Digest, report.Packages = "debian 12", report.Inventory.Digest, len(report.Inventory.Components)
+			if report.Inventory.System == "alpine" {
+				report.OS = "alpine 3.22"
+			}
+			if len(report.Inventory.Unmatched) > 0 {
+				report.NotAssessed = []string{"The advisory data does not cover npm packages of this image."}
+			}
 			random := rand.New(rand.NewPCG(uint64(index), 7))
 			for number := range 2 + random.IntN(5) {
 				cvss := 3 + random.Float64()*7
@@ -130,7 +172,7 @@ func (shop *shop) scanner() *app.Scanner {
 				case cvss >= 4:
 					severity = domain.SeverityMedium
 				}
-				item := domain.Vulnerability{ID: fmt.Sprintf("CVE-2026-%d", 1000+index*10+number), Summary: "Made-up vulnerability for tests", Severity: severity, CVSS: cvss, CVSSVector: "CVSS:3.1/AV:N", Package: []string{"openssl", "zlib", "curl", "glibc", "busybox"}[number%5], Version: "1.0", Ecosystem: "Debian:12", EPSS: random.Float64() / 3, KnownExploited: cvss > 9.4, Priority: int(cvss * 9)}
+				item := domain.Vulnerability{ID: fmt.Sprintf("CVE-2026-%d", 1000+index*10+number), Summary: "Made-up vulnerability for tests", Severity: severity, CVSS: cvss, CVSSVector: "CVSS:3.1/AV:N", Package: []string{"openssl", "zlib", "curl", "glibc", "busybox"}[number%5], Version: report.Inventory.Components[number%5].Version, Ecosystem: report.Inventory.Components[0].Ecosystem, EPSS: random.Float64() / 3, KnownExploited: cvss > 9.4, Priority: int(cvss * 9)}
 				if number%3 != 0 {
 					item.FixedVersion = "1.1"
 				}

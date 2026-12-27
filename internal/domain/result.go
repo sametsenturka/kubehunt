@@ -172,13 +172,16 @@ type ImageScan struct {
 }
 
 type VulnerabilityDatabase struct {
-	Source     string    `json:"source"`
-	UpdatedAt  time.Time `json:"updatedAt"`
-	Stale      bool      `json:"stale"`
-	KEV        bool      `json:"kev"`
-	EPSS       bool      `json:"epss"`
-	Warnings   []string  `json:"warnings,omitempty"`
-	Ecosystems []string  `json:"ecosystems,omitempty"`
+	Source    string    `json:"source"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Stale     bool      `json:"stale"`
+	KEV       bool      `json:"kev"`
+	EPSS      bool      `json:"epss"`
+	// KEVDate and EPSSDate are the days on which the sources published the data.
+	KEVDate    string   `json:"kevDate,omitempty"`
+	EPSSDate   string   `json:"epssDate,omitempty"`
+	Warnings   []string `json:"warnings,omitempty"`
+	Ecosystems []string `json:"ecosystems,omitempty"`
 }
 
 type ImageReport struct {
@@ -191,6 +194,8 @@ type ImageReport struct {
 	Hidden          int                 `json:"hidden"`
 	NotAssessed     []string            `json:"notAssessed,omitempty"`
 	Error           string              `json:"error,omitempty"`
+	// Inventory is too large for a report. The history keeps it by itself.
+	Inventory *ImageInventory `json:"-"`
 }
 
 type Vulnerability struct {

@@ -29,7 +29,9 @@ func (kind Type) String() string {
 // Field is one searchable property. Column and RankColumn are constants of the
 // program and never come from outside.
 type Field struct {
-	Name  string
+	Name string
+	// Alias is another name that a query can use.
+	Alias string
 	Label string
 	Help  string
 	Type  Type
@@ -69,7 +71,7 @@ type Schema struct {
 // Field returns a field by name.
 func (schema *Schema) Field(name string) *Field {
 	for index := range schema.Fields {
-		if schema.Fields[index].Name == name {
+		if field := schema.Fields[index]; field.Name == name || field.Alias == name && name != "" {
 			return &schema.Fields[index]
 		}
 	}

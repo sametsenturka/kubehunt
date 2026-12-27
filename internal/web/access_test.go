@@ -112,7 +112,7 @@ func TestScopedPersonSeesOnlyTheirNamespace(t *testing.T) {
 	paths := []string{
 		"/findings?q=payments", "/findings?q=namespace:payments", "/findings?q=-namespace:checkout", "/findings?as=table&by=namespace", "/findings?as=treemap&by=object",
 		"/findings?open=" + ids["checkout"], "/findings?open=" + ids["payments"],
-		"/findings/suggest?field=namespace&prefix=pay", "/findings/suggest?field=object", "/catalog/suggest?field=namespace", "/catalog/suggest?field=team", "/catalog?as=treemap&by=namespace", "/catalog?q=-namespace:checkout", apiPrefix + "assets?limit=1000", "/search.json?q=pay", "/search.json?q=web",
+		"/findings/suggest?field=namespace&prefix=pay", "/findings/suggest?field=object", "/catalog/suggest?field=namespace", "/catalog/suggest?field=team", "/catalog?as=treemap&by=namespace", "/catalog?q=-namespace:checkout", apiPrefix + "assets?limit=1000", "/images?q=-namespace:checkout", "/images?q=workload:web", "/images/1", "/images/2", "/images/3", "/packages/package?type=Debian&name=openssl", "/packages/package?type=Alpine&name=openssl", apiPrefix + "images?limit=1000", apiPrefix + "packages/places?type=Debian&name=openssl", "/search.json?q=pay", "/search.json?q=web",
 		apiPrefix + "findings?limit=1000&q=", apiPrefix + "findings/" + ids["checkout"], apiPrefix + "findings/" + ids["payments"],
 		apiPrefix + "analytics?metric=open&by=namespace", apiPrefix + "analytics?metric=open&by=object&by=team", apiPrefix + "changes?namespace=payments", apiPrefix + "changes?limit=1000",
 		"/changes?namespace=payments", "/scans/1", "/scans/6", "/scans/compare?from=1&to=6", "/network?focus=Deployment/payments/web",

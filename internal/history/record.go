@@ -177,6 +177,11 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 	if err := inventory.Record(tx, id, cluster, result.State, owners); err != nil {
 		return err
 	}
+	if result.Images != nil {
+		if err := tx.SaveImages(cluster, scan.Scope, scan.Gaps > 0, scannedImages(result, owners)); err != nil {
+			return err
+		}
+	}
 	if err := tx.SaveChecks(id, cluster, result.Coverage); err != nil {
 		return err
 	}

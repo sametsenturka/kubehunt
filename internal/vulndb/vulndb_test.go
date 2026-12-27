@@ -43,10 +43,10 @@ func fixtures(t *testing.T, requests *atomic.Int32, epss bool) *httptest.Server 
 		requests.Add(1)
 		switch {
 		case request.URL.Path == "/kev":
-			io.WriteString(writer, `{"vulnerabilities":[{"cveID":"CVE-2024-2"}]}`)
+			io.WriteString(writer, `{"dateReleased":"2026-12-23T17:48:01.4745Z","vulnerabilities":[{"cveID":"CVE-2024-2"}]}`)
 		case request.URL.Path == "/epss" && epss:
 			compressed := gzip.NewWriter(writer)
-			io.WriteString(compressed, "#model_version:v1\ncve,epss,percentile\nCVE-2024-1,0.5,0.9\n")
+			io.WriteString(compressed, "#model_version:v1,score_date:2026-12-25T12:00:00Z\ncve,epss,percentile\nCVE-2024-1,0.5,0.9\n")
 			compressed.Close()
 		case strings.HasSuffix(request.URL.Path, "/all.zip"):
 			var buffer bytes.Buffer
@@ -123,6 +123,9 @@ func TestCacheOfflineAndStale(t *testing.T) {
 	}
 	if status := cached.Status(); status.EPSS || !status.KEV || len(status.Warnings) != 1 {
 		t.Errorf("status = %+v", status)
+	}
+	if status := cached.Status(); status.KEVDate != "2026-12-23" || status.EPSSDate != "" {
+		t.Errorf("dates = %q and %q", status.KEVDate, status.EPSSDate)
 	}
 	server.Close()
 

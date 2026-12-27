@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -86,6 +87,43 @@ func TestInspectReadsEverySupportedSource(t *testing.T) {
 		if versions[key] != version {
 			t.Errorf("%s = %q, want %q", key, versions[key], version)
 		}
+	}
+}
+
+func TestContentsNameEveryPackage(t *testing.T) {
+	inventory, _ := inspect(t,
+		[]entry{
+			{name: "etc/os-release", content: "ID=ubuntu\nVERSION_ID=\"24.04\"\n"},
+			{name: "var/lib/dpkg/status", content: "Package: libstdc++6\nArchitecture: amd64\nSource: gcc-14 (14.2.0-4)\nVersion: 1:14.2.0-4+b1\n\nPackage: tzdata\nArchitecture: all\nVersion: 2024a\n"},
+		},
+		[]entry{{name: "app/node_modules/@babel/core/package.json", content: `{"name":"@babel/core","version":"7.0.0"}`}, {name: "py/Jinja2-2.10.dist-info/METADATA", content: "Name: Jinja2\nVersion: 2.10\n"}},
+		[]entry{{name: "app/server.jar", content: "x"}},
+		[]entry{{name: "app/.wh.nothing"}},
+	)
+	var got []string
+	for _, item := range inventory.Contents.Components {
+		got = append(got, strings.TrimSpace(item.PURL+" "+item.Source+" "+item.SourceVersion))
+	}
+	want := []string{
+		"pkg:deb/ubuntu/libstdc%2B%2B6@1:14.2.0-4%2Bb1?arch=amd64&distro=ubuntu-24.04&upstream=gcc-14%4014.2.0-4 gcc-14 14.2.0-4",
+		"pkg:deb/ubuntu/tzdata@2024a?arch=all&distro=ubuntu-24.04",
+		"pkg:npm/%40babel/core@7.0.0", "pkg:pypi/jinja2@2.10 jinja2",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("components = %q, want %q", got, want)
+	}
+	var unknown []bool
+	for _, layer := range inventory.Contents.Layers {
+		unknown = append(unknown, layer.Unknown())
+		if !strings.HasPrefix(layer.DiffID, "sha256:") {
+			t.Errorf("layer = %+v", layer)
+		}
+	}
+	if !slices.Equal(unknown, []bool{false, false, true, false}) || inventory.Contents.Digest == "" || inventory.Contents.Release != "24.04" {
+		t.Errorf("contents = %+v", inventory.Contents)
+	}
+	if len(inventory.Packages) != 2 || len(inventory.NotAssessed) != 1 || len(inventory.Contents.NotAssessed) != 0 {
+		t.Errorf("Ubuntu has no advisories here: %+v", inventory)
 	}
 }
 

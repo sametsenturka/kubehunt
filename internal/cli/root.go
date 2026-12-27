@@ -42,6 +42,9 @@ func newRootCommandWithWeb(scanner app.ClusterScanner, webServer WebServer, outp
 	root.AddCommand(newAuditLogCommand(output))
 	root.AddCommand(newMCPCommand(os.Stdin, output))
 	root.AddCommand(newDatabaseCommand(output))
+	root.AddCommand(newGateCommand(output))
+	root.AddCommand(newBaselineCommand(output))
+	root.AddCommand(newSBOMCommand(scanner, output))
 	root.AddCommand(newVersionCommand(output))
 	return root
 }

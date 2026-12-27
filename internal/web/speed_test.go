@@ -35,6 +35,22 @@ func TestPagesAreFastWithALargeHistory(t *testing.T) {
 	for index := range 10000 {
 		result.Findings = append(result.Findings, domain.Finding{RuleID: fmt.Sprintf("KSCAN-%03d", index%60), Title: "Finding", Severity: severities[index%4], PrimaryOWASP: domain.OWASPCategory{ID: fmt.Sprintf("K%02d", index%10+1)}, Resource: domain.ResourceReference{Kind: "Deployment", Namespace: fmt.Sprintf("ns-%d", index%40), Name: fmt.Sprintf("app-%d", index)}})
 	}
+	// 500 images with 300 packages each.
+	result.Images = &domain.ImageScan{}
+	for index := range 500 {
+		digest := "sha256:" + fmt.Sprintf("%064x", index)
+		contents := &domain.ImageInventory{Digest: digest, System: "debian", Release: "12"}
+		for number := range 300 {
+			name, version := fmt.Sprintf("package-%d", (index*7+number)%2000), fmt.Sprintf("1.%d", index%5)
+			contents.Components = append(contents.Components, domain.Component{Ecosystem: "Debian", Name: name, Version: version, PURL: "pkg:deb/debian/" + name + "@" + version})
+		}
+		first := contents.Components[0]
+		result.Images.Images = append(result.Images.Images, domain.ImageReport{
+			Reference: fmt.Sprintf("registry.example.com/app-%d:1", index), Digest: digest, OS: "debian 12", Packages: 300, Inventory: contents,
+			Workloads:       []domain.ResourceReference{{Kind: "Deployment", Namespace: fmt.Sprintf("team-%d", index%20), Name: fmt.Sprintf("app-%d", index)}},
+			Vulnerabilities: []domain.Vulnerability{{ID: "CVE-2026-1", Package: first.Name, Version: first.Version, Ecosystem: first.Ecosystem, Severity: severities[index%4], Priority: 50}},
+		})
+	}
 	give(t, target, &result)
 	// The scans before have the same numbers, two hours apart.
 	direct, err := sql.Open("sqlite", console.database.Path())
@@ -63,7 +79,7 @@ func TestPagesAreFastWithALargeHistory(t *testing.T) {
 	now = end
 	admin := people["admin"]
 	admin.enter(t)
-	for _, path := range []string{"/", "/findings", "/findings?q=severity:critical", "/findings?as=table&by=namespace", "/dashboards/executive", "/compliance", "/compliance/owasp-k8s-2025?days=365", "/attack?open=T1611", "/asset-risk", "/asset-risk?group=all&open=1", "/catalog", "/catalog?as=treemap&by=namespace", "/catalog/1", "/teams", "/investigations/new?subject=asset:1", "/signals", "/signals/logs", "/signals/1", "/rules", "/rules/KSCAN-K01-001", "/settings/connections", "/scans", "/changes", apiPrefix + "findings?limit=1000"} {
+	for _, path := range []string{"/", "/findings", "/findings?q=severity:critical", "/findings?as=table&by=namespace", "/dashboards/executive", "/compliance", "/compliance/owasp-k8s-2025?days=365", "/attack?open=T1611", "/asset-risk", "/asset-risk?group=all&open=1", "/catalog", "/catalog?as=treemap&by=namespace", "/catalog/1", "/teams", "/investigations/new?subject=asset:1", "/signals", "/signals/logs", "/signals/1", "/images", "/images/1", "/packages", "/packages/package?type=Debian&name=package-7", "/vulnerabilities?cluster=production", "/rules", "/rules/KSCAN-K01-001", "/settings/connections", "/scans", "/changes", apiPrefix + "findings?limit=1000"} {
 		var times []time.Duration
 		for range 3 {
 			start := time.Now()

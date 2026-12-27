@@ -1,0 +1,115 @@
+{{define "image-tabs"}}<nav class="segments" aria-label="Pages about images">{{range .}}<a href="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
+
+{{define "no-images"}}<section class="panel"><div class="empty"><h2>No image is listed yet</h2><p>Start the console with <code>kubehunt serve --images</code>. Then every scan reads the images of your workloads, and lists the packages in them.</p></div></section>{{end}}
+
+{{define "contents-chips"}}{{if .Chips}}<ul class="chips" aria-label="Active filters">{{range .Chips}}<li><a class="chip mono" href="{{.URL}}" aria-label="Remove {{.Text}}">{{.Text}} <span aria-hidden="true">×</span></a></li>{{end}}<li><a href="{{.Clear}}">Clear all</a></li></ul>{{end}}{{end}}
+
+{{define "contents-pages"}}<nav class="pages" aria-label="Pages"><span role="status">{{exact .From}} to {{exact .To}} of {{exact .Total}}</span>{{if .Previous}}<a class="secondary-button" href="{{.Previous}}" rel="prev">Previous</a>{{end}}{{if .Next}}<a class="secondary-button" href="{{.Next}}" rel="next">Next</a>{{end}}</nav>{{end}}
+
+{{define "worst"}}<span class="severity severity-{{.Severity}}">{{.RiskText}}</span>{{end}}
+
+{{define "severity-counts"}}{{range .}}<span class="severity severity-{{.Class}} severity-count" title="{{.Count}} {{.Label}}">{{.Count}}<span class="visually-hidden"> {{.Label}}</span></span>{{end}}{{end}}
+
+{{define "images"}}
+{{template "query-fields" .}}
+<div class="toolbar">{{template "image-tabs" .Tabs}}</div>
+{{if not .Known}}{{template "no-images"}}{{else}}
+<div class="toolbar findings-toolbar">{{template "query-box" .}}</div>
+{{if .Problem}}{{template "query-problem" .}}{{else}}
+{{template "contents-chips" .}}
+{{if .Total}}<div class="grid-3 catalog-charts image-charts">
+  <section class="panel"><h2>By highest risk</h2><div class="chart-wrap">{{.Severities}}</div></section>
+  <section class="panel"><h2>By system</h2><div class="chart-wrap">{{.Systems}}</div></section>
+  <section class="panel"><h2>Known exploited</h2><div class="chart-wrap">{{.Exploited}}</div></section>
+</div>{{end}}
+<div class="list-layout">
+  {{template "query-facets" .Facets}}
+  <div class="list-main"><section class="panel list" aria-label="Images">
+    <div class="list-tools"><h2 class="list-title">Images</h2><span class="count" role="status">{{plural .Total "image"}}</span></div>
+    {{if .Total}}<div class="table-wrap"><table class="data">{{template "columns" .}}
+      <tbody>{{range .Rows}}<tr><td>{{template "worst" .}}</td><td class="wrap image-cell"><a class="row-link mono" href="{{.URL}}">{{text .Reference}}</a><p class="hint">{{if .System}}{{text .System}}{{else}}System not known{{end}}{{if .Exploited}} · <strong>Known exploited</strong>{{end}}{{if .Error}} · Not read{{else if .NotAssessed}} · Not everything was assessed{{end}}</p></td>{{if $.Frame.AllClusters}}<td>{{text .Cluster}}</td>{{end}}<td class="number">{{exact .Uses}}</td><td class="number">{{if .Error}}<span class="hint">Not read</span>{{else}}{{exact .Packages}}{{end}}</td><td>{{if .Total}}{{template "severity-counts" .Bars}}{{else if .Error}}<span class="hint">Not assessed</span>{{else}}<span class="hint">None known</span>{{end}}</td><td>{{if .Digest}}{{$row := .}}{{range $format := $.Formats}}<a class="format-link" href="/images/{{$row.ID}}/sbom?format={{$format}}" download aria-label="Download {{template "format-name" $format}} for {{text $row.Reference}}">{{template "format-name" $format}}</a>{{end}}{{else}}<span class="hint">Not available</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+    {{template "contents-pages" .}}
+    {{else}}<div class="empty"><h2>No image matches</h2><p><a href="{{.Clear}}">Show all images</a></p></div>{{end}}
+  </section></div>
+</div>
+{{end}}{{end}}
+{{end}}
+
+{{define "format-name"}}{{if eq . "spdx"}}SPDX{{else}}CycloneDX{{end}}{{end}}
+
+{{define "packages"}}
+{{template "query-fields" .}}
+<div class="toolbar">{{template "image-tabs" .Tabs}}</div>
+{{if not .Known}}{{template "no-images"}}{{else}}
+<div class="toolbar findings-toolbar">{{template "query-box" .}}</div>
+{{if .Problem}}{{template "query-problem" .}}{{else}}
+{{template "contents-chips" .}}
+{{if .Total}}<div class="grid-3 catalog-charts image-charts">
+  <section class="panel"><h2>By highest risk</h2><div class="chart-wrap">{{.Severities}}</div></section>
+  <section class="panel"><h2>By type</h2><div class="chart-wrap">{{.Types}}</div></section>
+  <section class="panel"><h2>Versions in use</h2><div class="chart-wrap">{{.Versions}}</div></section>
+</div>{{end}}
+<div class="list-layout">
+  {{template "query-facets" .Facets}}
+  <div class="list-main"><section class="panel list" aria-label="Packages">
+    <div class="list-tools"><h2 class="list-title">Packages</h2><span class="count" role="status">{{plural .Total "package"}}</span></div>
+    {{if .Total}}<div class="table-wrap"><table class="data">{{template "columns" .}}
+      <tbody>{{range .Rows}}<tr><td>{{template "worst" .}}</td><td class="wrap image-cell"><a class="row-link mono" href="{{.URL}}">{{text .Name}}</a>{{if .Exploited}}<p class="hint"><strong>Known exploited</strong></p>{{end}}</td><td>{{text .Ecosystem}}</td><td>{{if .Version}}<span class="mono">{{text .Version}}</span>{{else}}{{plural .Versions "version"}}{{if .Affected}} <span class="hint">{{exact .Affected}} affected</span>{{end}}{{end}}</td><td class="number">{{exact .Images}}</td></tr>{{end}}</tbody></table></div>
+    {{template "contents-pages" .}}
+    {{else}}<div class="empty"><h2>No package matches</h2><p>No image that KubeHunt could read has it. Images that it could not read are on the page <a href="/images?q=severity%3Anot_assessed">Images</a>.</p><p><a href="{{.Clear}}">Show all packages</a></p></div>{{end}}
+  </section></div>
+</div>
+{{end}}{{end}}
+{{end}}
+
+{{define "package"}}
+<div class="toolbar">{{template "image-tabs" .Tabs}}</div>
+<div class="grid-3 catalog-charts image-charts">
+  <section class="panel"><h2>Reach</h2>
+    <p>{{template "worst" .}} <span class="badge">{{text .Ecosystem}}</span></p>
+    <dl class="facts"><div><dt>Images</dt><dd>{{exact .Images}}</dd></div><div><dt>Workloads</dt><dd>{{exact .Workloads}}</dd></div><div><dt>Versions in use</dt><dd>{{exact .Versions}}</dd></div></dl></section>
+  <section class="panel"><h2>By version</h2><div class="chart-wrap">{{.Donut}}</div></section>
+  <section class="panel"><h2>By highest risk</h2><div class="chart-wrap">{{.Severities}}</div></section>
+</div>
+<section class="panel list" aria-label="Images with this package">
+  <h2 class="list-title">Where it is</h2>
+  {{if .More}}<p class="hint list-title">Only the first {{len .Places}} places are here, the riskiest first.</p>{{end}}
+  <div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Highest risk</th><th scope="col">Version</th><th scope="col" class="number">Vulnerabilities</th><th scope="col">Image</th>{{if .Frame.AllClusters}}<th scope="col">Cluster</th>{{end}}<th scope="col" class="number">Workloads</th><th scope="col">Found in</th></tr></thead>
+    <tbody>{{range .Places}}<tr><td>{{template "worst" .}}</td><td class="mono">{{text .Version}}</td><td class="number">{{exact .Vulnerabilities}}</td><td class="wrap"><a class="mono" href="{{.URL}}">{{text .Image}}</a></td>{{if $.Frame.AllClusters}}<td>{{text .Cluster}}</td>{{end}}<td class="number">{{exact .Uses}}</td><td class="wrap mono">{{text .Path}}</td></tr>{{end}}</tbody></table></div>
+</section>
+{{end}}
+
+{{define "image"}}
+{{if .Row.Error}}<p class="notice notice-warning"><strong>KubeHunt could not read this image.</strong> {{text .Row.Error}} Nothing on this page says that it is safe.</p>
+{{else if .Row.NotAssessed}}<div class="notice notice-warning"><strong>Not everything in this image was assessed.</strong><ul>{{range .Row.NotAssessed}}<li>{{text .}}</li>{{end}}</ul></div>{{end}}
+<div class="grid-3 catalog-charts image-charts">
+  <section class="panel"><h2>Image</h2>
+    <p>{{template "worst" .Row}}{{if .Row.Exploited}} <span class="badge">Known exploited</span>{{end}}</p>
+    <dl class="facts">
+      <div><dt>Reference</dt><dd class="mono">{{text .Row.Reference}}</dd></div>
+      {{if .Row.Digest}}<div><dt>Digest</dt><dd class="mono">{{text .Row.Digest}}</dd></div>{{end}}
+      <div><dt>System</dt><dd>{{if .Row.System}}{{text .Row.System}}{{else}}Not known{{end}}</dd></div>
+      <div><dt>Cluster</dt><dd>{{text .Row.Cluster}}</dd></div>
+      <div><dt>Last read</dt><dd>{{moment .Row.ScannedAt}}</dd></div>
+    </dl></section>
+  <section class="panel"><div class="panel-heading"><h2>Vulnerabilities</h2>{{if .Row.Total}}<a href="{{.Findings}}">Open findings</a>{{end}}</div>{{if .Known}}<div class="chart-wrap">{{.Known}}</div>{{else}}<div class="empty"><p>{{if .Row.Error}}Not assessed.{{else}}No known vulnerability in what KubeHunt could check.{{end}}</p></div>{{end}}</section>
+  <section class="panel"><div class="panel-heading"><h2>Packages</h2>{{if .Types}}<a href="{{.Packages}}">All {{exact .Row.Packages}}</a>{{end}}</div>{{if .Types}}<div class="chart-wrap">{{.Types}}</div>{{else}}<div class="empty"><p>{{if .Contents}}No package list is in this image.{{else}}Not read.{{end}}</p></div>{{end}}</section>
+</div>
+<div class="grid-2">
+  <section class="panel"><h2>Used by {{plural (len .Uses) "workload"}}</h2>
+    <ul class="image-uses">{{range $index, $use := .Uses}}{{if eq $index 10}}</ul><details><summary>Show {{plural $.MoreUses "more workload"}}</summary><ul class="image-uses">{{end}}<li><span class="mono">{{text .Kind}}/{{text .Namespace}}/{{text .Name}}</span> <span class="hint">{{if .Team}}{{text .Team}}{{else}}No team{{end}}</span></li>{{end}}</ul>{{if .MoreUses}}</details>{{end}}
+  </section>
+  <section class="panel"><h2>Bill of materials</h2>
+    {{if .Contents}}<p>A list of everything that KubeHunt found in the image, for tools and for your customers. It names the layers that hold files of an unknown origin.</p>
+    <form method="get" action="/images/{{.Row.ID}}/sbom" class="stack">
+      <label>Format<select name="format">{{range .Formats}}<option value="{{.}}">{{if eq . "spdx"}}SPDX 2.3{{else}}CycloneDX 1.6{{end}}</option>{{end}}</select></label>
+      {{if .Listed}}<label>Known vulnerabilities<select name="vulnerabilities"><option value="no">Leave out</option><option value="yes">Include</option></select></label>{{end}}
+      <div class="actions"><button type="submit">Download</button></div></form>
+    {{else}}<p class="hint">KubeHunt has not read this image, so there is nothing to list.</p>{{end}}
+  </section>
+</div>
+{{with .Contents}}{{if .Layers}}<section class="panel list" aria-label="Layers"><h2 class="list-title">Layers</h2>
+  {{if $.Unknown}}<p class="hint list-title">{{plural $.Unknown "layer"}} with files that belong to no package list. Software in there can have vulnerabilities that nobody sees.</p>{{end}}
+  <div class="table-wrap free"><table class="data"><thead><tr><th scope="col" class="number">Layer</th><th scope="col">Digest</th><th scope="col" class="number">Files</th><th scope="col">Content</th></tr></thead><tbody>{{range $index, $layer := .Layers}}<tr><td class="number">{{add $index 1}}</td><td class="mono wrap">{{text .DiffID}}</td><td class="number">{{exact .Files}}</td><td>{{if .Packages}}Has a package list{{else if .Unknown}}Not known{{else}}No files{{end}}</td></tr>{{end}}</tbody></table></div>
+</section>{{end}}{{end}}
+{{end}}

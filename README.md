@@ -33,6 +33,8 @@ Current capabilities include:
 - High-confidence correlation for Pod creation and RBAC modification opportunities.
 - A network reachability graph that combines NetworkPolicies, Services, and Ingresses.
 - Known vulnerabilities in container images, with CVSS scores, fixed versions, known-exploited status, and exploitation probability.
+- A software bill of materials for one image or a whole cluster, as CycloneDX 1.6 or SPDX 2.3.
+- A gate for pull requests that blocks new problems by your policy, and never old ones.
 - Static analysis of Go, Python, JavaScript, TypeScript, Dockerfiles, and Kubernetes manifests.
 - A transparent context score that orders findings and lists every point.
 - Local anomaly detection for unusual workloads and identities, kept apart from findings.
@@ -171,7 +173,7 @@ Then open `http://127.0.0.1:8080`. The console runs the same deterministic scan 
 | Asset risk | One score for each workload, identity, namespace, image, and node, and suggestions for critical assets |
 | ATT&CK map | The MITRE ATT&CK techniques for containers that open findings ease, and the ones that KubeHunt has rules for |
 | Compliance | The controls of security frameworks, with a score, its trend, and evidence for auditors |
-| Images and packages | Affected packages for each image. Requires `--images`. |
+| Images and packages | **Vulnerabilities** lists what the last scan of a cluster found. **Images** shows every image with its workloads, packages, layers, and highest risk, and downloads its bill of materials. **Packages** finds a package or a version in all images of all clusters. Requires `--images`. |
 | Code security | Issues with source context. Requires `--code PATH`. |
 | Unusual settings | Unusual workloads and identities, with the features that explain them |
 | Reports | Findings and dashboards as files that KubeHunt makes at fixed times |
@@ -585,6 +587,22 @@ KubeHunt reads image layers without running or unpacking the image to disk, list
 
 A listed vulnerability means that the package version is affected. It does not mean that the vulnerable code runs.
 
+### Bill of materials
+
+```bash
+kubehunt sbom --image nginx:1.27 --format cyclonedx --output-file nginx.cdx.json
+kubehunt sbom --input image.tar --format spdx
+kubehunt sbom --cluster --format spdx --output-file cluster.spdx.json
+```
+
+The document is CycloneDX 1.6 or SPDX 2.3, as JSON. It names every package with its version and package URL, the digest of the image, and the version of KubeHunt. Ubuntu packages are in it too, although KubeHunt has no advisories for them.
+
+- **Unknown content:** a layer with files that belong to no package list is marked as unknown, and the document then says that it is incomplete. The same is true for an RPM distribution, whose packages KubeHunt cannot read.
+- **Same image, same document:** only the time differs. Set `SOURCE_DATE_EPOCH` to fix the time as well.
+- **Vulnerabilities** are left out, because they change every day while the packages do not. Add them with `--vulnerabilities`. Each one then says if it is in the KEV catalog and what its EPSS score is, with the day of that data.
+
+The exit status is 0 if the document is written, 2 for a wrong flag, and 3 if an image could not be read. With `--cluster`, the document names the images that are missing.
+
 ## Source code
 
 ```bash
@@ -659,6 +677,69 @@ steps:
 ```
 
 Reports contain names of cluster resources. Treat them as sensitive data.
+
+### Gate for pull requests
+
+`--fail-on` counts every problem, also those that were there for years. The gate compares a scan with an accepted state, the baseline, and blocks only what your policy says:
+
+```bash
+kubehunt scan code . -o json --output-file current.json
+kubehunt gate --baseline baseline.json --current current.json --policy gate.yaml
+```
+
+The baseline is the JSON report of another scan, or the smaller file that `kubehunt baseline create --from report.json --out baseline.json` writes. A problem keeps its identity when lines move, so code that is added above it does not make it new.
+
+```yaml
+# gate.yaml
+version: 1
+mode: enforce            # observe never fails, and says what it would block
+rules:
+  - name: No new serious problem
+    new_only: true
+    severity: high       # this severity and everything above
+  - name: Nothing that attackers already use
+    query: exploited:yes # the search language of the console
+exceptions:
+  - id: KSCAN-K01-001
+    resource: DaemonSet/monitoring/node-agent
+    reason: The agent needs the host, see SEC-142
+    expires: 2027-03-31
+accepted_gaps:
+  - area: image:registry.example.com/legacy/*
+    reason: Red Hat images, which KubeHunt cannot read
+    expires: 2027-03-31
+```
+
+- **Exceptions** need a reason and an end date. The gate warns in the last 14 days, and fails after the end.
+- **A gap is not a pass.** If the scan could not check something, or if there is no baseline for `new_only`, the gate says so and ends with status 3. `accepted_gaps` lets a known gap through until its end.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Nothing is blocked, or the mode is `observe` |
+| 1 | The policy blocks something, or an exception is over |
+| 2 | A flag, the policy, or a file is wrong |
+| 3 | The result is incomplete |
+
+`-o` writes `text`, `json`, `sarif`, or `markdown`. In GitHub Actions the decision also goes into the job summary, so the gate needs no permission to write comments. This job scans the target branch and the pull request, and compares them:
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: change}
+      - uses: actions/checkout@v7
+        with: {path: target, ref: "${{ github.base_ref }}"}
+      # Install KubeHunt here.
+      - run: kubehunt scan code target -o json --output-file target.json
+      - run: kubehunt scan code change -o json --output-file change.json
+      # The policy comes from the target branch, so a change cannot loosen it.
+      - run: kubehunt gate --baseline target.json --current change.json --policy target/gate.yaml
+```
 
 ### Multi-model AI Workflows
 
@@ -738,6 +819,9 @@ Actual counts and findings depend on the selected cluster and the permissions of
 kubehunt scan cluster [flags]
 kubehunt scan image [REFERENCE...] [flags]
 kubehunt scan code [PATH] [flags]
+kubehunt sbom (--image REFERENCE | --input ARCHIVE | --cluster) [--format cyclonedx|spdx] [flags]
+kubehunt baseline create --from REPORT [--out FILE]
+kubehunt gate --current REPORT --policy FILE [--baseline FILE] [flags]
 kubehunt serve [flags]
 kubehunt mcp [--data PATH]
 kubehunt rules test PATH
@@ -770,6 +854,8 @@ kubehunt version
 | `--help` | `-h` | Show command help. |
 
 Namespace filtering applies to namespaced resources. Cluster-scoped resources such as ClusterRoles and ClusterRoleBindings are still collected because effective RBAC analysis depends on them.
+
+`sbom` accepts the cluster and database flags, `--vulnerabilities`, and `--output-file`. `gate` accepts `-o text`, `json`, `sarif`, or `markdown`, `--output-file`, and `--summary-file`.
 
 `scan image` accepts the database and report flags, and `--input <archive>`. `scan code` accepts the report flags.
 

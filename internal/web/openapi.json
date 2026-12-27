@@ -6975,6 +6975,368 @@
           }
         }
       }
+    },
+    "/images": {
+      "get": {
+        "operationId": "listImages",
+        "summary": "Images that the workloads use, the riskiest first",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A query in the language of the images page.",
+            "schema": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "A sortable field.",
+            "schema": {
+              "type": "string",
+              "default": "severity"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "The direction.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ClusterImage"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/images/{id}": {
+      "get": {
+        "operationId": "getImage",
+        "summary": "One image with its workloads, layers, and packages",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/images/{id}/sbom": {
+      "get": {
+        "operationId": "getImageSBOM",
+        "summary": "The bill of materials of an image",
+        "description": "KubeHunt writes it from what the last scan stored. If nobody could read the image, the answer is 409.",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "CycloneDX 1.6 or SPDX 2.3, as JSON.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cyclonedx",
+                "spdx"
+              ],
+              "default": "cyclonedx"
+            }
+          },
+          {
+            "name": "vulnerabilities",
+            "in": "query",
+            "description": "Also list the known vulnerabilities of the last scan.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "default": "no"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/vnd.cyclonedx+json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "application/spdx+json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/packages": {
+      "get": {
+        "operationId": "listPackages",
+        "summary": "Packages in the images, the riskiest first",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A query in the language of the packages page.",
+            "schema": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "A sortable field.",
+            "schema": {
+              "type": "string",
+              "default": "severity"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "The direction.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "One page.",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Package"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "description": "Missing on the last page."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
+    },
+    "/packages/places": {
+      "get": {
+        "operationId": "listPackagePlaces",
+        "summary": "The images with a package",
+        "x-permission": "view",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "The type, such as Debian or npm.",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The name of the package.",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PackagePlace"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14241,6 +14603,400 @@
           },
           "previous_hash": {
             "type": "string"
+          }
+        }
+      },
+      "ClusterImage": {
+        "type": "object",
+        "description": "An image that workloads of a cluster use.",
+        "required": [
+          "id",
+          "cluster_id",
+          "cluster",
+          "reference",
+          "system",
+          "packages",
+          "severity",
+          "risk",
+          "vulnerabilities_by_severity",
+          "vulnerabilities",
+          "known_exploited",
+          "not_assessed",
+          "scanned_at",
+          "workloads"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "referenced_digest": {
+            "type": "string",
+            "description": "The digest that the nodes name. It can be an index of several images."
+          },
+          "digest": {
+            "type": "string",
+            "description": "The digest of the manifest that KubeHunt read. Without it, the image was not read."
+          },
+          "system": {
+            "type": "string"
+          },
+          "packages": {
+            "type": "integer"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info",
+              "unknown",
+              "not_assessed",
+              "none"
+            ],
+            "description": "The worst known vulnerability. It is not_assessed if none is known but KubeHunt could not check everything."
+          },
+          "risk": {
+            "type": "integer",
+            "description": "The highest priority of a vulnerability, from 0 to 100."
+          },
+          "vulnerabilities_by_severity": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "vulnerabilities": {
+            "type": "integer"
+          },
+          "known_exploited": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the image was not read."
+          },
+          "not_assessed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What KubeHunt could not check."
+          },
+          "scanned_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workloads": {
+            "type": "integer",
+            "description": "How many workloads that you can see use the image."
+          }
+        }
+      },
+      "ImageDetail": {
+        "type": "object",
+        "description": "An image with everything that is in it.",
+        "required": [
+          "id",
+          "cluster_id",
+          "cluster",
+          "reference",
+          "system",
+          "packages",
+          "severity",
+          "risk",
+          "vulnerabilities_by_severity",
+          "vulnerabilities",
+          "known_exploited",
+          "not_assessed",
+          "scanned_at",
+          "workloads",
+          "used_by",
+          "layers",
+          "components"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "referenced_digest": {
+            "type": "string",
+            "description": "The digest that the nodes name. It can be an index of several images."
+          },
+          "digest": {
+            "type": "string",
+            "description": "The digest of the manifest that KubeHunt read. Without it, the image was not read."
+          },
+          "system": {
+            "type": "string"
+          },
+          "packages": {
+            "type": "integer"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info",
+              "unknown",
+              "not_assessed",
+              "none"
+            ],
+            "description": "The worst known vulnerability. It is not_assessed if none is known but KubeHunt could not check everything."
+          },
+          "risk": {
+            "type": "integer",
+            "description": "The highest priority of a vulnerability, from 0 to 100."
+          },
+          "vulnerabilities_by_severity": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "vulnerabilities": {
+            "type": "integer"
+          },
+          "known_exploited": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the image was not read."
+          },
+          "not_assessed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What KubeHunt could not check."
+          },
+          "scanned_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workloads": {
+            "type": "integer",
+            "description": "How many workloads that you can see use the image."
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A workload.",
+              "required": [
+                "namespace",
+                "kind",
+                "name",
+                "team"
+              ],
+              "properties": {
+                "namespace": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "team": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A layer, the lowest first.",
+              "required": [
+                "files",
+                "packages",
+                "unknown"
+              ],
+              "properties": {
+                "diffId": {
+                  "type": "string"
+                },
+                "files": {
+                  "type": "integer"
+                },
+                "packages": {
+                  "type": "boolean",
+                  "description": "The layer has a package list."
+                },
+                "unknown": {
+                  "type": "boolean",
+                  "description": "The layer has files, but no package list says where they are from."
+                }
+              }
+            }
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "An installed package.",
+              "required": [
+                "ecosystem",
+                "name",
+                "version",
+                "purl"
+              ],
+              "properties": {
+                "ecosystem": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "sourceVersion": {
+                  "type": "string"
+                },
+                "purl": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Package": {
+        "type": "object",
+        "description": "A package in all of its versions.",
+        "required": [
+          "type",
+          "name",
+          "versions",
+          "affected_versions",
+          "images",
+          "severity",
+          "known_exploited"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Where it comes from, such as Debian or npm."
+          },
+          "name": {
+            "type": "string"
+          },
+          "versions": {
+            "type": "integer"
+          },
+          "affected_versions": {
+            "type": "integer",
+            "description": "How many versions have a known vulnerability."
+          },
+          "images": {
+            "type": "integer"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info",
+              "unknown",
+              "not_assessed",
+              "none"
+            ]
+          },
+          "known_exploited": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "description": "Only if there is just one."
+          }
+        }
+      },
+      "PackagePlace": {
+        "type": "object",
+        "description": "One version of a package in one image.",
+        "required": [
+          "version",
+          "severity",
+          "vulnerabilities",
+          "path",
+          "purl",
+          "image_id",
+          "image",
+          "cluster",
+          "workloads"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info",
+              "unknown",
+              "not_assessed",
+              "none"
+            ]
+          },
+          "vulnerabilities": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "purl": {
+            "type": "string"
+          },
+          "image_id": {
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "workloads": {
+            "type": "integer"
           }
         }
       }
