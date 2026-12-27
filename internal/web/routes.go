@@ -69,6 +69,23 @@ func (console *console) routeTable() []route {
 		{post, "/automation/{id}/enable", auth.Configure, "automation.update", (*visit).handleEnableRule},
 		{post, "/automation/{id}/delete", auth.Configure, "automation.delete", (*visit).handleDeleteRule},
 
+		{get, "/monitors", auth.View, "", (*visit).handleMonitors},
+		{post, "/monitors", auth.Configure, "monitor.create", (*visit).handleSaveMonitor},
+		{post, "/monitors/preview", auth.Configure, "monitor.preview", (*visit).handlePreviewMonitor},
+		{get, "/monitors/new", auth.Configure, "", (*visit).handleMonitorForm},
+		{get, "/monitors/quality", auth.View, "", (*visit).handleMonitorQuality},
+		{get, "/monitors/{id}", auth.View, "", (*visit).handleMonitor},
+		{post, "/monitors/{id}", auth.Configure, "monitor.update", (*visit).handleSaveMonitor},
+		{get, "/monitors/{id}/edit", auth.Configure, "", (*visit).handleMonitorForm},
+		{post, "/monitors/{id}/enable", auth.Configure, "monitor.update", (*visit).handleEnableMonitor},
+		{post, "/monitors/{id}/mute", auth.Configure, "monitor.mute", (*visit).handleMuteMonitor},
+		{post, "/monitors/{id}/test", auth.Configure, "monitor.test", (*visit).handleTestMonitor},
+		{post, "/monitors/{id}/delete", auth.Configure, "monitor.delete", (*visit).handleDeleteMonitor},
+		{post, "/monitors/messages/{id}/retry", auth.Configure, "notification.retry", (*visit).handleRetryNotification},
+		{get, "/downtimes", auth.View, "", (*visit).handleDowntimes},
+		{post, "/downtimes", auth.Configure, "downtime.create", (*visit).handleSaveDowntime},
+		{post, "/downtimes/{id}/delete", auth.Configure, "downtime.delete", (*visit).handleDeleteDowntime},
+
 		{get, "/targets", auth.View, "", (*visit).handleTargets},
 		{get, "/targets/policy", auth.View, "", (*visit).handlePolicy},
 		{post, "/targets/policy", auth.Configure, "target.policy", (*visit).handleSavePolicy},
@@ -111,6 +128,13 @@ func (console *console) routeTable() []route {
 		{post, "/settings/scans", auth.Administer, "schedule.create", (*visit).handleCreateSchedule},
 		{post, "/settings/scans/{id}/enable", auth.Administer, "schedule.update", (*visit).handleEnableSchedule},
 		{post, "/settings/scans/{id}/delete", auth.Administer, "schedule.delete", (*visit).handleDeleteSchedule},
+		{get, "/settings/channels", auth.Administer, "", (*visit).handleChannels},
+		{post, "/settings/channels", auth.Administer, "channel.create", (*visit).handleSaveChannel},
+		{get, "/settings/channels/new", auth.Administer, "", (*visit).handleChannel},
+		{get, "/settings/channels/{id}", auth.Administer, "", (*visit).handleChannel},
+		{post, "/settings/channels/{id}", auth.Administer, "channel.update", (*visit).handleSaveChannel},
+		{post, "/settings/channels/{id}/test", auth.Administer, "channel.test", (*visit).handleTestChannel},
+		{post, "/settings/channels/{id}/delete", auth.Administer, "channel.delete", (*visit).handleDeleteChannel},
 		{get, "/settings/users", auth.Administer, "", (*visit).handleUsers},
 		{post, "/settings/users", auth.Administer, "user.create", (*visit).handleCreateUser},
 		{post, "/settings/users/{id}", auth.Administer, "user.update", (*visit).handleUpdateUser},
@@ -134,7 +158,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

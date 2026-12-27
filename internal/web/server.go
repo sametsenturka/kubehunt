@@ -18,6 +18,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/ai"
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/auth"
+	"github.com/sametsenturka/kubehunt/internal/notify"
 	"github.com/sametsenturka/kubehunt/internal/schedule"
 	"github.com/sametsenturka/kubehunt/internal/store"
 	"github.com/sametsenturka/kubehunt/internal/work"
@@ -47,9 +48,13 @@ type Options struct {
 
 	// SignIn turns on accounts. Every address that is not a loopback address
 	// needs it, together with a certificate.
-	SignIn                 bool
-	Certificate, Key       string
-	ExternalURL            string
+	SignIn           bool
+	Certificate, Key string
+	ExternalURL      string
+	// NotifyInternal are the targets of notifications that may be internal.
+	NotifyInternal []string
+	// NotifySecrets is the directory of the secrets of channels.
+	NotifySecrets          string
 	OIDC                   auth.OIDCConfig
 	OIDCGroups             map[string]store.Role
 	DisablePasswordSignIns bool
@@ -111,7 +116,14 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 	if err != nil {
 		return err
 	}
-	console.zone = zone
+	console.zone, console.watcher.Zone = zone, zone
+	console.watcher.Address = strings.TrimSuffix(options.ExternalURL, "/")
+	if console.queue.Sender.Allowed, err = notify.ParseAllowed(options.NotifyInternal); err != nil {
+		return fmt.Errorf("--notify-internal: %w", err)
+	}
+	if options.NotifySecrets != "" {
+		console.queue.Sender.Secrets.Directory = options.NotifySecrets
+	}
 	if err := database.InterruptScans(ctx); err != nil {
 		return err
 	}
@@ -153,6 +165,8 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 	console.scans.Go(func() { console.scheduler.Loop(ctx) })
 	console.scans.Go(func() { console.maintain(ctx) })
 	console.scans.Go(func() { console.keepTargets(ctx) })
+	console.scans.Go(func() { console.watcher.Loop(ctx) })
+	console.scans.Go(func() { console.queue.Loop(ctx) })
 	console.firstScans()
 	serveErrors := make(chan error, 1)
 	go func() {

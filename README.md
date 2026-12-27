@@ -197,6 +197,38 @@ Two kinds of statistics help you to look at the right place. They never create a
 - **Unusual increases** compares each day with the days before. On 10,000 random series without any real change, it marked 1.64% of the days, so expect a false mark now and then. You can mark a day as expected.
 - **Forecast** continues the current trend and shows a range. It stays empty while there is no clear trend.
 
+### Triage, cases, and targets
+
+- **Inbox** lists what nobody has looked at, what is assigned to you, and what is late. Set a status, an owner, tags, or a due date for one finding or for many, and undo it. A mute needs a reason and an end date, and an accepted risk also needs a note.
+- **Automation** has rules that assign, tag, or mute findings after every scan. A preview shows what a rule would do. A mute rule that hides many findings asks for a second confirmation.
+- **Targets** sets the days to fix by severity, and measures how many findings were fixed on time.
+- **Cases** collects findings, tasks, and notes of one piece of work. A response plan adds its tasks to a new case.
+
+### Monitors and notifications
+
+A monitor runs after every scan. It watches for new findings, a limit, a change against an earlier period, an unusual day, late findings, or problems with the scans. Before you save it, a preview shows how many messages it would have sent in the past 30 days. A monitor sends a message only when its state changes, or as a reminder if you ask for one. The first scan of a cluster sends one summary.
+
+An administrator adds the channels: email, Slack, Microsoft Teams, PagerDuty, or a webhook. Rules for them:
+
+- A secret is never typed into the console. A channel names it as `env:KUBEHUNT_NAME`, or as a file in the directory of `--notify-secrets`.
+- KubeHunt connects only over TLS, does not follow redirects, does not use a proxy, and refuses addresses in private networks. `--notify-internal` allows a host or a network of your own.
+- A message has the title, severity, object, cluster, and team of up to ten findings, and never their evidence.
+- A message that fails is tried again after 1, 5, and 30 minutes, and after 2 and 12 hours. Then **Settings > Channels** lists it as undeliverable.
+- Links need `--external-url`.
+
+A **downtime** holds messages back for a time, once or repeatedly, for everything, one monitor, a cluster, a namespace, or a team. What is still wrong at the end is sent then.
+
+A webhook gets JSON with the same `id` on every attempt. Check the `X-KubeHunt-Signature` header before you trust it:
+
+```python
+import hashlib, hmac, time
+
+def valid(key: bytes, header: str, body: bytes) -> bool:
+    parts = dict(part.split("=", 1) for part in header.split(","))
+    expected = hmac.new(key, parts["t"].encode() + b"." + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts["v1"]) and abs(time.time() - int(parts["t"])) < 300
+```
+
 ### Several clusters and scheduled scans
 
 ```bash
@@ -235,8 +267,8 @@ kubehunt serve --auth --listen 0.0.0.0:8443 --tls-cert tls.crt --tls-key tls.key
 | Role | Can do |
 | --- | --- |
 | Viewer | Read findings, dashboards, and reports |
-| Analyst | Also start scans, verify paths, use AI analysis, and share dashboards |
-| Admin | Also manage users, keys, schedules, and retention, and read the audit trail |
+| Analyst | Also work on findings and cases, start scans, verify paths, use AI analysis, and share dashboards |
+| Admin | Also manage automation, targets, monitors, channels, users, schedules, and retention, and read the audit trail |
 
 A viewer or analyst can be limited to namespaces or teams. The rest of the cluster then does not appear in lists, counts, search, exports, or the API. Pages that only make sense for a whole cluster are closed to that person. Such a role also cannot start scans.
 
@@ -482,6 +514,8 @@ Namespace filtering applies to namespaced resources. Cluster-scoped resources su
 | `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret` | The OpenID Connect provider. |
 | `--oidc-groups-claim`, `--oidc-group-role`, `--oidc-name` | Where to find groups, their roles, and the label of the button. |
 | `--no-password-sign-in` | Accept only single sign-on. |
+| `--notify-internal <host or network>` | Allow notifications to a target inside your network. Repeat it for more. |
+| `--notify-secrets <path>` | Directory of the secret files that channels can name. Defaults to `/etc/kubehunt/secrets`. |
 
 ### Managed-cluster credentials
 
@@ -765,7 +799,7 @@ A role from an earlier version without ReplicaSets, Jobs, and CronJobs keeps wor
 - **No Secret collection:** Secret objects and values do not enter the current inventory.
 - **No active exploitation:** KubeHunt reads configuration; it does not execute commands in workloads, probe services, mint tokens, or mutate resources.
 - **No probabilistic adjudication:** rules and correlations are deterministic. ML insights and optional AI analysis stay separate, and they never decide findings, severity, or exit status.
-- **Outgoing connections:** the cluster scan connects only to the Kubernetes API. `--images` also connects to registries and downloads public advisory data. AI analysis connects to the provider that you enter, after you agree. Single sign-on connects to your identity provider.
+- **Outgoing connections:** the cluster scan connects only to the Kubernetes API. `--images` also connects to registries and downloads public advisory data. AI analysis connects to the provider that you enter, after you agree. Single sign-on connects to your identity provider. Notifications connect to the channels that an administrator adds.
 - **Safe kubeconfig default:** local credential plugins require an explicit trust opt-in.
 - **Web boundary:** the console listens only on loopback unless accounts and HTTPS are on. Every address names the permission that it needs, and an address without one is refused. The console disables browser caching, escapes text from the cluster, sends a strict content security policy, and protects every change with a token and an origin check.
 - **Private history:** the database holds names and settings of cluster objects, but no Secret values and no cluster credentials. Passwords are stored as Argon2id hashes, and sessions and API keys as SHA-256 hashes.

@@ -1,0 +1,120 @@
+{{define "state"}}<span class="monitor-state state-{{if .Name}}{{.Name}}{{else}}none{{end}}">{{if eq .Name "normal"}}{{template "icon" "check"}}{{else if eq .Name "alarm"}}{{template "icon" "late"}}{{else if eq .Name "warning"}}{{template "icon" "info"}}{{else}}{{template "icon" "clock"}}{{end}}{{.Label}}</span>{{end}}
+
+{{define "no-address"}}<p class="notice notice-warning"><strong>Messages have no links yet.</strong> Start KubeHunt with <code>--external-url</code>, so that people can open a finding from a message.</p>{{end}}
+
+{{define "messages-table"}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">State</th><th scope="col">Message</th><th scope="col">Channel</th><th scope="col">When</th><th scope="col" class="number">Attempts</th></tr></thead><tbody>{{range .}}<tr><td>{{template "state" (state .Notification)}}</td><td class="message">{{text .Title}}<p class="hint">{{text .Summary}}</p>{{if .Problem}}<p class="hint">{{title (text .Problem)}}.{{if not .NextAt.IsZero}} Next attempt: {{moment .NextAt}}.{{end}}</p>{{end}}</td><td>{{text .Channel}}</td><td>{{moment .CreatedAt}}</td><td class="number">{{.Attempts}}</td></tr>{{end}}</tbody></table></div>{{end}}
+
+{{define "monitors"}}
+<div class="toolbar"><nav class="segments" aria-label="State">{{range .States}}<a href="{{.URL}}" {{if .Active}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav><div class="actions push"><a class="secondary-button" href="/downtimes">{{template "icon" "pause"}}Downtimes</a>{{if .Any}}<a class="secondary-button" href="/monitors/quality">Quality{{if .Problems}} ({{.Problems}}){{end}}</a>{{end}}{{if .CanChange}}<a class="primary-button" href="/monitors/new">{{template "icon" "add"}}New monitor</a>{{end}}</div></div>
+{{if and .Any (not .Address)}}{{template "no-address"}}{{end}}
+<section class="panel list">
+  {{if .Rows}}<div class="table-wrap free"><table class="data monitors-table"><thead><tr><th scope="col">State</th><th scope="col">Monitor</th><th scope="col">Past 30 days</th><th scope="col">Last change</th><th scope="col">Owner</th><th scope="col">Channels</th></tr></thead>
+  <tbody>{{range .Rows}}<tr><td>{{template "state" .Now}}{{if .Quiet}} <span class="badge">{{.Quiet}}</span>{{end}}</td><td><a class="row-link" href="/monitors/{{.ID}}">{{text .Name}}</a> <span class="hint">{{.Kind}}</span><p class="hint">{{text .Summary}}</p></td><td>{{.Strip}}</td><td>{{moment .StateSince}}</td><td>{{text .Owner}}</td><td>{{if .Channels}}{{text (join .Channels ", ")}}{{else}}<span class="badge badge-warning">None</span>{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{else if .Any}}<div class="empty"><h2>No monitor has this state</h2><p><a href="/monitors">Show all monitors</a></p></div>
+  {{else}}<div class="empty"><h2>No monitor yet</h2><p>A monitor looks at the results after every scan, and tells your team in Slack, Teams, PagerDuty, or by email when something changes.</p>{{if not .Channels}}<p>{{if .Frame.Can "administer"}}<a href="/settings/channels">Add a channel first</a>, so that messages have a place to go.{{else}}Ask an administrator to add a channel first.{{end}}</p>{{end}}</div>{{end}}
+</section>
+{{end}}
+
+{{define "monitor-kinds"}}
+<ul class="kind-list">{{range .Kinds}}<li><a class="panel kind-card" href="/monitors/new?kind={{.Name}}"><strong>{{.Label}}</strong><span>{{.Help}}</span></a></li>{{end}}</ul>
+{{end}}
+
+{{define "monitor"}}
+<div class="toolbar"><a class="secondary-button" href="/monitors">All monitors</a>{{if .CanChange}}<div class="actions push">
+  <form method="post" action="/monitors/{{.Item.ID}}/test">{{template "token" .Frame}}<button type="submit" class="secondary-button">Send test</button></form>
+  <form method="post" action="/monitors/{{.Item.ID}}/mute">{{template "token" .Frame}}<input type="hidden" name="muted" value="{{if .Item.MutedAt.IsZero}}yes{{else}}no{{end}}"><button type="submit" class="secondary-button">{{template "icon" "mute"}}{{if .Item.MutedAt.IsZero}}Mute{{else}}Unmute{{end}}</button></form>
+  <form method="post" action="/monitors/{{.Item.ID}}/enable">{{template "token" .Frame}}<input type="hidden" name="enabled" value="{{if .Item.Enabled}}no{{else}}yes{{end}}"><button type="submit" class="secondary-button">{{if .Item.Enabled}}Turn off{{else}}Turn on{{end}}</button></form>
+  <a class="primary-button" href="/monitors/{{.Item.ID}}/edit">{{template "icon" "edit"}}Edit</a></div>{{end}}</div>
+{{if not .Item.MutedAt.IsZero}}<p class="notice notice-warning"><strong>Muted by {{text .Item.MutedBy}}</strong> {{moment .Item.MutedAt}}. The monitor goes on checking, but it sends nothing.</p>{{else if eq .Quiet "Off"}}<p class="notice notice-warning"><strong>This monitor is off.</strong> It checks nothing and sends nothing.</p>{{else if .Quiet}}<p class="notice notice-warning"><strong>In a downtime.</strong> The monitor goes on checking. What is still wrong at the end is told then. <a href="/downtimes">Show downtimes</a></p>{{end}}
+<section class="panel monitor-now"><div>{{template "state" .Now}}{{if not .Item.StateSince.IsZero}} <span class="hint">since {{moment .Item.StateSince}}</span>{{end}}</div><p>{{text .Item.Summary}}{{if .Findings}} <a href="{{.Findings}}">Open findings that match</a>{{end}}</p>{{.Strip}}<div class="strip-scale"><span>30 days ago</span><span>{{if .Item.CheckedAt.IsZero}}The next scan checks it again{{else}}Checked {{moment .Item.CheckedAt}}{{end}}</span></div></section>
+<div class="grid-2">
+  <section class="panel"><h2>Settings</h2><dl class="facts">{{range .Settings}}<div><dt>{{.Label}}</dt><dd>{{text .Value}}</dd></div>{{end}}<div><dt>Channels</dt><dd>{{range $index, $channel := .Channels}}{{if $index}}, {{end}}{{text .Name}}{{if not .Enabled}} (off){{end}}{{else}}None{{end}}</dd></div><div><dt>Owner</dt><dd>{{if .Item.Owner}}{{text .Item.Owner}}{{else}}Nobody{{end}}</dd></div></dl></section>
+  <section class="panel list"><h2 class="list-title">Changes of the state</h2>{{if .States}}<div class="table-wrap"><table class="data compact"><thead><tr><th scope="col">State</th><th scope="col">From</th><th scope="col">Lasted</th><th scope="col">Why</th></tr></thead><tbody>{{range .States}}<tr><td>{{template "state" .Now}}</td><td>{{moment .At}}</td><td class="nowrap">{{lasted .Lasts}}</td><td>{{text .Summary}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="empty"><p>The monitor was not checked yet.</p></div>{{end}}</section>
+</div>
+<section class="panel list" id="messages"><h2 class="list-title">Messages</h2>{{if .Messages}}{{template "messages-table" .Messages}}{{else}}<div class="empty"><p>This monitor sent nothing yet.</p></div>{{end}}</section>
+{{if .CanChange}}<form method="post" action="/monitors/{{.Item.ID}}/delete" class="panel stack">{{template "token" .Frame}}<h2>Delete this monitor</h2><p>Its history goes with it. Incidents that it opened in PagerDuty stay open.</p><button type="submit" class="danger-button">Delete monitor</button></form>{{end}}
+{{end}}
+
+{{define "monitor-form"}}
+{{if .Problem}}<p class="notice notice-error" role="alert">{{text .Problem}}</p>{{end}}
+<form method="post" action="{{if .Item.ID}}/monitors/{{.Item.ID}}{{else}}/monitors{{end}}" class="panel stack rule-form">{{template "token" .Frame}}
+  <input type="hidden" name="kind" value="{{.Item.Kind}}">{{if .Item.ID}}<input type="hidden" name="monitor" value="{{.Item.ID}}"><input type="hidden" name="version" value="{{.Item.Version}}">{{end}}<input type="hidden" name="enabled" value="{{if .Item.Enabled}}yes{{else}}no{{end}}">
+  <label>Name<input name="name" maxlength="100" value="{{.Item.Name}}" required></label>
+  {{if or (eq .Item.Kind "threshold") (eq .Item.Kind "change")}}<label>Measurement<select name="metric">{{range .Metrics}}<option value="{{.Name}}" {{if eq .Name $.Settings.Metric}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
+  {{if ne .Item.Kind "scan"}}<label>Condition<input name="q" class="mono" value="{{.Item.Query}}" placeholder="severity:critical namespace:prod" spellcheck="false"></label><p class="hint">The same language as the search of findings. Empty means every open finding. Muted findings never count.{{if or (eq .Item.Kind "threshold") (eq .Item.Kind "change")}} The posture score takes no condition.{{end}}</p>{{end}}
+  {{if .Clusters}}<label>Cluster<select name="cluster_id"><option value="">All clusters</option>{{range .Clusters}}<option value="{{.ID}}" {{if eq .ID $.Settings.Cluster}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+  {{if eq .Item.Kind "change"}}<fieldset class="inline"><legend>Compare with</legend><label>Period<select name="days"><option value="1" {{if eq .Settings.Days 1}}selected{{end}}>1 day before</option><option value="7" {{if eq .Settings.Days 7}}selected{{end}}>7 days before</option><option value="30" {{if eq .Settings.Days 30}}selected{{end}}>30 days before</option></select></label><label>Measure the change in<select name="unit"><option value="percent">Percent</option><option value="number" {{if not .Settings.Percent}}selected{{end}}>Number</option></select></label></fieldset>{{end}}
+  {{if or (eq .Item.Kind "threshold") (eq .Item.Kind "change")}}
+  <label>The state gets worse when the value is<select name="side"><option value="above">At or above the limit</option><option value="below" {{if .Settings.Below}}selected{{end}}>At or below the limit</option></select></label>
+  <fieldset class="limits"><legend>Limits</legend><label>Alarm at<input name="alarm" inputmode="decimal" value="{{.Number .Settings.Alarm}}" required></label><label>Alarm ends at<input name="alarm_recovery" inputmode="decimal" value="{{.Number .Settings.Recover}}" placeholder="Same limit"></label><label>Warning at<input name="warning" inputmode="decimal" value="{{.Number .Settings.Warning}}" placeholder="No warning"></label><label>Warning ends at<input name="warning_recovery" inputmode="decimal" value="{{.Number .Settings.WarningRecover}}" placeholder="Same limit"></label></fieldset>
+  <p class="hint">With its own end value, a number that moves around the limit causes one alarm and one recovery, and not a message after every scan.</p>{{end}}
+  {{if eq .Item.Kind "target"}}<label class="check"><input type="checkbox" name="soon" value="yes" {{if .Settings.Soon}}checked{{end}}>Also warn when findings are due soon</label>{{end}}
+  {{if eq .Item.Kind "scan"}}<fieldset class="stack"><legend>Look at</legend>{{range .Checks}}<label class="check"><input type="checkbox" name="check" value="{{.Label}}" {{if $.Looks .Label}}checked{{end}}>{{.Value}}</label>{{end}}</fieldset>{{end}}
+  <fieldset class="stack"><legend>Channels</legend>{{range .Channels}}<label class="check"><input type="checkbox" name="channel" value="{{.ID}}" {{if $.Uses .ID}}checked{{end}}>{{text .Name}} <span class="hint">{{channel .Kind}}{{if not .Enabled}}, off{{end}}</span></label>{{else}}<p class="hint">There is no channel yet.{{if .Frame.Can "administer"}} <a href="/settings/channels">Add one</a>, and then come back.{{else}} Ask an administrator to add one.{{end}} You can save the monitor without a channel.</p>{{end}}</fieldset>
+  <label>Note in every message<textarea name="message" rows="2" maxlength="2000" placeholder="What to do first, or who to call">{{.Item.Message}}</textarea></label>
+  <details class="more-options" {{if or .Settings.RepeatHours .Settings.SilentNoData}}open{{end}}><summary>More options</summary><div class="stack">
+    <label>Owner<select name="owner"><option value="">Nobody</option>{{range .People}}<option {{if eq . $.Item.Owner}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label>Remind after hours<input type="number" name="repeat" min="0" max="720" value="{{.Settings.RepeatHours}}"></label><p class="hint">0 sends one message for each change of the state.</p>
+    {{if ne .Item.Kind "scan"}}<label>No data after days without a complete scan<input type="number" name="max_age" min="1" max="90" value="{{.Settings.MaxAge}}"></label>{{end}}
+    <label class="check"><input type="checkbox" name="no_data" value="yes" {{if not .Settings.SilentNoData}}checked{{end}}>Send a message when there is no data</label></div></details>
+  {{with .Preview}}<section class="preview" id="preview" role="status"><h2>What this monitor would do</h2>
+    <p>Now: {{template "state" $.State}} {{text .Summary}}{{if $.Findings}} <a href="{{$.Findings}}">Show the {{plural .Total "finding"}}</a>{{end}}</p>
+    <p>In the past 30 days, it would have sent <strong>{{plural .Messages "message"}}</strong> to each channel. <span class="hint">{{.Note}}</span></p>
+    {{if $.Chart}}<ul class="chart-legend"><li class="color-1">Value</li>{{if $.Settings.Alarm}}<li class="color-critical">Alarm</li>{{end}}{{if $.Settings.Warning}}<li class="color-medium">Warning</li>{{end}}</ul><div class="chart-wrap">{{$.Chart}}</div>{{end}}
+    {{if .Sample}}<ul class="plain-list">{{range .Sample}}<li>{{template "mark" .Severity}} {{text .Title}} <span class="secondary mono">{{text .Object}}</span></li>{{end}}</ul>{{end}}
+  </section>{{end}}
+  <div class="actions"><button type="submit" class="{{if .Preview}}secondary-button{{end}}" formaction="/monitors/preview">{{if .Preview}}Show again{{else}}Show what it would do{{end}}</button>{{if .Preview}}<button type="submit">Save monitor</button>{{end}}</div>
+</form>
+{{end}}
+
+{{define "monitor-quality"}}
+<div class="toolbar"><a class="secondary-button" href="/monitors">All monitors</a></div>
+{{if .Any}}{{range .Groups}}{{if .Items}}<section class="panel list"><h2 class="list-title">{{.Title}}</h2><p class="hint list-form">{{.Help}}</p><ul class="link-list">{{range .Items}}<li><a href="/monitors/{{.ID}}">{{text .Name}}</a></li>{{end}}</ul></section>{{end}}{{end}}
+{{else}}<section class="panel"><div class="empty"><h2>Nothing to improve</h2><p>Every monitor has a channel, and each one has done something in the past 90 days or is still new.</p></div></section>{{end}}
+{{end}}
+
+{{define "downtimes"}}
+<div class="toolbar"><a class="secondary-button" href="/monitors">All monitors</a></div>
+<section class="panel list"><h2 class="list-title">Downtimes</h2>
+  {{if .Rows}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">State</th><th scope="col">Name</th><th scope="col">For</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Repeats</th><th scope="col">Created by</th>{{if .CanChange}}<th scope="col"><span class="visually-hidden">Action</span></th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr><td>{{if .Active}}<span class="badge badge-warning">Active</span>{{else if .Over}}<span class="badge">Over</span>{{else}}<span class="badge">Planned</span>{{end}}</td><td>{{text .Name}}</td><td>{{text .What}}</td><td>{{moment .Next}}</td><td>{{moment .Last}}</td><td>{{if .Repeat}}{{title .Repeat}}{{if not .Until.IsZero}} until {{.Until.Format "2 Jan 2006"}}{{end}}{{else}}No{{end}}</td><td>{{text .CreatedBy}}</td>{{if $.CanChange}}<td><form method="post" action="/downtimes/{{.ID}}/delete">{{template "token" $.Frame}}<button type="submit" class="secondary-button">{{if .Active}}End now{{else}}Delete{{end}}</button></form></td>{{end}}</tr>{{end}}</tbody></table></div>
+  {{else}}<div class="empty"><h2>No downtime planned</h2><p>Plan one before maintenance, so that expected alarms wake nobody.</p></div>{{end}}
+</section>
+{{if .CanChange}}<section class="panel"><h2>Plan a downtime</h2><form method="post" action="/downtimes" class="form-row">{{template "token" .Frame}}
+  <label class="grow">Name<input name="name" maxlength="100" placeholder="Database upgrade" required></label>
+  <label>For<select name="scope"><option value="all">Every monitor</option>{{if .Monitors}}<optgroup label="Monitor">{{range .Monitors}}<option value="monitor:{{.ID}}" {{if eq (printf "%d" .ID) $.Chosen}}selected{{end}}>{{.Name}}</option>{{end}}</optgroup>{{end}}{{if .Clusters}}<optgroup label="Cluster">{{range .Clusters}}<option value="cluster:{{.ID}}">{{.Name}}</option>{{end}}</optgroup>{{end}}{{if .Teams}}<optgroup label="Team">{{range .Teams}}<option value="team:{{.}}">{{.}}</option>{{end}}</optgroup>{{end}}<option value="namespace">A namespace</option></select></label>
+  <label>Namespace<input name="target" class="mono" placeholder="Only for a namespace"></label>
+  <label>From<input type="datetime-local" name="starts" value="{{.Starts}}" required></label><label>To<input type="datetime-local" name="ends" value="{{.Ends}}" required></label>
+  <label>Repeat<select name="repeat"><option value="">No</option><option value="daily">Every day</option><option value="weekly">Every week</option></select></label><label>Last day<input type="date" name="until"></label>
+  <button type="submit">Plan</button></form><p class="hint">Times are in {{.Zone}}. A repeated downtime keeps its time of day when the clocks change. A message about findings leaves out those in the downtime, and is held back if nothing else remains.</p></section>{{end}}
+{{end}}
+
+{{define "channels"}}
+{{if not .Address}}{{template "no-address"}}{{end}}
+<section class="panel list"><h2 class="list-title">Channels</h2>
+  {{if .Rows}}<div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Target</th><th scope="col" class="number">Monitors</th><th scope="col">Changed</th></tr></thead><tbody>{{range .Rows}}<tr><td><a class="row-link" href="/settings/channels/{{.ID}}">{{text .Name}}</a>{{if not .Enabled}} <span class="badge">Off</span>{{end}}</td><td>{{.Kind}}</td><td class="mono wrap">{{text .Target}}</td><td class="number">{{exact .Monitors}}</td><td>{{moment .UpdatedAt}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<div class="empty"><h2>No channel yet</h2><p>Choose one of the kinds below. Secrets stay outside KubeHunt, and it reads them only when it sends.</p></div>{{end}}
+</section>
+<h2 class="section-title">Add a channel</h2>
+<ul class="kind-list">{{range .Kinds}}<li><a class="panel kind-card" href="/settings/channels/new?kind={{.Name}}"><strong>{{.Label}}</strong><span>{{.Help}}</span></a></li>{{end}}</ul>
+{{if .Undeliverable}}<section class="panel list" id="undeliverable"><h2 class="list-title">Undeliverable messages</h2><div class="table-wrap free"><table class="data"><thead><tr><th scope="col">Message</th><th scope="col">Channel</th><th scope="col">Problem</th><th scope="col">When</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead><tbody>{{range .Undeliverable}}<tr><td>{{text .Title}}</td><td>{{text .Channel}}</td><td>{{title (text .Problem)}}</td><td>{{moment .CreatedAt}}</td><td><form method="post" action="/monitors/messages/{{.ID}}/retry">{{template "token" $.Frame}}<input type="hidden" name="return" value="/settings/channels"><button type="submit" class="secondary-button">Send again</button></form></td></tr>{{end}}</tbody></table></div></section>{{end}}
+{{end}}
+
+{{define "channel"}}
+<div class="toolbar"><a class="secondary-button" href="/settings/channels">All channels</a>{{if .Item.ID}}<form method="post" action="/settings/channels/{{.Item.ID}}/test" class="push">{{template "token" .Frame}}<button type="submit" class="secondary-button">Send test</button></form>{{end}}</div>
+{{if .Problem}}<p class="notice notice-error" role="alert">{{text .Problem}}</p>{{end}}
+<form method="post" action="{{if .Item.ID}}/settings/channels/{{.Item.ID}}{{else}}/settings/channels{{end}}" class="panel stack rule-form">{{template "token" .Frame}}<input type="hidden" name="kind" value="{{.Item.Kind}}">{{if .Item.ID}}<input type="hidden" name="version" value="{{.Item.Version}}">{{end}}
+  <label>Name<input name="name" maxlength="100" value="{{.Item.Name}}" placeholder="Platform team" required></label>
+  {{if eq .Item.Kind "email"}}
+  <label>Mail server<input name="host" class="mono" value="{{.Config.Host}}" placeholder="smtp.example.com" spellcheck="false" required></label><label>Port<input type="number" name="port" min="1" max="65535" value="{{.Config.Port}}" required></label><p class="hint">Port 465 is encrypted from the start. Every other port must offer STARTTLS.</p>
+  <label>Sender<input name="from" value="{{.Config.From}}" placeholder="kubehunt@example.com" required></label><label>Recipients<textarea name="to" rows="2" required placeholder="security@example.com">{{join .Config.To ", "}}</textarea></label>
+  <label>User name<input name="username" value="{{.Config.Username}}" autocomplete="off"></label><label>Where the password is<input name="secret" class="mono" value="{{.Config.Secret}}" placeholder="env:KUBEHUNT_SMTP_PASSWORD" spellcheck="false" autocomplete="off"></label>
+  {{else if eq .Item.Kind "pagerduty"}}<label>Where the integration key is<input name="secret" class="mono" value="{{.Config.Secret}}" placeholder="env:KUBEHUNT_PAGERDUTY_KEY" spellcheck="false" autocomplete="off" required></label><label>Service region<select name="region"><option value="us">US</option><option value="eu" {{if eq .Config.Region "eu"}}selected{{end}}>EU</option></select></label>
+  {{else if eq .Item.Kind "webhook"}}<label>Address<input name="url" class="mono" value="{{.Config.URL}}" placeholder="https://hooks.example.com/kubehunt" spellcheck="false" required></label><label>Where the signing key is<input name="secret" class="mono" value="{{.Config.Secret}}" placeholder="env:KUBEHUNT_WEBHOOK_KEY" spellcheck="false" autocomplete="off" required></label>
+  {{else}}<label>Where the webhook address is<input name="url" class="mono" value="{{.Config.URL}}" placeholder="{{if eq .Item.Kind "slack"}}env:KUBEHUNT_SLACK_URL{{else}}env:KUBEHUNT_TEAMS_URL{{end}}" spellcheck="false" autocomplete="off" required></label>{{end}}
+  <p class="hint">Do not write a secret here. Write <code>env:KUBEHUNT_NAME</code> for an environment variable of KubeHunt, or <code>file:{{.Secrets}}/name</code> for a file. Other variables and folders are closed. Targets must be on the Internet, unless the operator allows an internal one with <code>--notify-internal</code>.</p>
+  <label>State<select name="enabled"><option value="yes">On</option><option value="no" {{if not .Item.Enabled}}selected{{end}}>Off, messages wait</option></select></label>
+  <div class="actions"><button type="submit">Save channel</button></div>
+</form>
+{{if .Item.ID}}<section class="panel list" id="messages"><h2 class="list-title">Messages</h2>{{if .Messages}}{{template "messages-table" .Messages}}{{else}}<div class="empty"><p>Nothing was sent here yet. Send a test to see whether the channel works.</p></div>{{end}}</section>
+<form method="post" action="/settings/channels/{{.Item.ID}}/delete" class="panel stack">{{template "token" .Frame}}<h2>Delete this channel</h2><p>{{if .Item.Monitors}}{{plural .Item.Monitors "monitor"}} will no longer send anything here.{{else}}No monitor uses it.{{end}} Waiting messages are lost.</p><button type="submit" class="danger-button">Delete channel</button></form>{{end}}
+{{end}}

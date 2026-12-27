@@ -22,6 +22,8 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/ai"
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/auth"
+	"github.com/sametsenturka/kubehunt/internal/monitor"
+	"github.com/sametsenturka/kubehunt/internal/notify"
 	"github.com/sametsenturka/kubehunt/internal/query"
 	"github.com/sametsenturka/kubehunt/internal/schedule"
 	"github.com/sametsenturka/kubehunt/internal/store"
@@ -43,6 +45,8 @@ type console struct {
 	template  *template.Template
 	static    fs.FS
 	scheduler *schedule.Scheduler
+	watcher   *monitor.Watcher
+	queue     *notify.Queue
 	targets   []*clusterTarget
 	routes    []route
 	handler   http.Handler
@@ -126,6 +130,16 @@ func newConsole(ctx context.Context, database *store.Store, analyzer ai.Analyzer
 		return nil, fmt.Errorf("load embedded static files: %w", err)
 	}
 	console.scheduler = schedule.New(database, console.runSchedule)
+	console.queue = notify.NewQueue(database, &notify.Sender{Secrets: notify.Secrets{Directory: notify.DefaultSecrets}, Now: database.Now})
+	console.watcher = monitor.NewWatcher(database)
+	console.watcher.Queued = console.queue.Wake
+	console.watcher.Targets = func() []string {
+		names := make([]string, len(console.targets))
+		for index, target := range console.targets {
+			names[index] = target.name
+		}
+		return names
+	}
 	console.routes = console.routeTable()
 	mux := http.NewServeMux()
 	files := http.StripPrefix("/static/", http.FileServerFS(console.static))

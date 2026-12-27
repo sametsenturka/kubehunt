@@ -493,3 +493,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) { .severity::before, .severity-indicator::before, .bar { forced-color-adjust: none; } }
+
+/* Monitors */
+.monitor-state { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 500; } .monitor-state .icon { width: 14px; height: 14px; flex: none; }
+.state-normal .icon { color: var(--ok); } .state-warning .icon { color: var(--medium); } .state-alarm { color: var(--critical); font-weight: 600; } .state-no_data, .state-none { color: var(--muted); }
+.state-strip { display: block; min-width: 120px; border-radius: 3px; } .strip-none { fill: var(--track); } .strip-normal { fill: var(--ok); } .strip-warning { fill: var(--medium); } .strip-alarm { fill: var(--critical); } .strip-no_data { fill: var(--bar); fill-opacity: .55; }
+.strip-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; } .monitor-now { display: grid; gap: 8px; } .monitor-now > div:first-child { font-size: 16px; } .monitors-table td:nth-child(3) { width: 24%; } .monitors-table td:nth-child(2) > p { min-width: 200px; } .notice code { white-space: nowrap; } .rule-form fieldset.stack { gap: 0; }
+.kind-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; padding: 0; list-style: none; } .kind-card { display: grid; align-content: start; gap: 6px; height: 100%; color: inherit; text-decoration: none; } .kind-card:hover { border-color: var(--accent); } .kind-card span { color: var(--muted); }
+.limits { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; width: 100%; } .limits label { display: grid; gap: 4px; font-weight: 500; } .section-title { margin: 8px 0 0; } .nowrap { white-space: nowrap; } .message > p { min-width: 200px; } .preview .chart-wrap svg { height: auto; } .link-list { margin: 0; padding: 0 16px 16px 32px; } .more-options { width: 100%; } .more-options .stack { margin-top: 12px; }
