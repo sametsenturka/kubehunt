@@ -402,7 +402,7 @@ func (visit *visit) handleClouds() error {
 	view.Tiles = []tileView{
 		{Label: "Cloud accounts", Value: strconv.Itoa(len(accounts)), Note: "Configured read-only accounts", URL: accountURL},
 		{Label: "Cloud clusters", Value: strconv.Itoa(len(view.Clusters)), Note: "Discovered clusters", URL: cloudsPath},
-		{Label: "Open findings", Value: strconv.Itoa(totalOpen), Note: "Findings on scanned cloud clusters", URL: "/findings?q=provider%3Aaws"},
+		{Label: "Open findings", Value: strconv.Itoa(totalOpen), Note: "Findings on scanned cloud clusters", URL: "/findings?q=provider%3Aaws&cluster=all"},
 	}
 	return visit.show(page{name: "clouds", menu: "clouds", title: "Cloud environments", description: "Managed Kubernetes clusters on cloud providers, scanned read-only through cloud APIs and cluster inventory."}, view)
 }

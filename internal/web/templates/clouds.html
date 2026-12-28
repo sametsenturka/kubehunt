@@ -20,7 +20,7 @@
           <td class="mono">{{text .Item.Region}}</td>
           <td class="mono">{{if .Item.KubernetesVersion}}{{text .Item.KubernetesVersion}}{{else}}<span class="secondary">Unknown</span>{{end}}</td>
           <td>{{if .Item.Enrolled}}<span class="badge badge-done">Enrolled</span>{{else}}<span class="secondary">Discovered</span>{{end}}</td>
-          <td class="number">{{exact .Findings}}</td>
+          <td class="number">{{if .Item.ClusterID}}<a class="row-link" href="/findings?cluster={{.Item.ClusterID}}">{{exact .Findings}}</a>{{else}}{{exact .Findings}}{{end}}</td>
           <td>{{if .HasScan}}{{moment .LastScan}}{{else}}<span class="secondary">Never</span>{{end}}</td>
         </tr>
       {{end}}
@@ -135,7 +135,7 @@
 <ul class="tiles" aria-label="Cluster summary">
   <li><div class="tile"><span class="tile-label">Platform</span><strong>{{text .Item.Platform}}</strong><span class="tile-note">{{text .Item.Provider}} · {{text .Item.Region}}</span></div></li>
   <li><div class="tile"><span class="tile-label">Kubernetes version</span><strong>{{if .Item.KubernetesVersion}}{{text .Item.KubernetesVersion}}{{else}}Unknown{{end}}</strong><span class="tile-note">Reported by cloud API</span></div></li>
-  <li><div class="tile"><span class="tile-label">Open findings</span><strong>{{exact .Findings}}</strong><span class="tile-note"><a href="/findings?q=provider%3A{{.Item.Provider}}">Filter findings by provider</a></span></div></li>
+  <li><div class="tile"><span class="tile-label">Open findings</span><strong>{{exact .Findings}}</strong><span class="tile-note"><a href="{{if .Item.ClusterID}}/findings?q=provider%3A{{.Item.Provider}}&amp;cluster={{.Item.ClusterID}}{{else}}/findings?q=provider%3A{{.Item.Provider}}&amp;cluster=all{{end}}">View findings for this cluster</a></span></div></li>
 </ul>
 <div class="toolbar">
   <form method="post" action="/clouds/clusters/{{.Item.ID}}/scan">{{template "token" .Frame}}<button type="submit" class="primary-button">Scan now</button></form>
