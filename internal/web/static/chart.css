@@ -15,7 +15,7 @@
 .heat-8, .heat-9 { --t: var(--hd); }
 .heat-1 { --c: var(--h1); } .heat-2 { --c: var(--h2); } .heat-3 { --c: var(--h3); } .heat-4 { --c: var(--h4); } .heat-5 { --c: var(--h5); } .heat-6 { --c: var(--h6); } .heat-7 { --c: var(--h7); } .heat-8 { --c: var(--h8); } .heat-9 { --c: var(--h9); }
 
-.chart { display: block; max-width: 100%; font: 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: visible; }
+.chart { display: block; max-width: 100%; font: 11px Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: visible; }
 .chart text { fill: var(--c-muted); }
 .grid-line { stroke: var(--c-grid); stroke-width: 1; shape-rendering: crispEdges; }
 .fill { fill: var(--c, var(--c1)); }
