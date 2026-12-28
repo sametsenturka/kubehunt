@@ -20,6 +20,8 @@ type Options struct {
 	Kubeconfig          string
 	Context             string
 	AllowExecCredential bool
+	// Cloud, when non-nil, mints credentials in-process and never reads kubeconfig.
+	Cloud *CloudAccess
 }
 
 type Connection struct {
@@ -33,9 +35,14 @@ type Provider interface {
 	Connect(context.Context, Options) (Connection, error)
 }
 
-type DefaultProvider struct{}
+type DefaultProvider struct {
+	CloudTokens CloudTokenMinter
+}
 
-func (DefaultProvider) Connect(_ context.Context, options Options) (Connection, error) {
+func (provider DefaultProvider) Connect(ctx context.Context, options Options) (Connection, error) {
+	if options.Cloud != nil {
+		return provider.connectCloud(ctx, options.Cloud)
+	}
 	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
 	if options.Kubeconfig != "" {
 		loadingRules.ExplicitPath = options.Kubeconfig
@@ -66,9 +73,18 @@ func (DefaultProvider) Connect(_ context.Context, options Options) (Connection, 
 		return Connection{}, fmt.Errorf("validate cluster %q for context %q: %w", selectedContext.Cluster, contextName, err)
 	}
 
-	if !options.AllowExecCredential {
-		if authInfo := rawConfig.AuthInfos[selectedContext.AuthInfo]; authInfo != nil && (authInfo.Exec != nil || authInfo.AuthProvider != nil) {
-			return Connection{}, fmt.Errorf("load credentials for context %q: exec and auth-provider credentials are disabled by default; use --allow-exec-credential only if you trust the kubeconfig", contextName)
+	if selectedCluster.ProxyURL != "" {
+		return Connection{}, fmt.Errorf("kubeconfig cluster proxy-url is not allowed (could route cluster credentials through an external proxy)")
+	}
+	if authInfo := rawConfig.AuthInfos[selectedContext.AuthInfo]; authInfo != nil {
+		if !options.AllowExecCredential {
+			if authInfo.Exec != nil || authInfo.AuthProvider != nil {
+				return Connection{}, fmt.Errorf("load credentials for context %q: exec and auth-provider credentials are disabled by default; use --allow-exec-credential only if you trust the kubeconfig", contextName)
+			}
+		} else if authInfo.Exec != nil {
+			if err := validateExecCredential(authInfo.Exec); err != nil {
+				return Connection{}, fmt.Errorf("validate exec credential for context %q: %w", contextName, err)
+			}
 		}
 	}
 

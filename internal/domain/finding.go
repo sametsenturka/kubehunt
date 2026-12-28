@@ -123,4 +123,10 @@ type Finding struct {
 	AttackPath         []AttackPathStep    `json:"attackPath,omitempty"`
 	AffectedResources  []ResourceReference `json:"affectedResources,omitempty"`
 	SupportingFindings []SupportingFinding `json:"supportingFindings,omitempty"`
+	// ResourceLabel is a short human display name for resources whose canonical
+	// Name is a long ARN. It is stored inside the finding payload JSON only.
+	ResourceLabel string `json:"resourceLabel,omitempty"`
+	// CloudCategory is set on DomainCloud findings that have no primary OWASP
+	// category (network, identity, governance, ...).
+	CloudCategory string `json:"cloudCategory,omitempty"`
 }

@@ -16,6 +16,9 @@ type ScanResult struct {
 	// Monitored holds the rules of the organization that are only being watched.
 	// They have no findings, and no score counts them.
 	Monitored []MonitoredRule
+	// CloudRules holds coverage of DomainCloud rules (which have no primary
+	// OWASP mapping) that apply to this cluster's cloud platform.
+	CloudRules []RuleCoverage `json:"cloudRules,omitempty"`
 }
 
 type CoverageStatus string
@@ -52,6 +55,8 @@ type RuleCoverage struct {
 	Version      int                `json:"version,omitempty"`
 	MissingKinds []string           `json:"missingKinds,omitempty"`
 	Unassessed   []UnassessedObject `json:"unassessed,omitempty"`
+	// CloudCategory groups DomainCloud rule coverage for display.
+	CloudCategory string `json:"cloudCategory,omitempty"`
 }
 
 // UnassessedObject is an object that a rule applies to but could not check.

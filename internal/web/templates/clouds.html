@@ -1,0 +1,171 @@
+{{define "clouds"}}
+<nav class="segments" aria-label="Cloud sections">
+  <a href="/clouds" aria-current="page">Clusters</a>
+  {{if .Frame.Can "administer"}}<a href="/clouds/accounts">Cloud accounts</a>{{end}}
+</nav>
+{{template "tiles" .Tiles}}
+<section class="panel list">
+  <div class="list-tools"><h2 class="list-title">Discovered and enrolled cloud clusters</h2>
+    {{if .Frame.Can "administer"}}<a class="secondary-button" href="/clouds/accounts/new">{{template "icon" "add"}}Add cloud account</a>{{end}}
+  </div>
+  {{if .Clusters}}
+  <div class="table-wrap free">
+    <table class="data">
+      <thead><tr><th scope="col">Cluster</th><th scope="col">Provider</th><th scope="col">Region</th><th scope="col">Kubernetes</th><th scope="col">Enrollment</th><th scope="col" class="number">Open findings</th><th scope="col">Last scan</th></tr></thead>
+      <tbody>
+      {{range .Clusters}}
+        <tr>
+          <td><a class="row-link" href="/clouds/clusters/{{.Item.ID}}">{{text .Item.Name}}</a></td>
+          <td><span class="badge">{{text .Item.Provider}}</span> <span class="hint">{{text .Item.Platform}}</span></td>
+          <td class="mono">{{text .Item.Region}}</td>
+          <td class="mono">{{if .Item.KubernetesVersion}}{{text .Item.KubernetesVersion}}{{else}}<span class="secondary">Unknown</span>{{end}}</td>
+          <td>{{if .Item.Enrolled}}<span class="badge badge-done">Enrolled</span>{{else}}<span class="secondary">Discovered</span>{{end}}</td>
+          <td class="number">{{exact .Findings}}</td>
+          <td>{{if .HasScan}}{{moment .LastScan}}{{else}}<span class="secondary">Never</span>{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty"><h2>No cloud clusters yet</h2><p>Add a cloud account with read-only credentials, run discovery, and enroll clusters to scan their EKS control plane alongside Kubernetes posture.</p>
+    {{if .Frame.Can "administer"}}<p class="actions centered"><a class="primary-button" href="/clouds/accounts/new">Add cloud account</a></p>{{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}
+
+{{define "cloud-accounts"}}
+<nav class="segments" aria-label="Cloud sections">
+  <a href="/clouds">Clusters</a>
+  <a href="/clouds/accounts" aria-current="page">Cloud accounts</a>
+</nav>
+<section class="panel list">
+  <div class="list-tools"><h2 class="list-title">Cloud accounts</h2><a class="primary-button" href="/clouds/accounts/new">{{template "icon" "add"}}Add cloud account</a></div>
+  {{if .Accounts}}
+  <div class="table-wrap free">
+    <table class="data">
+      <thead><tr><th scope="col">Name</th><th scope="col">Provider</th><th scope="col">Auth method</th><th scope="col">Default region</th><th scope="col">Last test</th><th scope="col">Source</th></tr></thead>
+      <tbody>
+      {{range .Accounts}}
+        <tr>
+          <td><a class="row-link" href="/clouds/accounts/{{.Item.ID}}">{{text .Item.Name}}</a></td>
+          <td><span class="badge">{{text .Item.Provider}}</span></td>
+          <td>{{text .Item.AuthMethod}}</td>
+          <td class="mono">{{if .Item.DefaultRegion}}{{text .Item.DefaultRegion}}{{else}}—{{end}}</td>
+          <td><span class="badge {{if eq .Item.LastTestStatus "failed"}}badge-error{{else if eq .Item.LastTestStatus "ok"}}badge-done{{end}}">{{text .Item.LastTestStatus}}</span>{{if .Item.LastTestSummary}}<p class="hint">{{text .Item.LastTestSummary}}</p>{{end}}</td>
+          <td>{{if eq .Item.ManagedBy "yaml"}}Config file (read-only){{else}}Console / API{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty"><h2>No cloud accounts</h2><p>Accounts hold inbound read-only cloud credentials and scope. KubeHunt never receives cloud write permissions.</p></div>
+  {{end}}
+</section>
+{{if not .SealerReady}}<p class="notice notice-warning"><strong>Encrypted secret storage is off.</strong> Use env:NAME or file:NAME secret references, or start KubeHunt with --secrets-key or --secrets-kms-key to store uploaded secrets encrypted.</p>{{end}}
+{{end}}
+
+{{define "cloud-account-form"}}
+<nav class="segments" aria-label="Cloud sections">
+  <a href="/clouds">Clusters</a>
+  <a href="/clouds/accounts" aria-current="page">Cloud accounts</a>
+</nav>
+{{if not .IsNew}}
+<ul class="tiles" aria-label="Account status">
+  <li><div class="tile"><span class="tile-label">Provider</span><strong>{{text .Account.Provider}}</strong><span class="tile-note">{{text .Account.AuthMethod}}</span></div></li>
+  <li><div class="tile"><span class="tile-label">Last test</span><strong>{{text .Account.LastTestStatus}}</strong><span class="tile-note">{{if .Account.LastTestSummary}}{{text .Account.LastTestSummary}}{{else}}Run Test connection to verify permissions{{end}}</span></div></li>
+  <li><div class="tile"><span class="tile-label">Discovered clusters</span><strong>{{len .Clusters}}</strong><span class="tile-note">Run discovery to refresh</span></div></li>
+</ul>
+<div class="toolbar">
+  <form method="post" action="/clouds/accounts/{{.Account.ID}}/test">{{template "token" .Frame}}<button type="submit" class="secondary-button">Test connection</button></form>
+  <form method="post" action="/clouds/accounts/{{.Account.ID}}/discovery">{{template "token" .Frame}}<button type="submit" class="primary-button">Discover clusters</button></form>
+</div>
+{{if .Clusters}}
+<section class="panel list"><h2 class="list-title">Discovered clusters on this account</h2>
+  <div class="table-wrap free"><table class="data">
+    <thead><tr><th scope="col">Cluster</th><th scope="col">Region</th><th scope="col">Version</th><th scope="col">Status</th></tr></thead>
+    <tbody>{{range .Clusters}}<tr><td><a class="row-link" href="/clouds/clusters/{{.ID}}">{{text .Name}}</a></td><td class="mono">{{text .Region}}</td><td class="mono">{{text .KubernetesVersion}}</td><td>{{if .Enrolled}}Enrolled{{else}}Discovered{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+{{end}}
+<form method="post" action="{{if .IsNew}}/clouds/accounts{{else}}/clouds/accounts/{{.Account.ID}}{{end}}" class="panel stack rule-form">{{template "token" .Frame}}
+  {{if not .IsNew}}<input type="hidden" name="version" value="{{.Account.Version}}">{{end}}
+  <h2>{{if .IsNew}}Account details{{else}}Settings{{end}}</h2>
+  {{if .IsNew}}
+  <label>Provider<select name="provider"><option value="aws" selected>AWS (EKS)</option><option value="gcp">Google Cloud (GKE)</option><option value="azure">Microsoft Azure (AKS)</option></select></label>
+  {{else}}
+  <input type="hidden" name="provider" value="{{.Account.Provider}}"><p class="hint">Provider: <strong>{{text .Account.Provider}}</strong> (cannot be changed after creation)</p>
+  {{end}}
+  <label>Name<input name="name" maxlength="100" value="{{.Account.Name}}" placeholder="aws-eu-production" required></label>
+  {{if eq .Account.Provider "gcp"}}{{else}}
+  <label>Authentication method<select name="auth_method">
+    <option value="default-chain" {{if or (not .Account.AuthMethod) (eq .Account.AuthMethod "default-chain")}}selected{{end}}>Default chain (instance role / workload identity)</option>
+    <option value="role-assume" {{if eq .Account.AuthMethod "role-assume"}}selected{{end}}>Assume an IAM role (role-assume)</option>
+    <option value="static-keys" {{if eq .Account.AuthMethod "static-keys"}}selected{{end}}>Static access keys (discouraged)</option>
+  </select></label>
+  <label>Role ARN to assume (optional for default chain)<input name="role_arn" class="mono" value="{{.Config.RoleArn}}" placeholder="arn:aws:iam::123456789012:role/KubeHuntReadOnly" spellcheck="false"></label>
+  <label>External ID reference<input name="external_id_ref" class="mono" value="{{.Config.ExternalIDRef}}" placeholder="env:KUBEHUNT_AWS_EXTERNAL_ID" spellcheck="false"><span class="hint">Use env:NAME or file:NAME — never paste the raw external ID here.</span></label>
+  <label>Access key ID (only for static-keys)<input name="access_key_id" class="mono" value="{{.Config.AccessKeyID}}" placeholder="" spellcheck="false"></label>
+  <label>Secret access key reference<input name="secret_access_key_ref" class="mono" value="{{.Config.SecretAccessKeyRef}}" placeholder="env:KUBEHUNT_AWS_SECRET_ACCESS_KEY" spellcheck="false"><span class="hint">Reference only (env: or file:). Raw secret keys are refused.</span></label>
+  {{end}}
+  <label>Expected account / project / subscription ID<input name="scope_id" class="mono" value="{{.Account.ScopeID}}" placeholder="123456789012 (optional, verified on scan)" spellcheck="false"></label>
+  <label>Default region<input name="default_region" class="mono" value="{{.Account.DefaultRegion}}" placeholder="eu-north-1" spellcheck="false"></label>
+  <label>Regions to discover (comma-separated)<input name="regions" class="mono" value="{{.RegionsText}}" placeholder="eu-north-1" spellcheck="false"><span class="hint">Explicit region list — KubeHunt does not scan every region blindly.</span></label>
+  <label>State<select name="enabled"><option value="yes" {{if .Account.Enabled}}selected{{end}}>Enabled</option><option value="no" {{if not .Account.Enabled}}selected{{end}}>Disabled</option></select></label>
+  <div class="actions"><button type="submit" class="primary-button">{{if .IsNew}}Add cloud account{{else}}Save changes{{end}}</button><a class="secondary-button" href="{{if .IsNew}}/clouds/accounts{{else}}/clouds/accounts/{{.Account.ID}}{{end}}">Cancel</a></div>
+</form>
+{{if and (not .IsNew) (ne .Account.ManagedBy "yaml")}}
+<form method="post" action="/clouds/accounts/{{.Account.ID}}/delete" class="panel stack rule-form">{{template "token" .Frame}}
+  <h2>Delete cloud account</h2>
+  <p class="hint">Historical Kubernetes findings stay in history. Envelope-encrypted credentials and discovered cloud metadata for this account are removed.</p>
+  <label>Type the exact account name to confirm<input name="confirm" placeholder="{{.Account.Name}}" autocomplete="off" required></label>
+  <div><button type="submit" class="danger-button">Delete account</button></div>
+</form>
+{{end}}
+{{end}}
+
+{{define "cloud-cluster"}}
+<nav class="segments" aria-label="Breadcrumb">
+  <a href="/clouds">Cloud environments</a>
+  <span aria-current="page">{{text .Item.Name}}</span>
+</nav>
+<ul class="tiles" aria-label="Cluster summary">
+  <li><div class="tile"><span class="tile-label">Platform</span><strong>{{text .Item.Platform}}</strong><span class="tile-note">{{text .Item.Provider}} · {{text .Item.Region}}</span></div></li>
+  <li><div class="tile"><span class="tile-label">Kubernetes version</span><strong>{{if .Item.KubernetesVersion}}{{text .Item.KubernetesVersion}}{{else}}Unknown{{end}}</strong><span class="tile-note">Reported by cloud API</span></div></li>
+  <li><div class="tile"><span class="tile-label">Open findings</span><strong>{{exact .Findings}}</strong><span class="tile-note"><a href="/findings?q=provider%3A{{.Item.Provider}}">Filter findings by provider</a></span></div></li>
+</ul>
+<div class="toolbar">
+  <form method="post" action="/clouds/clusters/{{.Item.ID}}/scan">{{template "token" .Frame}}<button type="submit" class="primary-button">Scan now</button></form>
+</div>
+{{if .HasContext}}
+<section class="panel stack">
+  <h2>Latest cloud assessment context</h2>
+  <dl class="facts">
+    <div><dt>Cloud snapshot scan</dt><dd><a href="/scans/{{.ScanID}}">#{{.ScanID}}</a></dd></div>
+    {{with .Context}}{{with .EKS}}
+    <div><dt>EKS status</dt><dd>{{text .Status}}</dd></div>
+    <div><dt>Endpoint public access</dt><dd>{{.EndpointPublicAccess}}</dd></div>
+    <div><dt>Endpoint private access</dt><dd>{{.EndpointPrivateAccess}}</dd></div>
+    <div><dt>Authentication mode</dt><dd class="mono">{{text .AuthenticationMode}}</dd></div>
+    <div><dt>Managed node groups</dt><dd>{{len .NodeGroups}}</dd></div>
+    {{end}}{{end}}
+    <div><dt>Cloud collection gaps</dt><dd>{{len .Context.Gaps}}</dd></div>
+  </dl>
+</section>
+{{else}}
+<div class="notice notice-warning"><strong>No cloud assessment recorded yet.</strong><p>Run a scan to collect cloud control-plane state and evaluate KSCAN-EKS-* rules. Findings that cannot be checked stay not_assessed, never silently pass.</p></div>
+{{end}}
+<section class="panel stack rule-form">
+  <h2>Enrollment &amp; schedule</h2>
+  <form method="post" action="/clouds/clusters/{{.Item.ID}}/enroll" class="stack">{{template "token" .Frame}}
+    <input type="hidden" name="version" value="{{.Item.Version}}">
+    <label>Enrollment<select name="enabled"><option value="yes" {{if .Item.Enabled}}selected{{end}}>Enrolled and enabled</option><option value="no" {{if not .Item.Enabled}}selected{{end}}>Enrolled but paused</option></select></label>
+    <label>Schedule (optional, e.g. 6h or cron)<input name="schedule" class="mono" value="{{.Item.Schedule}}" placeholder="6h" spellcheck="false"></label>
+    <label>Timezone<input name="timezone" class="mono" value="{{.Item.Timezone}}" placeholder="UTC" spellcheck="false"></label>
+    <div><button type="submit" class="secondary-button">Save enrollment</button></div>
+  </form>
+</section>
+{{end}}

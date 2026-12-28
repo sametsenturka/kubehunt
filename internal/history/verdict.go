@@ -32,6 +32,9 @@ func newEvidence(result domain.ScanResult) evidence {
 			facts.rules[rule.RuleID] = rule
 		}
 	}
+	for _, rule := range result.CloudRules {
+		facts.rules[rule.RuleID] = rule
+	}
 	if result.Images != nil {
 		for _, image := range result.Images.Images {
 			complete := image.Error == "" && len(image.NotAssessed) == 0 && image.Hidden == 0

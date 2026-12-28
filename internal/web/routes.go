@@ -135,6 +135,19 @@ func (console *console) routeTable() []route {
 		{get, "/compliance/{id}", auth.View, "", (*visit).handleFramework},
 		{get, "/compliance/{id}/controls.csv", auth.View, "", (*visit).handleFrameworkCSV},
 		{get, "/compliance/{id}/report", auth.View, "", (*visit).handleFrameworkReport},
+		{get, "/clouds", auth.View, "", (*visit).handleClouds},
+		{get, "/clouds/accounts", auth.Administer, "", (*visit).handleCloudAccounts},
+		{get, "/clouds/accounts/new", auth.Administer, "", (*visit).handleCloudAccountNew},
+		{post, "/clouds/accounts", auth.Administer, "cloud_account.create", (*visit).handleCreateCloudAccount},
+		{get, "/clouds/accounts/{id}", auth.Administer, "", (*visit).handleCloudAccountDetail},
+		{post, "/clouds/accounts/{id}", auth.Administer, "cloud_account.update", (*visit).handleUpdateCloudAccount},
+		{post, "/clouds/accounts/{id}/delete", auth.Administer, "cloud_account.delete", (*visit).handleDeleteCloudAccount},
+		{post, "/clouds/accounts/{id}/test", auth.Configure, "cloud_account.test", (*visit).handleTestCloudAccount},
+		{post, "/clouds/accounts/{id}/discovery", auth.Configure, "cloud_account.discovery", (*visit).handleDiscoverCloudAccount},
+		{get, "/clouds/clusters/{id}", auth.View, "", (*visit).handleCloudClusterDetail},
+		{post, "/clouds/clusters/{id}/enroll", auth.Administer, "cloud_cluster.enroll", (*visit).handleEnrollCloudCluster},
+		{post, "/clouds/clusters/{id}/scan", auth.Scan, "scan.start", (*visit).handleScanCloudCluster},
+
 		{get, "/targets", auth.View, "", (*visit).handleTargets},
 		{get, "/targets/policy", auth.View, "", (*visit).handlePolicy},
 		{post, "/targets/policy", auth.Configure, "target.policy", (*visit).handleSavePolicy},
@@ -258,7 +271,7 @@ func (console *console) routeTable() []route {
 	for path := range resultPages {
 		routes = append(routes, route{get, path, auth.View, "", (*visit).handleResult})
 	}
-	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes, imageRoutes) {
+	for _, item := range slices.Concat(apiRoutes, workRoutes, caseRoutes, monitorRoutes, reportRoutes, complianceRoutes, attackRoutes, assetRiskRoutes, catalogRoutes, ruleRoutes, connectionRoutes, signalRoutes, imageRoutes, cloudRoutes) {
 		item.pattern = apiPrefix + item.pattern
 		if item.method == post {
 			item.handle = once(item.handle)

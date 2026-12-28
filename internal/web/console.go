@@ -22,6 +22,7 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/ai"
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/auth"
+	"github.com/sametsenturka/kubehunt/internal/cloud"
 	"github.com/sametsenturka/kubehunt/internal/compliance"
 	"github.com/sametsenturka/kubehunt/internal/connect"
 	"github.com/sametsenturka/kubehunt/internal/custom"
@@ -92,6 +93,14 @@ type console struct {
 	scans sync.WaitGroup
 	// assisting holds the investigations that run at the moment.
 	assisting investigators
+
+	// Multi-cloud scanning runtime.
+	scanner            app.ClusterScanner
+	cloudControlPlanes map[string]app.CloudControlPlane
+	cloudSealer        *cloud.Sealer
+	cloudSecretsDir    string
+	cloudScanMu        sync.Mutex
+	cloudScans         map[int64]bool
 }
 
 // route is one address of the console. A route without a permission is refused,
@@ -153,7 +162,7 @@ func newConsole(ctx context.Context, database *store.Store, analyzer ai.Analyzer
 	if analyzer == nil {
 		return nil, errors.New("AI analyzer is nil")
 	}
-	console := &console{root: ctx, database: database, analyzer: analyzer, local: auth.Local(), origins: http.NewCrossOriginProtection(), limits: newLimiter(), zone: time.UTC, reportNow: make(chan struct{}, 1), trying: make(chan struct{}, triesAtOnce)}
+	console := &console{root: ctx, database: database, analyzer: analyzer, local: auth.Local(), origins: http.NewCrossOriginProtection(), limits: newLimiter(), zone: time.UTC, reportNow: make(chan struct{}, 1), trying: make(chan struct{}, triesAtOnce), cloudScans: make(map[int64]bool)}
 	var err error
 	if console.local.CSRF, _, err = auth.NewToken(); err != nil {
 		return nil, fmt.Errorf("create CSRF token: %w", err)

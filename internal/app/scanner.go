@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/sametsenturka/kubehunt/internal/cloud"
 	"github.com/sametsenturka/kubehunt/internal/custom"
 	"github.com/sametsenturka/kubehunt/internal/domain"
 	graphbuild "github.com/sametsenturka/kubehunt/internal/graph/build"
@@ -36,6 +37,40 @@ type ScanOptions struct {
 	CodePath string
 	// Rules are the active rules of the organization.
 	Rules []custom.Version
+	// Cloud configures an agentless cloud-managed cluster scan (e.g. EKS). When
+	// non-nil, credentials are minted in-process and kubeconfig is never read.
+	Cloud *CloudScanSpec
+}
+
+// CloudScanSpec is the in-memory specification for a cloud cluster scan.
+type CloudScanSpec = kubeclient.CloudAccess
+
+// CloudCollector gathers normalized cloud control-plane facts for one scan.
+type CloudCollector interface {
+	Collect(ctx context.Context, spec CloudScanSpec) (domain.CloudState, error)
+}
+
+// CloudPreparer resolves the authoritative API server endpoint and cluster CA
+// from the cloud control plane before Kubernetes Connect runs.
+type CloudPreparer interface {
+	PrepareCloud(ctx context.Context, spec CloudScanSpec) (endpoint string, caCertData []byte, err error)
+}
+
+// CloudCoverageReporter reports DomainCloud rule coverage separately from OWASP.
+type CloudCoverageReporter interface {
+	CloudRules(domain.ClusterState) []domain.RuleCoverage
+}
+
+type cloudClientProvider struct {
+	inner  kubeclient.Provider
+	tokens kubeclient.CloudTokenMinter
+}
+
+func (provider cloudClientProvider) Connect(ctx context.Context, options kubeclient.Options) (kubeclient.Connection, error) {
+	if options.Cloud != nil {
+		return kubeclient.DefaultProvider{CloudTokens: provider.tokens}.Connect(ctx, options)
+	}
+	return provider.inner.Connect(ctx, options)
 }
 
 // ImageOptions controls the optional vulnerability scan.
@@ -84,6 +119,10 @@ type Scanner struct {
 	Code                CodeScanner
 	Now                 func() time.Time
 	InitializationError error
+	CloudCollectors     map[string]CloudCollector
+	CloudTokens         kubeclient.CloudTokenMinter
+	// CloudTimeout bounds cloud API collection per scan (default 90s).
+	CloudTimeout time.Duration
 }
 
 func NewScanner() *Scanner {
@@ -125,10 +164,41 @@ func (scanner *Scanner) Scan(ctx context.Context, options ScanOptions) (domain.S
 		now = time.Now
 	}
 
-	connection, err := scanner.Clients.Connect(ctx, kubeclient.Options{
+	clients := scanner.Clients
+	var cloudSpec CloudScanSpec
+	if options.Cloud != nil {
+		cloudSpec = *options.Cloud
+		if err := resolveCloudRefs(&cloudSpec); err != nil {
+			return domain.ScanResult{}, fmt.Errorf("scan cluster: resolve cloud secret reference: %w", err)
+		}
+		// Resolve the authoritative endpoint and CA from the cloud API so a
+		// user-supplied URL can never steer a cloud token to another host.
+		if preparer, ok := scanner.CloudCollectors[cloudSpec.Provider].(CloudPreparer); ok {
+			timeout := scanner.CloudTimeout
+			if timeout <= 0 {
+				timeout = 90 * time.Second
+			}
+			prepCtx, cancel := context.WithTimeout(ctx, timeout)
+			endpoint, caData, prepErr := preparer.PrepareCloud(prepCtx, cloudSpec)
+			cancel()
+			if prepErr != nil {
+				return domain.ScanResult{}, fmt.Errorf("scan cluster: cloud endpoint lookup failed: %s", sanitizeCloudError(prepErr))
+			}
+			cloudSpec.Endpoint = endpoint
+			cloudSpec.CACertData = caData
+		} else if cloudSpec.Endpoint == "" {
+			return domain.ScanResult{}, fmt.Errorf("scan cluster: cloud context has no authoritative endpoint")
+		}
+		// Seed IRSA-referenced IAM role ARNs from the K8s collector later in state;
+		// also allow pre-supplied role ARNs from config.
+		options.Cloud = &cloudSpec
+		clients = cloudClientProvider{inner: scanner.Clients, tokens: scanner.CloudTokens}
+	}
+	connection, err := clients.Connect(ctx, kubeclient.Options{
 		Kubeconfig:          options.Kubeconfig,
 		Context:             options.Context,
 		AllowExecCredential: options.AllowExecCredential,
+		Cloud:               options.Cloud,
 	})
 	if err != nil {
 		return domain.ScanResult{}, fmt.Errorf("scan cluster: %w", err)
@@ -144,6 +214,13 @@ func (scanner *Scanner) Scan(ctx context.Context, options ScanOptions) (domain.S
 	state.Cluster.EndedAt = now().UTC()
 	if err != nil {
 		return domain.ScanResult{State: state}, fmt.Errorf("scan cluster %q: %w", displayClusterName(metadata), err)
+	}
+	if options.Cloud != nil {
+		spec := *options.Cloud
+		spec.ReferencedRoleARNs = mergeStrings(spec.ReferencedRoleARNs, irsaRoleARNs(state.ServiceAccounts)...)
+		cloudState := scanner.collectCloud(ctx, spec)
+		state.Cloud = cloudState
+		mergeCloudGaps(&state)
 	}
 	findings, err := scanner.Rules.Evaluate(ctx, state)
 	if err != nil {
@@ -171,6 +248,9 @@ func (scanner *Scanner) Scan(ctx context.Context, options ScanOptions) (domain.S
 	result := domain.ScanResult{State: state, Findings: findings, Monitored: monitored}
 	if reporter, ok := scanner.Rules.(CoverageReporter); ok {
 		result.Coverage = reporter.Coverage(state)
+	}
+	if reporter, ok := scanner.Rules.(CloudCoverageReporter); ok {
+		result.CloudRules = reporter.CloudRules(state)
 	}
 	if organization != nil {
 		result.Coverage = append(result.Coverage, *organization)
@@ -267,4 +347,110 @@ func displayClusterName(metadata domain.ClusterMetadata) string {
 // vulnerabilities.
 func ImageContents(ctx context.Context, source image.Source, requests []supply.Request) ([]domain.ImageReport, error) {
 	return supply.Scanner{Source: source}.Contents(ctx, requests)
+}
+
+func (scanner *Scanner) collectCloud(ctx context.Context, spec CloudScanSpec) *domain.CloudState {
+	timeout := scanner.CloudTimeout
+	if timeout <= 0 {
+		timeout = 90 * time.Second
+	}
+	cloudCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	collector, ok := scanner.CloudCollectors[spec.Provider]
+	if !ok || collector == nil {
+		return &domain.CloudState{
+			Provider: spec.Provider, Region: spec.Region,
+			Gaps: []domain.CloudCollectionGap{{Kind: domain.KindEKSClusterSpec, Provider: spec.Provider, Reason: "no cloud collector is configured for provider " + spec.Provider, Impact: "blocking"}},
+		}
+	}
+	collected, err := collector.Collect(cloudCtx, spec)
+	collected.Provider = spec.Provider
+	if collected.Region == "" {
+		collected.Region = spec.Region
+	}
+	if err != nil {
+		collected.Gaps = append(collected.Gaps, domain.CloudCollectionGap{
+			Kind: domain.KindEKSClusterSpec, Provider: spec.Provider,
+			Reason: "cloud collection failed: " + sanitizeCloudError(err), Impact: "blocking",
+		})
+	}
+	if collected.EKS == nil {
+		hasClusterGap := false
+		for _, gap := range collected.Gaps {
+			if gap.Kind == domain.KindEKSClusterSpec {
+				hasClusterGap = true
+			}
+		}
+		if !hasClusterGap {
+			collected.Gaps = append(collected.Gaps, domain.CloudCollectionGap{
+				Kind: domain.KindEKSClusterSpec, Provider: spec.Provider,
+				Reason: "EKS cluster description was not collected", Impact: "blocking",
+			})
+		}
+	}
+	return &collected
+}
+
+func mergeCloudGaps(state *domain.ClusterState) {
+	if state.Cloud == nil || len(state.Cloud.Gaps) == 0 {
+		return
+	}
+	seen := make(map[string]bool, len(state.Gaps))
+	for _, gap := range state.Gaps {
+		seen[string(gap.Kind)+"\x00"+gap.Reason] = true
+	}
+	for _, cloudGap := range state.Cloud.Gaps {
+		key := string(cloudGap.Kind) + "\x00" + cloudGap.Reason
+		if !seen[key] {
+			seen[key] = true
+			state.Gaps = append(state.Gaps, domain.CollectionGap{Kind: cloudGap.Kind, Reason: cloudGap.Reason})
+		}
+	}
+}
+
+func irsaRoleARNs(accounts []domain.ServiceAccount) []string {
+	var roles []string
+	for _, sa := range accounts {
+		if arn := sa.Metadata.Annotations["eks.amazonaws.com/role-arn"]; arn != "" {
+			roles = append(roles, arn)
+		}
+	}
+	return roles
+}
+
+func mergeStrings(base []string, extra ...string) []string {
+	seen := make(map[string]bool, len(base)+len(extra))
+	out := make([]string, 0, len(base)+len(extra))
+	for _, item := range append(append([]string(nil), base...), extra...) {
+		if item != "" && !seen[item] {
+			seen[item] = true
+			out = append(out, item)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func sanitizeCloudError(err error) string { return cloud.SanitizeError(err) }
+
+func resolveCloudRefs(spec *CloudScanSpec) error {
+	var err error
+	resolve := func(ref string, dst *string) error {
+		if ref == "" || *dst != "" {
+			return nil
+		}
+		val, err := cloud.ResolveSecretRef(ref, spec.SecretsDir)
+		if err != nil {
+			return err
+		}
+		*dst = val
+		return nil
+	}
+	if err = resolve(spec.ExternalIDRef, &spec.ExternalID); err != nil {
+		return err
+	}
+	if err = resolve(spec.SecretAccessKeyRef, &spec.SecretAccessKey); err != nil {
+		return err
+	}
+	return resolve(spec.SessionTokenRef, &spec.SessionToken)
 }

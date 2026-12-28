@@ -182,7 +182,11 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 			return err
 		}
 	}
-	if err := tx.SaveChecks(id, cluster, result.Coverage); err != nil {
+	checkCoverage := result.Coverage
+	if len(result.CloudRules) > 0 {
+		checkCoverage = append(append([]domain.CategoryCoverage(nil), result.Coverage...), domain.CategoryCoverage{Rules: result.CloudRules})
+	}
+	if err := tx.SaveChecks(id, cluster, checkCoverage); err != nil {
 		return err
 	}
 	if err := tx.SaveRuleResults(id, cluster, results); err != nil {
@@ -196,7 +200,18 @@ func record(tx *store.Tx, id int64, result domain.ScanResult) error {
 		return err
 	}
 	scan.Assets, scan.Unowned = &assets, &unowned
-	return tx.CompleteScan(scan)
+	if err := tx.CompleteScan(scan); err != nil {
+		return err
+	}
+	if result.State.Cloud != nil {
+		if err := tx.SaveCloudScanContext(id, result.State.Cloud); err != nil {
+			return err
+		}
+		if err := tx.LinkCloudClusterByScan(id, cluster, uid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // saveEntities stores what the findings count on. A finding that this scan did

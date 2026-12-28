@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,12 +30,15 @@ const maxSecretBytes = 64 << 10
 // serveFlags holds the flags of the serve command as a person writes them.
 type serveFlags struct {
 	web.Options
-	contexts   []string
-	auditLogs  []string
-	config     string
-	ephemeral  bool
-	secret     string
-	groupRoles map[string]string
+	contexts        []string
+	auditLogs       []string
+	config          string
+	ephemeral       bool
+	secret          string
+	cloudSecretsDir string
+	secretsKey      string
+	secretsKmsKey   string
+	groupRoles      map[string]string
 }
 
 func newServeCommand(server WebServer) *cobra.Command {
@@ -72,6 +76,9 @@ func newServeCommand(server WebServer) *cobra.Command {
 	set.StringVar(&flags.NotifySecrets, "notify-secrets", notify.DefaultSecrets, "directory of the secret files that channels and connections can name")
 	set.StringArrayVar(&flags.auditLogs, "audit-log", nil, "audit log file of the API server on this computer, as a path, or as CONTEXT=PATH with more than one --context (repeat for more)")
 	set.StringVar(&flags.ExportDir, "export-dir", "", "directory in which connections may write findings as JSON lines (none by default)")
+	set.StringVar(&flags.cloudSecretsDir, "cloud-secrets-dir", "", "directory inside which file: cloud credential references are read (defaults to <data>/secrets)")
+	set.StringVar(&flags.secretsKey, "secrets-key", "", "AES-256 master key for stored cloud secrets as env:NAME or file:/path (0600 file permissions)")
+	set.StringVar(&flags.secretsKmsKey, "secrets-kms-key", "", "AWS KMS key ARN for envelope encryption of stored cloud secrets")
 	set.StringVar(&flags.OIDC.Issuer, "oidc-issuer", "", "issuer URL of an OpenID Connect provider for single sign-on")
 	set.StringVar(&flags.OIDC.ClientID, "oidc-client-id", "", "client ID at the provider")
 	set.StringVar(&flags.secret, "oidc-client-secret", "", "where to read the client secret: env:NAME or file:/path")
@@ -137,6 +144,24 @@ func (flags *serveFlags) options(command *cobra.Command) (web.Options, error) {
 		options.OIDCGroups[group] = role
 	}
 
+	options.CloudSecretsDir = flags.cloudSecretsDir
+	options.SecretsKey = flags.secretsKey
+	if flags.secretsKey != "" && flags.secretsKmsKey != "" {
+		return options, errors.New("choose either --secrets-key or --secrets-kms-key, not both")
+	}
+	if flags.secretsKmsKey != "" {
+		wrapper, err := newAWSKMSWrapper(command.Context(), flags.secretsKmsKey)
+		if err != nil {
+			return options, fmt.Errorf("--secrets-kms-key: %w", err)
+		}
+		options.CloudKMS = wrapper
+	}
+	planes, collectors, tokens, err := newAWSCloudRuntime(command.Context())
+	if err != nil {
+		return options, fmt.Errorf("initialize AWS cloud scanner: %w", err)
+	}
+	options.CloudControlPlanes, options.CloudCollectors, options.CloudTokens = planes, collectors, tokens
+
 	if flags.config != "" {
 		for _, name := range []string{"context", "namespace", "code", "images", "audit-log"} {
 			if command.Flags().Changed(name) {
@@ -149,6 +174,9 @@ func (flags *serveFlags) options(command *cobra.Command) (web.Options, error) {
 		}
 		if options.Clusters, err = parseClusters(data, options.Scan); err != nil {
 			return options, fmt.Errorf("%s: %w", flags.config, err)
+		}
+		if options.CloudAccountsYAML, err = parseCloudAccountsYAML(data); err != nil {
+			return options, fmt.Errorf("%s cloudAccounts: %w", flags.config, err)
 		}
 		return options, nil
 	}
@@ -206,11 +234,92 @@ type clusterEntry struct {
 	AllowPartial        *bool    `yaml:"allowPartial"`
 	AllowExecCredential *bool    `yaml:"allowExecCredential"`
 	AuditLog            string   `yaml:"auditLog"`
+	CloudAccount        string   `yaml:"cloudAccount"`
+	CloudCluster        string   `yaml:"cloudCluster"`
+	CloudNativeID       string   `yaml:"cloudNativeID"`
+}
+
+// cloudAccountEntry is one inbound cloud account in --config YAML. Secrets use
+// env:/file: references; roleArn and regions are non-secret settings.
+type cloudAccountEntry struct {
+	Name            string            `yaml:"name"`
+	Provider        string            `yaml:"provider"`
+	AccountID       string            `yaml:"accountId"`
+	TenantID        string            `yaml:"tenantId"`
+	ClientID        string            `yaml:"clientId"`
+	RoleArn         string            `yaml:"roleArn"`
+	ExternalID      string            `yaml:"externalId"`
+	AccessKeyID     string            `yaml:"accessKeyId"`
+	SecretAccessKey string            `yaml:"secretAccessKey"`
+	ClientSecret    string            `yaml:"clientSecret"`
+	ProjectID       string            `yaml:"projectId"`
+	SubscriptionID  string            `yaml:"subscriptionId"`
+	Regions         []string          `yaml:"regions"`
+	Parameters      map[string]string `yaml:"parameters"`
+}
+
+func (a cloudAccountEntry) storeModel() (store.CloudAccount, error) {
+	if a.Name == "" || (a.Provider != "aws" && a.Provider != "gcp" && a.Provider != "azure") {
+		return store.CloudAccount{}, fmt.Errorf("cloud account %q needs a name and provider aws, gcp, or azure", a.Name)
+	}
+	if a.SecretAccessKey != "" && !strings.HasPrefix(a.SecretAccessKey, "env:") && !strings.HasPrefix(a.SecretAccessKey, "file:") {
+		return store.CloudAccount{}, fmt.Errorf("cloudAccounts.%s.secretAccessKey must be an env: or file: reference", a.Name)
+	}
+	scopeID := a.AccountID
+	if scopeID == "" {
+		if a.ProjectID != "" {
+			scopeID = a.ProjectID
+		} else {
+			scopeID = a.SubscriptionID
+		}
+	}
+	authMethod := "default-chain"
+	if a.RoleArn != "" {
+		authMethod = "role-assume"
+	}
+	cfgMap := map[string]any{"roleArn": a.RoleArn}
+	cfgData, _ := json.Marshal(cfgMap)
+	regions := a.Regions
+	if regions == nil {
+		regions = []string{}
+	}
+	return store.CloudAccount{
+		Name: a.Name, Provider: a.Provider, ManagedBy: "yaml", AuthMethod: authMethod,
+		ScopeID: scopeID, TenantID: a.TenantID, Regions: regions,
+		Config: cfgData, Enabled: true, CreatedBy: "config",
+	}, nil
+}
+
+func parseCloudAccountsYAML(data []byte) ([]store.CloudAccount, error) {
+	var file struct {
+		Clusters      []clusterEntry      `yaml:"clusters"`
+		CloudAccounts []cloudAccountEntry `yaml:"cloudAccounts"`
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&file); err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	out := make([]store.CloudAccount, 0, len(file.CloudAccounts))
+	seen := map[string]bool{}
+	for _, entry := range file.CloudAccounts {
+		if seen[entry.Name] {
+			return nil, fmt.Errorf("duplicate cloud account name %q", entry.Name)
+		}
+		seen[entry.Name] = true
+		model, err := entry.storeModel()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, model)
+	}
+	return out, nil
 }
 
 func parseClusters(data []byte, defaults app.ScanOptions) ([]web.Cluster, error) {
 	var file struct {
-		Clusters []clusterEntry `yaml:"clusters"`
+		Clusters      []clusterEntry      `yaml:"clusters"`
+		CloudAccounts []cloudAccountEntry `yaml:"cloudAccounts"`
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
@@ -219,6 +328,10 @@ func parseClusters(data []byte, defaults app.ScanOptions) ([]web.Cluster, error)
 	}
 	if len(file.Clusters) == 0 {
 		return nil, errors.New(`the file needs a list named "clusters"`)
+	}
+	accountsByName := map[string]cloudAccountEntry{}
+	for _, account := range file.CloudAccounts {
+		accountsByName[account.Name] = account
 	}
 	var clusters []web.Cluster
 	for index, entry := range file.Clusters {
@@ -236,6 +349,52 @@ func parseClusters(data []byte, defaults app.ScanOptions) ([]web.Cluster, error)
 		name := entry.Name
 		if name == "" {
 			name = entry.Context
+		}
+		if entry.CloudAccount != "" {
+			if entry.Kubeconfig != "" || entry.Context != "" {
+				return nil, fmt.Errorf("cluster %d: cloudAccount and kubeconfig/context are mutually exclusive", index+1)
+			}
+			acct, ok := accountsByName[entry.CloudAccount]
+			if !ok {
+				return nil, fmt.Errorf("cluster %d: cloudAccount %q is not defined in cloudAccounts", index+1, entry.CloudAccount)
+			}
+			if entry.AllowExecCredential != nil && *entry.AllowExecCredential {
+				return nil, fmt.Errorf("cluster %d: allowExecCredential is not used with cloudAccount targets", index+1)
+			}
+			if entry.CloudCluster == "" && entry.CloudNativeID == "" {
+				return nil, fmt.Errorf("cluster %d: cloudAccount needs cloudCluster or cloudNativeID", index+1)
+			}
+			clusterName := entry.CloudCluster
+			if clusterName == "" {
+				clusterName = entry.CloudNativeID
+			}
+			if name == "" {
+				name = acct.Provider + "/" + clusterName
+			}
+			region := ""
+			if len(acct.Regions) > 0 {
+				region = acct.Regions[0]
+			}
+			spec := app.CloudScanSpec{
+				Provider: acct.Provider, Name: clusterName, Region: region, RoleARN: acct.RoleArn,
+				AccessKeyID: acct.AccessKeyID, SecretAccessKeyRef: acct.SecretAccessKey,
+				Parameters: map[string]string{},
+			}
+			spec.ClusterID = entry.CloudNativeID
+			if acct.AccountID != "" {
+				spec.Parameters["accountId"] = acct.AccountID
+			}
+			for k, v := range acct.Parameters {
+				spec.Parameters[k] = v
+			}
+			if strings.HasPrefix(acct.ExternalID, "env:") || strings.HasPrefix(acct.ExternalID, "file:") {
+				spec.ExternalIDRef = acct.ExternalID
+			} else {
+				// Literal ExternalId allowed in local admin YAML file (05 §3.1 rule 4).
+				spec.ExternalID = acct.ExternalID
+			}
+			scan.Cloud = &spec
+			scan.Kubeconfig, scan.Context, scan.AllowExecCredential = "", "", false
 		}
 		if name == "" {
 			return nil, fmt.Errorf("cluster %d needs a name or a context", index+1)

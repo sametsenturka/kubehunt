@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/sametsenturka/kubehunt/internal/rules"
+	"github.com/sametsenturka/kubehunt/internal/rules/builtin/eks"
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k01"
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k02"
 	"github.com/sametsenturka/kubehunt/internal/rules/builtin/k03"
@@ -19,5 +20,5 @@ import (
 
 // Rules returns every built-in rule in the order of its number.
 func Rules() []rules.Rule {
-	return slices.Concat(k01.Rules(), k02.Rules(), k03.Rules(), k04.Rules(), k05.Rules(), k06.Rules(), k07.Rules(), k08.Rules(), k09.Rules(), k10.Rules())
+	return slices.Concat(k01.Rules(), k02.Rules(), k03.Rules(), k04.Rules(), k05.Rules(), k06.Rules(), k07.Rules(), k08.Rules(), k09.Rules(), k10.Rules(), eks.Rules())
 }

@@ -119,7 +119,7 @@ func observe(result domain.ScanResult, owners *ownership.Index) []observed {
 	for _, finding := range result.Findings {
 		resource := finding.Resource
 		item := store.Finding{
-			Source: store.SourcePosture, Rule: finding.RuleID, Title: finding.Title, Severity: string(finding.Severity), Category: finding.PrimaryOWASP.ID,
+			Source: store.SourcePosture, Rule: finding.RuleID, Title: finding.Title, Severity: string(finding.Severity), Category: cmp.Or(finding.PrimaryOWASP.ID, finding.CloudCategory),
 			Kind: resource.Kind, Namespace: resource.Namespace, Name: resource.Name, Object: store.ObjectName(resource.Kind, resource.Namespace, resource.Name),
 			Team: owners.Of(resource).Team, Declared: owners.Declared(resource).Team, Exposed: exposed[reach.NodeID(resource)], Scope: result.State.Cluster.NamespaceScope,
 		}
@@ -164,6 +164,12 @@ func observe(result domain.ScanResult, owners *ownership.Index) []observed {
 		}
 	}
 	for index := range findings {
+		if result.State.Cloud != nil {
+			findings[index].Provider = result.State.Cloud.Provider
+			findings[index].CloudAccount = result.State.Cloud.ScopeID
+			findings[index].Region = result.State.Cloud.Region
+			findings[index].CloudPlatform = result.State.Cloud.Platform
+		}
 		findings[index].SeverityRank = domain.Severity(findings[index].Severity).Rank()
 		findings[index].State = store.StateOpen
 	}
