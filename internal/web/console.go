@@ -199,6 +199,11 @@ func newConsole(ctx context.Context, database *store.Store, analyzer ai.Analyzer
 	files := http.StripPrefix("/static/", http.FileServerFS(console.static))
 	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
+		if strings.HasSuffix(r.URL.Path, ".woff2") {
+			// Embedded files have no validator. Without a lifetime, every page would load the font again and flicker.
+			w.Header().Set("Cache-Control", "max-age=604800")
+			w.Header().Set("Content-Type", "font/woff2")
+		}
 		files.ServeHTTP(w, r)
 	})
 	for _, item := range console.routes {
