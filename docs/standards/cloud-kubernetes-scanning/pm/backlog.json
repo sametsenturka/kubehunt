@@ -1,0 +1,785 @@
+{
+  "repo": "sametsenturka/kubehunt",
+  "version": 1,
+  "standards_path": "docs/standards/cloud-kubernetes-scanning",
+  "milestones": [
+    {
+      "key": "M0",
+      "title": "Cloud scan M0 - Security foundation & storage",
+      "description": "Epic F0: migration & store models, envelope secret crypto, SSRF/transport/exec guards, pagination 410 hardening, CloudState/engine plumbing, atomic context persistence & non-resolution. Also early icon/CSS token PR to unblock UI parallel work."
+    },
+    {
+      "key": "M1",
+      "title": "Cloud scan M1 - AWS EKS and Google GKE scanners",
+      "description": "Epics F1 and F2: in-process cloud auth & token minting, discovery, CloudState collectors, rate limits, deterministic KSCAN-EKS-* and KSCAN-GKE-* rule packs with 8-case tests. Working REST API endpoints; full UI in M2."
+    },
+    {
+      "key": "M2",
+      "title": "Cloud scan M2 - Azure AKS and full multi-cloud UI/UX",
+      "description": "Epics F3 and F4: AKS Entra/kubelogin mapping & rules + KSCAN-K08-005, cloud API & pages, 7-step onboarding wizard, YAML config support, graphs/charts, icons/branding/legal notices, accessibility & performance verification."
+    },
+    {
+      "key": "M3",
+      "title": "Cloud scan M3 - Compliance, external evidence & SIEM/tickets",
+      "description": "Epic F5: CIS EKS/GKE/AKS per-distro frameworks, external evidence importers (Security Hub, EKS Insights, SCC, Defender, kube-bench JSON), IAM/attack graph enrichment, OCSF 2003/2004 & SARIF & Splunk artifacts & ticket hardening."
+    },
+    {
+      "key": "M4",
+      "title": "Cloud scan M4-post-v1 (optional next release)",
+      "description": "Epic F6 (post-v1 - do not start until v1 released unless user explicitly approves): typed-work-order outbound relay for private-only clusters, ambient registry auth for image scanning, read-only Cosign verification, OpenVEX & Gateway API & NIST SP 800-190."
+    }
+  ],
+  "labels": [
+    {
+      "name": "cloud-scan",
+      "color": "1d76db",
+      "description": "Multi-cloud Kubernetes scanning feature"
+    },
+    {
+      "name": "backend",
+      "color": "0366d6",
+      "description": "Go backend implementation"
+    },
+    {
+      "name": "security",
+      "color": "d73a4a",
+      "description": "Security boundary, IAM/RBAC, crypto, SSRF, or supply-chain sensitive"
+    },
+    {
+      "name": "rules",
+      "color": "b60205",
+      "description": "Deterministic security rules and compliance mappings"
+    },
+    {
+      "name": "ui",
+      "color": "5319e7",
+      "description": "Templates, CSS, JS, pages, wizard"
+    },
+    {
+      "name": "visualization",
+      "color": "006b75",
+      "description": "Server-rendered SVG charts and topology graphs"
+    },
+    {
+      "name": "accessibility",
+      "color": "0e8a16",
+      "description": "WCAG accessibility and inclusive UX"
+    },
+    {
+      "name": "integrations",
+      "color": "fbca04",
+      "description": "OCSF, SIEM, ticket systems, and external evidence imports"
+    },
+    {
+      "name": "post-v1",
+      "color": "c2e0c6",
+      "description": "Post-M3 expansion - do not start before v1"
+    }
+  ],
+  "issues": [
+    {
+      "key": "F0-01",
+      "title": "[F0-01] Add migration 0014 and store CRUD for cloud models",
+      "epic": "F0",
+      "milestone": "M0",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [],
+      "standards": [
+        "05-data-model-api-and-orchestration.md",
+        "00-README.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F0-01 -->\n**Epic:** F0 | **Story points (relative):** 13 | **Depends on (keys):** None (can start immediately once milestone ready)\n**Standards (read before coding):** `05-data-model-api-and-orchestration.md`, `00-README.md`\n\n## Context\nCloud scanning needs first-class persistence separate from outbound SIEM `store.Connection` and SLA `work.Target`. All schema additions are additive (no new statuses in `scans.status` SQL CHECK).\n\n## Scope\n- Create next free numbered migration SQL (`0014` if free) with exact tables `cloud_accounts` (incl `managed_by` and `draft`), `cloud_secrets`, `cloud_clusters`, `cloud_scan_contexts`, `cloud_evidence`, `cloud_jobs` and indexes from `05` §1.\n- Add columns `clusters.kube_system_uid` and `findings.provider`, `cloud_account`, `region`, `cloud_platform` with partial indexes.\n- Update `store.Finding` struct, `findingColumns`, all row scan sites and INSERT/UPDATE column lists in ONE commit with identical column order; populate new columns in `history` from `state.Cloud` (empty strings when `Cloud == nil`).\n- Implement store CRUD with `context.WithTimeout(ctx, queryTimeout)` and optimistic `version` checks returning `store.ErrConflict`.\n- Populate `clusters.kube_system_uid` from already-collected `Namespaces` (`kube-system` UID); preserve previous value on namespace-scoped scans not covering `kube-system`.\n- Wire retention so pruning old scans cascades `cloud_scan_contexts` and per `05` removing a `CloudAccount` never deletes historical `findings`.\n\n## Acceptance criteria\n- Given a database at previous migration, when migration runs, then all pre-existing `clusters`/`findings`/`scans` rows remain intact and `cloud_*` tables exist.\n- Given two `UpdateCloudAccount` calls with same `version`, when both execute, then exactly one succeeds and second returns `store.ErrConflict` (surfaced as HTTP 409 in web layer).\n- Given non-cloud scan (`state.Cloud == nil`), when findings persisted, then new columns are empty strings and `store.FindingSchema` fields `provider`/`account`/`region`/`cloud_platform` filter correctly.\n\n## Required tests\n- Migration fresh + upgrade-path tests in `migration_test.go` style.\n- Round-trip insert/select tests for all new store structs and columns.\n- `ErrConflict` and pagination tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F0-02",
+      "title": "[F0-02] Implement AES-256-GCM envelope secret storage and sandboxed env:/file: secret references",
+      "epic": "F0",
+      "milestone": "M0",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [
+        "F0-01"
+      ],
+      "standards": [
+        "03-permissions-secrets-and-ssrf-security.md",
+        "05-data-model-api-and-orchestration.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F0-02 -->\n**Epic:** F0 | **Story points (relative):** 8 | **Depends on (keys):** F0-01\n**Standards (read before coding):** `03-permissions-secrets-and-ssrf-security.md`, `05-data-model-api-and-orchestration.md`\n\n## Context\nCloud credentials must never be stored as plaintext in SQLite config columns.\n\n## Scope\n- Implement `cloud_secrets` crypto helper: random 32-byte DEK per secret, AES-256-GCM with 12-byte nonce, AAD `<account_id>|<field_name>`, columns `wrapped_dek`, `nonce`, `ciphertext`.\n- KEK providers behind small interface: AWS KMS (`kms:Encrypt`/`kms:Decrypt` with `EncryptionContext` bound to account/field via `--secrets-kms-key`) and local 32-byte master key (`--secrets-key env:...` or `file:...`; POSIX key file `0600` enforced at startup failing closed on group/world permissions).\n- Add serve flags `--secrets-kms-key`, `--secrets-key`, `--cloud-secrets-dir` (default = `--notify-secrets` dir); when neither KEK configured raw secret storage is disabled with typed `ErrSecretsStorageDisabled` while `env:`/`file:` refs still work.\n- Sandboxed `file:` resolver: reject absolute paths, drive/UNC prefixes, traversal outside root before AND after `filepath.EvalSymlinks`, non-regular files (FIFO/devices), files >=1 MiB; sanitized errors with neither path nor file contents.\n\n## Acceptance criteria\n- Given no KEK configured, when storing raw secret attempted, then `ErrSecretsStorageDisabled` returned and nothing written to `cloud_secrets`.\n- Given ciphertext from account A field `azure.clientSecret` moved to account B row or different field AAD, when decrypting, then GCM tag verification fails.\n- Given `file:../key` or symlink escaping root or FIFO, when resolving, then fails cleanly without blocking and error omits file path.\n- Given canary secret stored, when reading raw SQLite DB+WAL bytes after checkpoint, then canary byte sequence absent.\n\n## Required tests\n- Crypto roundtrip, wrong-key, AAD-swap and key-version rotation tests with fake KMS.\n- Traversal/symlink/FIFO/size-limit tests (run on Linux CI too).\n- DB raw byte canary absence test.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F0-03",
+      "title": "[F0-03] Harden Kubernetes transport for cloud tokens (endpoint binding, SSRF, redirects, exec and proxy-url guards)",
+      "epic": "F0",
+      "milestone": "M0",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [],
+      "standards": [
+        "03-permissions-secrets-and-ssrf-security.md",
+        "01-architecture-and-connection-models.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F0-03 -->\n**Epic:** F0 | **Story points (relative):** 8 | **Depends on (keys):** None (can start immediately once milestone ready)\n**Standards (read before coding):** `03-permissions-secrets-and-ssrf-security.md`, `01-architecture-and-connection-models.md`\n\n## Context\nExtend `client.go` read-only guarantees to cloud clients and close credential-forwarding vectors (`proxy-url`, arbitrary `exec`, redirects, link-local SSRF, presigned URLs in error strings).\n\n## Scope\n- Add `kubeclient.Options.Cloud *CloudAccess` (non-secret fields only; tokens supplied via non-serialized function/resolver hook on Options or injected provider — never raw secrets in JSON struct).\n- Build `rest.Config` in memory (no temp kubeconfig files); apply token-refresh `WrapTransport` BEFORE `configureREST` so `readOnlyTransport` outermost; keep `validateClusterTransport` and TLS verify untouched.\n- Verify target URL host matches `CloudAccess.Endpoint` host case-insensitively before sending requests.\n- Reject kubeconfig `cluster.proxy-url` when loaded server-side; `rest.Config.Proxy` nil on cloud path.\n- `AllowExecCredential` true enforcement: basename allowlist `{aws, gke-gcloud-auth-plugin, kubelogin}` (+`.exe`), arg prefixes (`aws eks get-token`, `kubelogin get-token`), env denylist (`LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_*`, `AWS_ENDPOINT_URL*`, `KUBECONFIG`, `HOME`).\n- Outer `WrapTransport` converting `3xx` responses to error (body closed) so redirects never followed; `DialContext` on `rest.Config.Dial` rejecting link-local (`169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`), loopback (outside local dev flag) and non-allowlisted private IPs post-resolution.\n- Sanitize all transport `*url.Error` strings stripping `RawQuery`/`Fragment`; apply redactor before persisting `EndScan` failure message in DB.\n\n## Acceptance criteria\n- Given kubeconfig `proxy-url` or `exec.command: /bin/sh` or `exec.env` `LD_PRELOAD`/`AWS_ENDPOINT_URL`, when `Connect` runs, then fails before spawning or dialing.\n- Given server A returns 302 to server B, when client GET runs, then server B receives zero requests and bearer token never sent to B.\n- Given `server` resolving to `169.254.169.254` or loopback outside local mode, when dialed, then refused by `DialContext`.\n- Given error containing presigned `X-Amz-Signature=CANARY`, when persisted on failed scan, then DB `error` string contains no `CANARY`.\n\n## Required tests\n- `client_test.go` unit tests for all guards + read-only `POST` blocked on cloud client.\n- `httptest.NewTLSServer` redirect pair and custom `DialContext` tests.\n- Error canary redaction tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F0-04",
+      "title": "[F0-04] Handle HTTP 410 Gone on paginated List continue tokens and cap page size",
+      "epic": "F0",
+      "milestone": "M0",
+      "labels": [
+        "backend",
+        "rules",
+        "cloud-scan"
+      ],
+      "story_points": 5,
+      "depends_on": [],
+      "standards": [
+        "08-vendor-research-cnapp-leaders.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F0-04 -->\n**Epic:** F0 | **Story points (relative):** 5 | **Depends on (keys):** None (can start immediately once milestone ready)\n**Standards (read before coding):** `08-vendor-research-cnapp-leaders.md`\n\n## Context\nKubernetes `continue` tokens expire (~5 min); slow/throttled cluster listings can fail with 410 mid-walk. Mixing pre-410 and post-410 pages creates inconsistent state.\n\n## Scope\n- Audit all 19 paginated `List` loops in `internal/kube/collectors/cluster.go` and set page size `Limit = ListPageSize` (500).\n- On `apierrors.IsGone(err)` during page loop, discard partial items collected for that kind and restart from page 1 with `Continue = \"\"`.\n- Bound restarts to max 3 per kind; on exhaustion record `CollectionGap` with clear reason and honor `AllowPartial` (never pass off half-merged list as complete).\n\n## Acceptance criteria\n- Given page 1 then 410 then clean restart pages A+B, collector output contains exactly A+B (zero aborted page-1 items or duplicates).\n- Given persistent 410 on every attempt, kind lands in `state.Gaps` after 3 restarts and is not marked complete.\n\n## Required tests\n- Fake client/roundtripper pagination restart and exhaustion tests for multiple kinds.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F0-05",
+      "title": "[F0-05] Add CloudState model, DomainCloud metadata, cloud capabilities and CloudCollectors hook in Scanner",
+      "epic": "F0",
+      "milestone": "M0",
+      "labels": [
+        "backend",
+        "rules",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F0-01"
+      ],
+      "standards": [
+        "04-cloud-rules-and-compliance-standards.md",
+        "01-architecture-and-connection-models.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F0-05 -->\n**Epic:** F0 | **Story points (relative):** 13 | **Depends on (keys):** F0-01\n**Standards (read before coding):** `04-cloud-rules-and-compliance-standards.md`, `01-architecture-and-connection-models.md`\n\n## Context\nCloud rules run through existing deterministic `engine.Engine` with `state.Gaps`-driven coverage honesty, pure over in-memory state and zero OWASP score pollution from non-OWASP governance rules.\n\n## Scope\n- Define `domain.CloudState` and sub-structs (`EKSContext`, `GKEContext`, `AKSContext`, `CloudNetworkContext`, `CloudIdentityContext`, `ExternalPostureSource`, `CloudCollectionGap`) in `internal/domain/cloud*.go` with plain JSON types only — freeze field shapes so F1–F3 can parallelize.\n- Add `ClusterState.Cloud *CloudState` (`omitempty`) and `domain.Finding.ResourceLabel` (`omitempty`).\n- Add `rules.Metadata.Domain` (`DomainOWASP` default, `DomainCloud`), `CloudCategory` (allowlist of 7 categories) and `Standards []string`; update `validateMetadata` per `04` §1.3.\n- Add `CapabilityID` and synthetic `ResourceKind` constants from `04` §1.2 (including `CapabilityEKSAccessEntriesDescribe`/`KindEKSAccessEntries`); extend `capabilityKinds`, add `partialCapabilities` set for degrading capabilities, and provider/platform gating in `assess` (when `state.Cloud == nil` or provider mismatch -> `CoverageNotAssessed` and omit that rule from `CategoryCoverage.Rules` in `engine.Coverage` so on-prem OWASP coverage not polluted).\n- Add `Scanner.CloudCollectors` map and `ScanOptions.Cloud *CloudScanSpec` (non-secret row IDs, endpoint, scope, parameters); run matching collector after K8s collect with bounded timeout, store `state.Cloud`, merge `CloudState.Gaps` into `state.Gaps` once, compute optional cloud coverage summary.\n- Add `store.FindingSchema` fields in `internal/store/explore.go` (`provider` alias `cloud`, `account` Group+Sort, `region` Facet+Group+Sort, `cloud_platform` Facet+Group+Sort) and update `category` Help per `06` §6; populate new `store.Finding` columns in `history/observe.go`.\n\n## Acceptance criteria\n- Given `DomainOWASP` rule without exactly one primary OWASP mapping, `engine.New` rejects it (existing tests unchanged).\n- Given `DomainCloud` rule with valid `CloudCategory` and no primary OWASP mapping, `engine.New` accepts, `finding.PrimaryOWASP.ID` stays empty, and rule never appears in K01–K10 `RuleCoverage` or `owasp-k8s-2025` controls or `countCoverage` OWASP counts.\n- Given non-cloud scan `options.Cloud == nil`, scanner output JSON and OWASP `Coverage` equal pre-feature baseline and `CloudCollectors` never invoked.\n\n## Required tests\n- `engine_test.go` validation/assess/platform gating tests.\n- `scanner_test.go` non-cloud regression test proving zero cloud collector calls.\n- `FindingSchema` query tests including `provider:none`/`account:` behavior verified against `sql.go`.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F0-06",
+      "title": "[F0-06] Persist CloudState context atomically and guarantee non-resolution on partial or unassessed scans",
+      "epic": "F0",
+      "milestone": "M0",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [
+        "F0-05",
+        "F0-01"
+      ],
+      "standards": [
+        "04-cloud-rules-and-compliance-standards.md",
+        "05-data-model-api-and-orchestration.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F0-06 -->\n**Epic:** F0 | **Story points (relative):** 8 | **Depends on (keys):** F0-05, F0-01\n**Standards (read before coding):** `04-cloud-rules-and-compliance-standards.md`, `05-data-model-api-and-orchestration.md`\n\n## Context\nCloud/IAM outages must never mark prior open findings resolved; context snapshot and scan rows must commit atomically.\n\n## Scope\n- Add `history` transaction-callback variant so `cloud_scan_contexts` upsert commits in SAME SQLite transaction as scan/history rows; update `clusterTarget.perform` to write context JSON, computed `coverage` and `summary` counts and link `cloud_clusters.cluster_id`.\n- Audit and extend `internal/history` resolve logic so rules with `RuleCoverage.Status` `not_assessed`/`partial` and objects listed in `RuleCoverage.Unassessed` never auto-resolve prior open findings (keep `not_observed` semantics).\n- Un-enrolling a cloud cluster or removing a `CloudAccount` triggers zero resolution events and zero external ticket-closure events.\n\n## Acceptance criteria\n- Given finding opened by `KSCAN-EKS-101` in scan 1, when scan 2 has `KindEKSClusterSpec` gap (`not_assessed`), then finding remains open (never `Resolved`).\n- Given forced DB error on `cloud_scan_contexts` insert, transaction rolls back leaving neither new scan history rows nor orphaned context row.\n- Given cloud account disabled/removed, historical open findings stay open.\n\n## Required tests\n- `internal/history` 2-scan non-resolution and rollback tests using existing `scan(...)` helper patterns.\n- `clusterTarget` save flow tests with fake scanner.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F0-07",
+      "title": "[F0-07] Land early icon symbols and shared CSS tokens to unblock parallel UI branches",
+      "epic": "F0",
+      "milestone": "M0",
+      "labels": [
+        "ui",
+        "accessibility",
+        "cloud-scan"
+      ],
+      "story_points": 3,
+      "depends_on": [],
+      "standards": [
+        "13-icons-and-branding.md",
+        "14-accessibility-performance-and-testing.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F0-07 -->\n**Epic:** F0 | **Story points (relative):** 3 | **Depends on (keys):** None (can start immediately once milestone ready)\n**Standards (read before coding):** `13-icons-and-branding.md`, `14-accessibility-performance-and-testing.md`\n\n## Context\nLanding sprite definitions and CSS tokens first avoids repeated merge conflicts on `icons.svg` and `app.css` across F1–F5 UI PRs. Changes no page HTML.\n\n## Scope\n- Append exact `sev-*` symbols (6 from `13` §3.1), `status-*` symbols (6 from `13` §3.2) and initial prefixed `cloud-*`/`iam-*`/`k8s-*` stroke icons to `internal/web/static/icons.svg` (`viewBox 0 0 16 16`, no `style=` attrs).\n- Add `scripts/generate_k8s_icons.py` (stdlib `xml.etree.ElementTree`, run via `python -I`, pinned commit arg + local source archive path arg — never executes code from archive; strips inner `id`s & Inkscape metadata, converts `style` to presentation attributes, explicit `fill` on leaves, uniform scale into `viewBox=\"0 0 24 24\"`, symbol IDs `k8s-...`) and commit generated `internal/web/static/k8s-icons.svg` under Apache-2.0 choice with `THIRD_PARTY_NOTICES.md` started.\n- Add tokens/classes in `app.css` (all 3 scopes) and `chart.css` (light defaults in `:root` for standalone SVG): `--sev-*-ink` exact hexes from `14` §2.2, `.icon-k8s`, `.provider-tag`, `.st-*` colors, `@media (forced-colors: active)` rules (removing `forced-color-adjust: none` hazard on severity squares), `--c-track`, `.heat-na`, `.heat-void`, `.hatch-line`, `.ref-line`, `.g-edge-*`, `.highlight`/`.dimmed`.\n\n## Acceptance criteria\n- Both SVG files parse as valid XML with unique symbol IDs and zero `style=` strings or external `href` URLs.\n- Automated contrast test parsing CSS hexes verifies all `--sev-*-ink` pairs >=4.5:1 on 4 light and 4 dark surfaces and all 18 `.heat-1..9` pairs >=4.5:1.\n- Existing page screenshots visually unchanged (spot-check Overview).\n\n## Required tests\n- SVG XML/CSP tests.\n- CSS hex WCAG contrast test.\n- `TestKindToIconSlugMappings` coverage test.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F1-01",
+      "title": "[F1-01] Implement AWS regional STS auth and in-process EKS token minter",
+      "epic": "F1",
+      "milestone": "M1",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [
+        "F0-03",
+        "F0-05"
+      ],
+      "standards": [
+        "02-cloud-auth-iam-and-discovery.md",
+        "01-architecture-and-connection-models.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F1-01 -->\n**Epic:** F1 | **Story points (relative):** 8 | **Depends on (keys):** F0-03, F0-05\n**Standards (read before coding):** `02-cloud-auth-iam-and-discovery.md`, `01-architecture-and-connection-models.md`\n\n## Context\nAuthenticate to EKS without `aws` CLI subprocesses using locally signed STS `GetCallerIdentity` presigned tokens refreshed in-process.\n\n## Scope\n- Add modular AWS SDK v2 deps from `02` §1.1 and `golang.org/x/time/rate` direct; verify `CGO_ENABLED=0` cross-compiles and measure binary size delta (budget <+45MB).\n- Implement default credential chain and cross-account `AssumeRole` (`ExternalId` via secret ref) using regional STS clients (`config.WithRegion`).\n- Implement presign minter: `GetCallerIdentity` with `x-amz-eks-cluster-name` header added before signing, `X-Amz-Expires=60`, `k8s-aws-v1.` + unpadded `base64.RawURLEncoding`, 15m TTL; `refreshingTokenSource` single-flight with 2m margin and 401 cache-clear retry wired via `WrapTransport` before `configureREST`.\n\n## Acceptance criteria\n- Decoded token URL has `Action=GetCallerIdentity` and signed `x-amz-eks-cluster-name` header and no base64 `=` padding; `X-Amz-Expires=60`.\n- Fake clock at T+13m with 20 concurrent callers triggers exactly 1 mint; T+5m triggers 0; 401 triggers cache clear and at most 1 retry.\n- AssumeRole uses regional STS host (not `sts.amazonaws.com` global).\n\n## Required tests\n- Token decode + SigV4 signature recompute verification test.\n- `go test -race` concurrency single-flight test.\n- Cross-compile matrix verification.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F1-02",
+      "title": "[F1-02] Implement EKS CloudState collectors with rate limits, memoization and partial-gap reporting",
+      "epic": "F1",
+      "milestone": "M1",
+      "labels": [
+        "backend",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F1-01"
+      ],
+      "standards": [
+        "02-cloud-auth-iam-and-discovery.md",
+        "10-vendor-research-native-cloud-posture.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F1-02 -->\n**Epic:** F1 | **Story points (relative):** 13 | **Depends on (keys):** F1-01\n**Standards (read before coding):** `02-cloud-auth-iam-and-discovery.md`, `10-vendor-research-native-cloud-posture.md`\n\n## Context\nCollect cloud control-plane context into normalized `domain.CloudState` without turning failed API reads into empty passes.\n\n## Scope\n- Regional discovery `ListClusters` (`nextToken` pagination, worker pool max 4, configurable region list).\n- `Collect` building `EKSContext`, `Network`, `Identity` from `DescribeCluster`, `ListNodegroups`/`DescribeNodegroup` + exact-version `DescribeLaunchTemplateVersions` IMDS options, `ListAddons` then `DescribeAddon` per `addonName` (max 5 concurrent — NO plural DescribeAddons), `ListAccessEntries`/`DescribeAccessEntry`/`ListAssociatedAccessPolicies`, `ListPodIdentityAssociations`/`DescribePodIdentityAssociation`, `DescribeClusterVersions` (`versionStatus` field, `nextToken` paging), KMS `DescribeKey`/`GetKeyRotationStatus` (symmetric CMKs), IAM role/policies `DefaultVersionId` & `GetPolicyVersion` + OIDC providers, EC2 SG rules/VPCs, ELB `DescribeLoadBalancers` + `DescribeListeners` (`LoadBalancerArn` or `ListenerArns`<=20, `NextToken`) + `DescribeRules` (`ListenerArn` paginated) + `DescribeTags` (`ResourceArns`<=20), Fargate profiles, tags.\n- Per-account/region `rate.Limiter`, full-jitter retry max 4 on throttling/5xx/transient network only (never AccessDenied inside collector), simple circuit pause on 3 consecutive 5xx/timeouts, per-scan memoization of IAM role/policy-default/KMS/clusterVersions; sanitized errors and sorted slices.\n- Optional EKS Insights `ListInsights`/`DescribeInsight` into `cloud_evidence` (`source: aws-eks-insights`, `observed_at` AWS refresh time) without failing main scan if denied.\n\n## Acceptance criteria\n- Given `ec2:DescribeSecurityGroups` denied, `KindEC2SecurityGroups` appears in `CloudState.Gaps` while cluster spec fields still populated and K8s scan continues.\n- Given shared managed policy across 5 roles (`DefaultVersionId` v5), `GetPolicyVersion` called once for `v5` only (never v1).\n- Given 7 addons, `DescribeAddon` called 7 times with max in-flight concurrency <=5.\n\n## Required tests\n- Fake AWS SDK interface tests (no live AWS credentials).\n- Retry/circuit/rate-limit tests with fake clock or sleep hook.\n- Determinism test on shuffled responses producing identical `CloudState` JSON (excluding timestamps).\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F1-03",
+      "title": "[F1-03] Implement KSCAN-EKS-* deterministic rule pack with 8-case test matrix",
+      "epic": "F1",
+      "milestone": "M1",
+      "labels": [
+        "rules",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F1-02"
+      ],
+      "standards": [
+        "04-cloud-rules-and-compliance-standards.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F1-03 -->\n**Epic:** F1 | **Story points (relative):** 13 | **Depends on (keys):** F1-02\n**Standards (read before coding):** `04-cloud-rules-and-compliance-standards.md`\n\n## Context\nCloud-API automation of managed EKS checks (which kube-bench Section 5 leaves 12/12 manual) plus IAM access-entry rules invisible to kube-apiserver RBAC objects.\n\n## Scope\n- Create `internal/rules/builtin/eks/` and register in `rules/catalog` with IDs: `101, 102, 103, 104, 105, 106, 107, 108, 109, 201, 202, 203, 204, 205, 206, 210, 211, 301, 302, 303, 401, 402, 501, 502, 503, 504, 601` (verify zero duplicates via `engine.New`).\n- Canonical `Resource.Name` (full ARN), `ResourceLabel` short label, `Namespace` empty on cloud resources, `Metadata.Version \"1.0.0\"`, `RequiredCapabilities` matching blocking/single-input-set design.\n- `101` High K06 public `0.0.0.0/0`/`::/0` only vs `102` Low strict any-public parity; `206` flags EKS access entries with `system:masters` group in `kubernetesGroups` (Critical/High K02 — never flag default K8s `cluster-admin` ClusterRoleBinding); `210` sets per-finding severity High (`AmazonEKSClusterAdminPolicy` at cluster scope) / Medium (`AmazonEKSAdminViewPolicy` at cluster scope) K02; `211` IAM user access entry Low K09; `302` `Checked()==0` when `requireCustomerManagedKey != \"true\"`; `501`/`503` use `DescribeClusterVersions.versionStatus` (`UNSUPPORTED` High, `EXTENDED_SUPPORT` Medium — absent map entry adds gap/Unassessed not fake pass); `601` `DomainCloud` governance tags (ignoring `aws:` prefix, `requiredTagKeys` param).\n- Sorted non-indexed `Evidence.Field`s with non-empty `Field` AND `Message`, volatile values in `Message` only, per-finding severity only from rule evaluation when condition-specific.\n\n## Acceptance criteria\n- Every rule passes `04` §10 8-case matrix including `postureKey` AND `engine.fingerprint` stability on shuffled lists/timestamps.\n- Public CIDR `/32` allowlist fails `102` only while `0.0.0.0/0` fails both `101` and `102` once each.\n- EKS Auto Mode produces zero launch-template/IMDS nodegroup findings (`Checked` excludes Auto Mode).\n- Non-cloud `state.Cloud == nil` produces zero EKS findings and no EKS `RuleCoverage` rows in OWASP categories.\n\n## Required tests\n- Table-driven unit tests per rule + history 2-scan dedup test.\n- Catalog registration uniqueness test.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F1-04",
+      "title": "[F1-04] Embed AWS IAM policy and access-entry templates and test completeness against ClusterRole",
+      "epic": "F1",
+      "milestone": "M1",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 3,
+      "depends_on": [
+        "F1-02"
+      ],
+      "standards": [
+        "appendix-iam-and-rbac-manifests.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F1-04 -->\n**Epic:** F1 | **Story points (relative):** 3 | **Depends on (keys):** F1-02\n**Standards (read before coding):** `appendix-iam-and-rbac-manifests.md`\n\n## Context\nSingle source of truth for onboarding IAM/RBAC snippets used by wizard and docs.\n\n## Scope\n- Embed `kubehunt-eks-readonly.json`, `kubehunt-readonly` ClusterRole and ClusterRoleBinding YAML (`kubehunt:readers` Group) under `internal/cloud/templates/` matching `appendix` §1–2.\n- Template functions render `aws eks create-access-entry --type STANDARD --kubernetes-groups kubehunt:readers` command (shell-quoted safely), legacy `eksctl` mapping string for `CONFIG_MAP` clusters, and Terraform `aws_iam_policy`/`aws_eks_access_entry` snippet.\n- Tests parse embedded YAML into `rbacv1.ClusterRole` and assert exact `get,list` verbs on exact 19 kinds and zero forbidden resources (`secrets`, `configmaps`, `nodes/proxy`); IAM policy contains no `\"*\"` action and no non-existent EKS action names.\n\n## Acceptance criteria\n- ClusterRole test passes against hardcoded 19-kind inventory list and fails if any resource is `secrets`.\n- Access-entry CLI command test never contains `AmazonEKSAdminViewPolicy` or `AmazonEKSClusterAdminPolicy`.\n\n## Required tests\n- JSON/YAML parse and IAM action allowlist tests.\n- Shell-quoting tests with single quotes/spaces.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F2-01",
+      "title": "[F2-01] Implement Google ADC/WIF auth and GKE OAuth2 transport with IP vs DNS endpoint TLS handling",
+      "epic": "F2",
+      "milestone": "M1",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [
+        "F0-03",
+        "F0-05"
+      ],
+      "standards": [
+        "02-cloud-auth-iam-and-discovery.md",
+        "01-architecture-and-connection-models.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F2-01 -->\n**Epic:** F2 | **Story points (relative):** 8 | **Depends on (keys):** F0-03, F0-05\n**Standards (read before coding):** `02-cloud-auth-iam-and-discovery.md`, `01-architecture-and-connection-models.md`\n\n## Context\nGKE 1.38+ defaults to DNS-based endpoint with public Google CA on Google Front End requiring `container.clusters.connect`, while IP endpoints use cluster CA.\n\n## Scope\n- Add `google.golang.org/api/container/v1` modular dep (`x/oauth2/google` already present).\n- ADC/WIF `external_account` / SA impersonation credential factory with `cloud-platform` scope; `oauth2.Transport` inside `WrapTransport` before `configureREST` (no `gcloud` subprocess).\n- TLS mode selection: IP endpoint -> `CAData` from `masterAuth.clusterCaCertificate`; `dnsEndpoint` -> `CAData` nil (system public roots). Host binding against `endpoint` or `dnsEndpoint` host (compile-verify `dnsEndpoint` struct field on pinned `container/v1` via JSON test).\n\n## Acceptance criteria\n- IP endpoint uses cluster `CAData`; DNS endpoint uses system roots with `InsecureSkipTLSVerify == false`.\n- Resulting client blocks non-GET `POST` via `readOnlyTransport` before network.\n- JSON `dnsEndpoint` unmarshal test proves exact struct field name.\n\n## Required tests\n- Token refresh transport test with fake token source.\n- TLS CA mode and host binding tests.\n- `CGO_ENABLED=0` cross-compile check.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F2-02",
+      "title": "[F2-02] Implement GKE discovery (locations/- wildcard, missing_zones) and CloudState collector",
+      "epic": "F2",
+      "milestone": "M1",
+      "labels": [
+        "backend",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F2-01"
+      ],
+      "standards": [
+        "02-cloud-auth-iam-and-discovery.md",
+        "10-vendor-research-native-cloud-posture.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F2-02 -->\n**Epic:** F2 | **Story points (relative):** 13 | **Depends on (keys):** F2-01\n**Standards (read before coding):** `02-cloud-auth-iam-and-discovery.md`, `10-vendor-research-native-cloud-posture.md`\n\n## Context\nGKE discovery must handle all-location wildcard, partial `missing_zones`, `SERVICE_DISABLED` quota pitfalls and Autopilot/Dataplane V2 field nuances.\n\n## Scope\n- `ListClusters` with `parent = projects/<projectID>/locations/-` and `nextPageToken` loop; capture `missing_zones` non-empty as partial discovery warnings/gaps.\n- `SERVICE_DISABLED` friendly error (enable `container.googleapis.com` and check quota/billing project); `X-Goog-User-Project` header only when `quotaProject` explicitly configured.\n- Normalize `Cluster` fields per `02` §3.4 (compile-verify pinned `container/v1` struct fields): `SecurityPostureConfig.Mode` (`ENTERPRISE` deprecated - never required), ignore deprecated `VulnerabilityMode` for rules, `PrivateClusterConfig` & `MasterAuthorizedNetworksConfig` sorted CIDRs, `NetworkConfig.DatapathProvider` (`ADVANCED_DATAPATH`), `AddonsConfig` (`NetworkPolicyConfig`, `KubernetesDashboard`), `WorkloadIdentityConfig.WorkloadPool`, node pool `WorkloadMetadataConfig.Mode` (`GCE_METADATA`/`GKE_METADATA` - never `EXPOSE`), `LegacyAbac`, `ShieldedInstanceConfig`, `Management.AutoUpgrade`, `ReleaseChannel.Channel`, `DatabaseEncryption` if present on pinned struct, `Autopilot.Enabled` -> Platform `gke-autopilot` vs `gke`, labels, zonal/regional `LocationKind`.\n- Rate limiter + 429 `Retry-After` + full-jitter retries (never AccessDenied retry in collector) and context checks.\n\n## Acceptance criteria\n- Given 3 clusters plus `missing_zones` non-empty, discovery returns 3 clusters AND explicit partial-discovery warning naming missing zones.\n- Given `ADVANCED_DATAPATH` and `networkPolicyConfig` disabled, `GKEContext` records CNI NetworkPolicy enforcement present (no false K05 plugin failure).\n\n## Required tests\n- Fixture JSON unmarshal tests into pinned `container/v1` structs proving field paths.\n- Discovery partial and `SERVICE_DISABLED` tests on fake HTTP server.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F2-03",
+      "title": "[F2-03] Implement KSCAN-GKE-* rule pack with Dataplane V2 and Autopilot correctness tests",
+      "epic": "F2",
+      "milestone": "M1",
+      "labels": [
+        "rules",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F2-02"
+      ],
+      "standards": [
+        "04-cloud-rules-and-compliance-standards.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F2-03 -->\n**Epic:** F2 | **Story points (relative):** 13 | **Depends on (keys):** F2-02\n**Standards (read before coding):** `04-cloud-rules-and-compliance-standards.md`\n\n## Context\nDeterministic GKE rules that never false-positive Dataplane V2 or Autopilot and leave unverified rule slots unassigned.\n\n## Scope\n- Create `internal/rules/builtin/gke/` registered in catalog with IDs `101, 102, 103, 104, 201, 202, 301, 501, 502, 503, 504, 505, 506, 601` — leave `203`, `204`, `401` unassigned (never reuse for other meanings).\n- Follow `04` §6 conditions/severities/OWASP mappings (`301` `Checked==0` when `requireCMKSecretsEncryption != \"true\"`; `601` GKE >=1.27 version floor check via minor parser handling `-gke` suffix; node pool rules count only Standard applicable pools on Autopilot).\n- Canonical `Resource.Name` GKE project/location/name paths, `ResourceLabel` short label, sorted Evidence non-indexed `Field`s non-empty `Message`.\n\n## Acceptance criteria\n- Dataplane V2 cluster with `networkPolicyConfig` disabled passes `103`; cluster with neither enforcement fails `103` once.\n- `GCE_METADATA` node pool mode fails `201` while `GKE_METADATA` passes; Autopilot skips `201`/`503`/`505`.\n- GKE `1.26` without posture config passes/unaffected by `601`; GKE `1.29` with `DISABLED` fails `601`. Every rule passes 8-case matrix.\n\n## Required tests\n- Rule table tests + `engine` gap tests for missing node pool collection.\n- Catalog uniqueness test.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F2-04",
+      "title": "[F2-04] Embed GCP custom IAM role and WIF onboarding snippets with least-privilege tests",
+      "epic": "F2",
+      "milestone": "M1",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 3,
+      "depends_on": [
+        "F2-02"
+      ],
+      "standards": [
+        "appendix-iam-and-rbac-manifests.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F2-04 -->\n**Epic:** F2 | **Story points (relative):** 3 | **Depends on (keys):** F2-02\n**Standards (read before coding):** `appendix-iam-and-rbac-manifests.md`\n\n## Context\nGCP onboarding must default to keyless WIF/impersonation and never ask for project-wide viewer/owner roles.\n\n## Scope\n- Embed `kubehuntClusterViewer` custom role (`container.clusters.get`, `container.clusters.list`, `container.clusters.connect` only) and K8s `ClusterRole`/`ClusterRoleBinding` rendered via `sigs.k8s.io/yaml` for `kind: User` SA email subject.\n- Render WIF and SA impersonation guidance (`roles/iam.serviceAccountTokenCreator` on specific SA only) with attribute_condition restricted to exact external identity; legacy SA JSON key under clearly labeled legacy section only.\n- Tests assert no `roles/viewer`, `roles/owner`, `roles/container.admin` or `container.clusters.getCredentials` in default templates.\n\n## Acceptance criteria\n- Custom role permission set equality test (exact 3 permissions).\n- ClusterRoleBinding YAML round-trip preserving SA email subject string exactly.\n\n## Required tests\n- Template YAML/JSON roundtrip tests.\n- Forbidden role/permission absence tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F3-01",
+      "title": "[F3-01] Implement Azure Entra TokenCredential chain and AKS kubelogin exec mapping without subprocesses",
+      "epic": "F3",
+      "milestone": "M2",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F0-03",
+        "F0-05"
+      ],
+      "standards": [
+        "02-cloud-auth-iam-and-discovery.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F3-01 -->\n**Epic:** F3 | **Story points (relative):** 13 | **Depends on (keys):** F0-03, F0-05\n**Standards (read before coding):** `02-cloud-auth-iam-and-discovery.md`\n\n## Context\nMap ARM `listClusterUserCredential` kubeconfig `exec` (kubelogin) to `azidentity` token credentials in-process; never call admin credentials endpoint or spawn `az`/`kubelogin`.\n\n## Scope\n- Add `azcore`, `azidentity`, pinned `armcontainerservice` (resolved via `go get` stable major — record version in PR) with zero WAM/CGO paths (`CGO_ENABLED=0` matrix).\n- TokenCredential factory: ManagedIdentity, WorkloadIdentity, ClientSecret (secret ref only), local-dev DefaultAzureCredential.\n- Fetch user credentials via `ListClusterUserCredential` only (test asserts zero admin credential calls); parse kubeconfig in memory; reject `proxy-url` and `insecure-skip-tls-verify`.\n- Map `kubelogin` exec (command basename must be `kubelogin`): `managedidentity`/`workloadidentity`/`spn` -> matching `azidentity` credential and `<server-id>/.default` scope from `--server-id` arg (fallback constant only with cited kubelogin source reference); `azurecli`/`devicecode` -> non-retryable server-mode unsupported error with clear guidance (zero `os/exec`). Embedded cert kubeconfig -> `CertData`/`KeyData` in memory with elevated-permission warning.\n- Bearer `WrapTransport` calling cached `cred.GetToken` before `configureREST`; Entra error code friendly messages (`AADSTS700016`/`7000215`/`7000222`) with no tokens.\n\n## Acceptance criteria\n- Fake ARM test asserts `listClusterAdminCredential` never requested.\n- Kubelogin `azurecli` mode returns clean server-mode error without executing any process; `proxy-url` and `insecure-skip-tls-verify` rejected.\n- `CGO_ENABLED=0` cross-compiles on all release OS/arch targets.\n\n## Required tests\n- Exec mapping table tests on real-shaped AKS kubeconfig YAML fixtures.\n- Token HTTP stub test verifying Bearer header and TLS verification.\n- Cross-compile checks.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F3-02",
+      "title": "[F3-02] Implement Azure ARG+ARM discovery, AKS CloudState and diagnostic settings collector",
+      "epic": "F3",
+      "milestone": "M2",
+      "labels": [
+        "backend",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F3-01"
+      ],
+      "standards": [
+        "02-cloud-auth-iam-and-discovery.md",
+        "10-vendor-research-native-cloud-posture.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F3-02 -->\n**Epic:** F3 | **Story points (relative):** 13 | **Depends on (keys):** F3-01\n**Standards (read before coding):** `02-cloud-auth-iam-and-discovery.md`, `10-vendor-research-native-cloud-posture.md`\n\n## Context\nScale Azure discovery with ARG (or ARM fallback) and record audit categories accurately (`kube-audit` vs `kube-audit-admin`).\n\n## Scope\n- ARG KQL query from `02` §4.4 across explicit subscription IDs (`$skipToken` loop, 429 `Retry-After` handling) + ARM `ListBySubscription` fallback.\n- Diagnostic settings read (`Microsoft.Insights/diagnosticSettings`): enabled `kube-audit`/`kube-audit-admin` flags, destination mode (`AKSAudit`/`AKSAuditAdmin` vs `AzureDiagnostics`), Event Hub destination bool, `AuditReadEventsIncluded` bool.\n- Normalize `ManagedCluster` properties per `02` §4.5 (compile-verify pinned `armcontainerservice` struct fields; document field paths; AKS Automatic platform detection documented); sorted `AuthorizedIPRanges`; `Platform` `aks` vs `aks-automatic`.\n- Custom role `dataActions` generator from live `Microsoft.ContainerService` operations catalog (`/read` entries matching our resources only).\n- Rate limiter respecting 429/`Retry-After` and ARM remaining-reads headers.\n\n## Acceptance criteria\n- Only `kube-audit-admin` enabled -> `AuditReadEventsIncluded == false` recorded while audit export present; zero diagnostic settings -> audit rule fails.\n- ARG `$skipToken` pages combined without duplicates (keyed by lowercased ARM `id`); 429 with `Retry-After: 2` sleeps >=2s on fake clock.\n- `dataActions` generator emits only strings present in recorded operations fixture and reports missing resources explicitly.\n\n## Required tests\n- Recorded ARM/ARG/diagnostic-settings/operations fixture tests.\n- 429 and pagination retry tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F3-03",
+      "title": "[F3-03] Implement KSCAN-AKS-* rule pack and KSCAN-K08-005 Entra label mismatch rule",
+      "epic": "F3",
+      "milestone": "M2",
+      "labels": [
+        "rules",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F3-02"
+      ],
+      "standards": [
+        "04-cloud-rules-and-compliance-standards.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F3-03 -->\n**Epic:** F3 | **Story points (relative):** 13 | **Depends on (keys):** F3-02\n**Standards (read before coding):** `04-cloud-rules-and-compliance-standards.md`\n\n## Context\nDeterministic AKS rules plus pure-K8s check for the AKS Workload Identity pod label requirement.\n\n## Scope\n- Create `internal/rules/builtin/aks/` with IDs `101, 103, 104, 105, 106, 201, 202, 204, 205, 301, 302, 401, 402, 501, 502, 503, 504, 505, 601` — do NOT create or ever reuse `102` or `203`.\n- Follow `04` §7 conditions/severities/OWASP mappings (`106` NetworkPolicy considering Cilium dataplane, `301` conditional rotation Checked=1 with clear description, `302` Checked=0 when param off, `401` Medium K10 audit export check, `402` Medium K04 Azure Policy addon, `505` Info image cleaner, `601` DomainCloud governance tags).\n- Add `KSCAN-K08-005` in `internal/rules/builtin/k08` (Medium primary K08, Related K01): SA `azure.workload.identity/client-id` non-empty AND pod template missing label `azure.workload.identity/use: \"true\"` -> one finding on workload `ResourceReference` with stable `Evidence.Field` and non-empty `Message`.\n\n## Acceptance criteria\n- Every rule passes `04` §10 8-case matrix; zero rule with ID `KSCAN-AKS-102` or `KSCAN-AKS-203` exists in catalog.\n- `K08-005` emits zero when label present, one Medium K08 finding on Deployment `ResourceReference` when label missing and SA annotation present; zero when SA annotation absent.\n- Cilium dataplane cluster with empty `networkPolicy` addon string passes `106`.\n\n## Required tests\n- Rule table tests + K08 tests + catalog count/ID assertions.\n- `history` key stability tests on AKS ARM ID lowercasing.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F3-04",
+      "title": "[F3-04] Embed Azure role JSON and kubelogin/RBAC onboarding templates with catalog validation",
+      "epic": "F3",
+      "milestone": "M2",
+      "labels": [
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 3,
+      "depends_on": [
+        "F3-02"
+      ],
+      "standards": [
+        "appendix-iam-and-rbac-manifests.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F3-04 -->\n**Epic:** F3 | **Story points (relative):** 3 | **Depends on (keys):** F3-02\n**Standards (read before coding):** `appendix-iam-and-rbac-manifests.md`\n\n## Context\nAzure onboarding templates must branch on `enableAzureRbac` and use safe `--assignee-object-id` commands without Graph lookup needs.\n\n## Scope\n- Embed base Azure custom role JSON (`Actions` with `managedClusters/read`, `listClusterUserCredential/action`, `diagnosticSettings/read`, admin credential in `NotActions`) with `DataActions` populated by F3-02 generator.\n- Render `az role assignment create --assignee-object-id ... --assignee-principal-type ...` shell-quoted commands and K8s `ClusterRoleBinding` instructions (Entra group GUID subject) for `enableAzureRbac == false` clusters.\n- Validate Entra group object IDs as GUIDs in wizard input validation.\n\n## Acceptance criteria\n- Generated custom role JSON never grants admin credential action and `DataActions` validated against operations fixture.\n- For `enableAzureRbac == false` template output recommends K8s ClusterRoleBinding rather than claiming Azure dataActions apply.\n\n## Required tests\n- Template JSON and shell-quote tests.\n- GUID validation tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F4-01",
+      "title": "[F4-01] Add Cloud REST API v1 routes, browser routes, permissions, OpenAPI and YAML config support",
+      "epic": "F4",
+      "milestone": "M2",
+      "labels": [
+        "backend",
+        "ui",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F0-06"
+      ],
+      "standards": [
+        "05-data-model-api-and-orchestration.md",
+        "03-permissions-secrets-and-ssrf-security.md",
+        "11-uiux-information-architecture.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F4-01 -->\n**Epic:** F4 | **Story points (relative):** 13 | **Depends on (keys):** F0-06\n**Standards (read before coding):** `05-data-model-api-and-orchestration.md`, `03-permissions-secrets-and-ssrf-security.md`, `11-uiux-information-architecture.md`\n\n## Context\nServer endpoints for cloud accounts, credentials, discovery/preflight jobs, enrollment and scanning — plus CLI/YAML config support.\n\n## Scope\n- Add `cloudRoutes` slice in `internal/web/api_cloud.go` appended to `routeTable()` matching `05` §2.1 methods/patterns/permissions/action strings; browser routes under `/clouds...` (no root `/clouds/{id}` wildcard collision).\n- Handlers with `MaxBytesReader` 64 KiB, `DisallowUnknownFields` + trailing EOF check, `visit.known` query param checks, `pageSize()`/`numberCursor()`, `list{Data, Next}` envelope, `409` on `ErrConflict`/`ErrBusy`, async `cloud_jobs` returning `202` + `Location`, `Idempotency-Key` support.\n- `managed_by == 'yaml'` accounts read-only via API/UI (409 on write); `draft = 1` rows hidden from default lists and restricted to `created_by` owner; draft cleanup after 7 days (cascades `cloud_secrets`).\n- Update `internal/web/openapi.json` in same commit (parity test green); register routes in `access_test.go` and `writes_test.go`.\n- Additive `/status.json` fields (`phase`, tiny counters — O(1) in-memory snapshot only; test proves zero SQL queries on `/status.json`).\n- `--config` YAML `cloudAccounts` + `clusterEntry` `cloudAccount`/`cloudCluster`/`cloudNativeID` with `KnownFields(true)` and mutual-exclusion check with `kubeconfig`/`context`; YAML accounts synced to store with `managed_by='yaml'`, enrolled targets created with stable `target_name` and no duplicates on restart; new serve flags wired to options.\n\n## Acceptance criteria\n- Viewer can GET masked cloud APIs but gets 403 on POST/PUT/DELETE; analyst with unscoped `Scan` can trigger scan on enrolled cluster but gets 403 on account create; `auth.Administer` required for credentials.\n- YAML config `cloudAccount` + `kubeconfig` on same cluster returns config error; restarting server with YAML cloud target produces single `clusterTarget` and UI/API rejects editing YAML-managed account (409).\n- OpenAPI parity, `access_test.go` and `writes_test.go` pass; `/status.json` zero-SQL test passes.\n\n## Required tests\n- API CRUD/permissions/limits/unknown-param/conflict tests.\n- OpenAPI parity and access/writes suites.\n- YAML parse & duplicate-enrollment restart tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F4-02",
+      "title": "[F4-02] Build 7-step server-rendered onboarding wizard and GET-probe preflight UI (works without JS)",
+      "epic": "F4",
+      "milestone": "M2",
+      "labels": [
+        "ui",
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F4-01",
+        "F0-07"
+      ],
+      "standards": [
+        "11-uiux-information-architecture.md",
+        "03-permissions-secrets-and-ssrf-security.md",
+        "appendix-iam-and-rbac-manifests.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F4-02 -->\n**Epic:** F4 | **Story points (relative):** 13 | **Depends on (keys):** F4-01, F0-07\n**Standards (read before coding):** `11-uiux-information-architecture.md`, `03-permissions-secrets-and-ssrf-security.md`, `appendix-iam-and-rbac-manifests.md`\n\n## Context\nGuided onboarding across 3 clouds with real `GET` preflight probes and draft secret hygiene.\n\n## Scope\n- 7 wizard steps with PRG `303` flow and CSRF forms (`?step=` navigation respecting unlocked steps) per `11` §5 (Step 4 probes `GET ...?limit=1` only — never `SelfSubjectAccessReview` POST and never any `/secrets` path).\n- Preflight per-namespace probe matrix (concurrency <=8, timeout-bounded) + cloud API read probes; green/amber/red structured banners listing exact failing resource kinds and downloadable RBAC fix snippets; amber partial continues with `AllowPartial` recorded, red core auth failure blocks.\n- Namespace default includes `kube-system` with amber warning if excluded; image scanning opt-in default off; schedule validation via `internal/schedule` parser + timezone `LoadLocation` preview + deterministic minute stagger on default presets stored as real cron; block schedules outliving static non-refreshing tokens.\n- Draft rows `draft=1, enabled=0` with `created_by` ownership check on URLs; typed secrets POSTed immediately to encrypted `cloud_secrets` storage and inputs always re-render `value=\"\"`; `Cache-Control: no-store` on all `/clouds` pages; final submit carries `Idempotency-Key`.\n- Provisioning snippets rendered from F1-04/F2-04/F3-04 embedded templates in selectable `<pre><code>` blocks with progressive-enhancement copy buttons.\n\n## Acceptance criteria\n- With JS disabled, sequential GET/POST form submissions complete onboarding and land on cluster detail `303` redirect without creating duplicates on refresh.\n- Given preflight 403 on roles/clusterroles, amber banner states K02 will be `Not assessed`; given recorder on fake K8s server, zero requests to `/secrets` and zero non-`GET`/`HEAD` methods recorded.\n- User B opening user A draft URL gets 403/404 and cannot read A draft config; failed form POST re-renders password fields with `value=\"\"`.\n\n## Required tests\n- Full 7-step HTTP flow test with `ask` helper and CSRF tokens.\n- Preflight probe HTTP recorder tests.\n- Cross-user draft and `value=\"\"` assertions.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F4-04",
+      "title": "[F4-04] Implement deterministic Go SVG graph and chart renderers with table twins and keyboard support",
+      "epic": "F4",
+      "milestone": "M2",
+      "labels": [
+        "visualization",
+        "ui",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F0-07"
+      ],
+      "standards": [
+        "12-visualization-and-graphs.md",
+        "14-accessibility-performance-and-testing.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F4-04 -->\n**Epic:** F4 | **Story points (relative):** 13 | **Depends on (keys):** F0-07\n**Standards (read before coding):** `12-visualization-and-graphs.md`, `14-accessibility-performance-and-testing.md`\n\n## Context\nServer-rendered pure-Go SVG charts/graphs under strict CSP, class-colored, with `.widget-table` truth and semantic HTML fallbacks.\n\n## Scope\n- Add pure Go renderers in `internal/chart` per `12` §4–§8 (`barPath` 4px rounded tip/square base, `contrastInk`, `AttackPathDAG` 7-stage collapse + 5 edge legend + unique marker IDs, `RBACLanes` with namespace bands and `(roleRef, scopeNamespace)` permission instances sourced from `internal/rbac` effective view model, `BulletList` nil-`–` vs 0% distinction, `StateBar` 2px gaps and `contrastInk`, `VulnScatter` fixed 0–1/0–10 domains, <=3 all-pairs series colors, KEV ring, `r=12` `.hit` targets + `data-cx/cy` and density-bin toggle, heatmap matrix using `.heat-1..9` and `heat-na`/`heat-void` cells with legend).\n- Inline icon geometry from Go map verified against `icons.svg` by test so exported standalone SVG needs zero external `<use>`; zero `style=` strings anywhere; companion `.widget-table` / `<ol>` / edge `<table>` twins rendered for every chart.\n- Extend `static/charts.js` (vanilla JS, `textContent` only) for non-time bar/scatter keyboard cursor from `.widget-table` rows (`ArrowLeft/Right`/`Up/Down`, `Home/End`, `Escape`, safe internal `data-href` Enter), nearest-point scatter hover (`rAF`-throttled), and HTML `[data-node]` focus/hover toggling `.highlight` class on matching SVG nodes.\n- Fix `templates/paths.html` `.path-flow` accessibility bug: replace `<div class=\"path-flow\" role=\"img\">` with `<ol class=\"path-flow\">` + `<li class=\"path-node\">` (`aria-hidden` arrows) and update CSS selectors preserving visual layout.\n\n## Acceptance criteria\n- All `12` §11 unit tests pass: entity color stability on filter, narrow segment labels omitted inside & present in table/legend, standalone SVG has no `style=`/external `<use>`/duplicate IDs across concatenated SVGs, 10x shuffled input byte-identical SVG, SVG values equal `.widget-table` values parsed via `x/net/html`.\n- RBACLanes test proves namespace `dev` RoleBinding to ClusterRole creates `dev`-scoped permission instance and never merges with cluster-wide permission card.\n- `paths.html` render test confirms zero `role=\"img\"` on `.path-flow` and `<li>` count equals step count.\n\n## Required tests\n- Geometry, escaping (`<script>` in labels) and determinism tests.\n- DOM size budget tests (<2,000 SVG elements at caps).\n- Existing `chart`/`web` tests updated and green.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F4-03",
+      "title": "[F4-03] Implement /clouds pages, cluster detail tabs, finding drawer and compliance what-if extensions",
+      "epic": "F4",
+      "milestone": "M2",
+      "labels": [
+        "ui",
+        "accessibility",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F4-01",
+        "F4-02",
+        "F4-04"
+      ],
+      "standards": [
+        "11-uiux-information-architecture.md",
+        "12-visualization-and-graphs.md",
+        "14-accessibility-performance-and-testing.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F4-03 -->\n**Epic:** F4 | **Story points (relative):** 13 | **Depends on (keys):** F4-01, F4-02, F4-04\n**Standards (read before coding):** `11-uiux-information-architecture.md`, `12-visualization-and-graphs.md`, `14-accessibility-performance-and-testing.md`\n\n## Context\nComplete user-facing multi-cloud pages with honest coverage and existing KubeHunt interaction conventions.\n\n## Scope\n- Sidebar `Cloud` nav group and topbar `<optgroup>` provider grouping without cookie format change (`11` §1.1).\n- `/clouds` overview (`11` §3): one filter row above everything with visible Apply button, 4 stat tiles (neutral value ink + `sev-*` icons, screen-reader delta words), heatmap & severity bar from F4-04, Incomplete banner, paginated table (`<=50` rows/page, batched `IN` aggregates — no N+1) with 5 last-scan states and `thin`/`Coverage%` cells, 3 distinct empty states.\n- `/clouds/accounts` & detail (masked credential badges, `Managed by --config` state, preflight result history, type-name-confirm delete); `/clouds/clusters/{id}` header chips & 7 tabs per `11` §7 (reuse existing compliance section partials on Posture and findings partial on Findings; External evidence reads `cloud_evidence` with source freshness & `native_rule_id` corroboration links).\n- Finding drawer extensions (`11` §8): Cloud context `<dl>` (`overflow-wrap: anywhere` on long ARNs), Policy parameters `<details>`, Evidence Overview/Table/JSON `<details>` blocks, inline filter-for-value links, corroboration box; remediation `<details open>` recommended + other `<details>` cards per `11` §10 with GitOps detection (Argo/Flux precedence over Helm label) and kubectl amber self-heal warning + owner controller targeting.\n- Compliance `Potential score increase` column (compute by `tally` copy flip), what-if via `?simulate=` GET params on `failed` controls only recomputing `tally.score()` (never sum row deltas), `Incomplete assessment` banner below 95% or critical `not_assessed` (keep `thin` <50%), 5-bucket counts, and `Restricted` label (never 0%) for cross-scope data user cannot access.\n\n## Acceptance criteria\n- With JS disabled every page, tab and filter link/form works and bookmark URL reproduces filters/drawer (`?q=...&open=...`).\n- Given simulated what-if URL, page shows simulated banner, DB scores unchanged, and export is disabled or watermarked `SIMULATED PROJECTION`; combined critical what-if equals direct `tally.score()` recompute (not sum of individual deltas).\n- `TestCloudPagesAreFastWithALargeHistory` passes (30k findings, 40 cloud clusters -> <=500ms pages, <=1s dashboard in non-short non-race run).\n\n## Required tests\n- Template/handler tests for 3 empty states, 5 scan states, tabs, GitOps label precedence, `Restricted` states.\n- What-if math tests and simulation export guard tests.\n- Speed test with batched `IN` query assertion.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F4-05",
+      "title": "[F4-05] Add ready-made cloud dashboard board and hierarchy inventory views",
+      "epic": "F4",
+      "milestone": "M2",
+      "labels": [
+        "visualization",
+        "ui",
+        "cloud-scan"
+      ],
+      "story_points": 5,
+      "depends_on": [
+        "F4-01",
+        "F4-04"
+      ],
+      "standards": [
+        "12-visualization-and-graphs.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F4-05 -->\n**Epic:** F4 | **Story points (relative):** 5 | **Depends on (keys):** F4-01, F4-04\n**Standards (read before coding):** `12-visualization-and-graphs.md`\n\n## Context\nGive users a built-in cloud dashboard on the existing 12-column grid system and hierarchy views that scale to large pod counts.\n\n## Scope\n- Add `internal/dashboard/ready/cloud.json` matching `internal/dashboard/definition.go` exact JSON schema (read struct first) with widget layout from `12` §9 using existing widget types.\n- Map blank `category` breakdown values to display label `Non-OWASP` (never blank bar label); magnitude bars in new cloud toplists use single hue `color-1` without rank-recoloring.\n- Hierarchy drilldown: L0 cluster cards default with optional `Treemap` toggle (`chart.Treemap` neutral card fill + severity accent stripe so text stays `--c-text` high contrast, label fit check before printing inside tiles) and paginated namespace tree table on cluster detail.\n\n## Acceptance criteria\n- `cloud.json` parses and renders in `internal/dashboard` tests; existing 6 built-in boards' tests pass unchanged.\n- Board render completes within 1s on fixture of 30k findings; narrow treemap tiles omit inside labels while `.widget-table` lists every tile.\n- Blank `category` group renders as `Non-OWASP` not empty label.\n\n## Required tests\n- Dashboard render and JSON schema tests.\n- Treemap label-fit & hierarchy pagination tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F4-06",
+      "title": "[F4-06] Enforce scoped-user cloud visibility, Restricted states and safe account deletion",
+      "epic": "F4",
+      "milestone": "M2",
+      "labels": [
+        "security",
+        "backend",
+        "ui",
+        "cloud-scan"
+      ],
+      "story_points": 5,
+      "depends_on": [
+        "F4-01"
+      ],
+      "standards": [
+        "03-permissions-secrets-and-ssrf-security.md",
+        "14-accessibility-performance-and-testing.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F4-06 -->\n**Epic:** F4 | **Story points (relative):** 5 | **Depends on (keys):** F4-01\n**Standards (read before coding):** `03-permissions-secrets-and-ssrf-security.md`, `14-accessibility-performance-and-testing.md`\n\n## Context\nPrevent cross-team leakage of cluster-wide IAM/VPC findings to namespace-scoped users and prevent mass ticket resolution on account removal.\n\n## Scope\n- Filter cloud findings/endpoints for namespace-scoped bindings so they cannot read `Namespace == \"\"` cluster IAM/network findings outside scope; cross-scope aggregates follow existing `needsEverything()` pattern or show `Restricted` (`status-restricted` lock icon + text, never `0`/`0%`).\n- Account deletion refuses with HTTP 409 while child cluster scan running; after deletion detaches links keeping `findings`/`scans` history and open finding states untouched while removing secrets and encrypted staging rows; audit event records deletion without secret values.\n- Scan buttons only offered when caller holds unscoped `auth.Scan` (and server enforces permission regardless of UI).\n\n## Acceptance criteria\n- Given namespace-only bound user, cloud list/detail/API responses contain zero out-of-scope namespace findings and zero cluster-wide IAM findings/role ARNs from outside scope.\n- Given running scan, delete returns 409; given completed scans, delete succeeds and historical open findings remain open with zero resolution ticket events.\n\n## Required tests\n- Scoped-binding HTTP tests on all cloud routes.\n- Mid-scan delete 409 and history-preservation tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F4-07",
+      "title": "[F4-07] Ship legal/trademark notices, third-party notices packaging and visual/accessibility verification",
+      "epic": "F4",
+      "milestone": "M2",
+      "labels": [
+        "ui",
+        "accessibility",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [
+        "F4-02",
+        "F4-03",
+        "F4-05",
+        "F4-06",
+        "F0-07"
+      ],
+      "standards": [
+        "13-icons-and-branding.md",
+        "14-accessibility-performance-and-testing.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F4-07 -->\n**Epic:** F4 | **Story points (relative):** 8 | **Depends on (keys):** F4-02, F4-03, F4-05, F4-06, F0-07\n**Standards (read before coding):** `13-icons-and-branding.md`, `14-accessibility-performance-and-testing.md`\n\n## Context\nLegal compliance (CIS/OWASP/LF/Microsoft/AWS) and WCAG 2.2 AA visual polish verified on rendered pages before M2 closes.\n\n## Scope\n- Add `GET /settings/about` (`auth.View`) linked from sidebar footer and report footers with `13` §9 Trademarks block (verify ®/™ once on current CIS Trademark List — test forbids `(or CIS` style alternatives); `THIRD_PARTY_NOTICES.md` containing Apache-2.0 Kubernetes icon license + MITRE license + CIS/OWASP notices.\n- Update `scripts/build-release.sh` (and `.github/workflows/release.yml` if needed after reading) so archives include `THIRD_PARTY_NOTICES.md` alongside binary and matching `SHA256SUMS` and provenance attestation steps stay valid.\n- Contextual disclaimers on pages and exports: CIS verbatim non-affiliation string (substituting Title) near title/footer on CIS pages and CIS HTML/CSV/PDF exports + existing official-audit disclaimer; OWASP verbatim non-endorsement disclaimer on OWASP pages/exports; non-CIS frameworks do not display CIS disclaimer (unit tests both positive and negative).\n- Extend `TestBrowserFixture` with rich multi-cloud fixture (EKS standard + Auto Mode + IAM-denied partial, GKE Standard + Autopilot, AKS + AKS Automatic + `kube-audit-admin` only, long ARNs, >12-hop attack path, stale external evidence).\n- Capture real browser screenshots in light & dark at 1440px and 375px for `/clouds`, `/clouds/accounts`, `/clouds/onboard`, `/clouds/clusters/{id}`, `/compliance` CIS view and finding drawer; save to `.github/screenshots/` per repo convention (`clouds-light.png` etc.); inspect them visually and fix overlaps/clipping/contrast/overflow then re-capture.\n- WCAG checks: keyboard tab order & drawer focus return, reduced motion & forced colors rules, no `role=application`, no focusable descendants in `role=img`, 16px `sev-*` icons with text labels.\n\n## Acceptance criteria\n- Disclaimer positive & negative tests on pages and export outputs pass; `THIRD_PARTY_NOTICES.md` present in built release archive and checksummed.\n- All required screenshot files present in `.github/screenshots/` and visually inspected (document checks in PR body).\n- Full `go test ./...`, `go test -race ./...` and non-short perf tests green.\n\n## Required tests\n- Disclaimer tests.\n- Theme token block parity test across all 3 CSS scopes.\n- ARIA structure tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F5-01",
+      "title": "[F5-01] Build CIS EKS/GKE/AKS frameworks with multi-tag applicability and audited Rules/Partial/Note mappings",
+      "epic": "F5",
+      "milestone": "M3",
+      "labels": [
+        "rules",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F1-03",
+        "F2-03",
+        "F3-03"
+      ],
+      "standards": [
+        "04-cloud-rules-and-compliance-standards.md",
+        "09-vendor-research-devsecops-and-opensource.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F5-01 -->\n**Epic:** F5 | **Story points (relative):** 13 | **Depends on (keys):** F1-03, F2-03, F3-03\n**Standards (read before coding):** `04-cloud-rules-and-compliance-standards.md`, `09-vendor-research-devsecops-and-opensource.md`\n\n## Context\nPer-distribution CIS benchmarks scored honestly without mixing section numbering schemes or penalizing Autopilot/Auto Mode managed surfaces.\n\n## Scope\n- Add `Platforms`/`NotPlatforms` on `Control` and `Platforms` on `Framework`; `SelectForCluster(frameworks, kubeVersion, effectivePlatforms)` keeping old `Select` wrapper; `EffectivePlatforms` multi-tag matcher (`eks`+`eks-automode`, `gke`+`gke-autopilot`, `aks`+`aks-automatic`); `not_applicable` excluded from score AND `Coverage` denominator (update coverage computation and test).\n- Family precedence so distro CIS framework (`cis-eks` etc.) is selected for matching platform over generic `cis` (same family selection logic documented and unit-tested; existing `Select` callers updated safely).\n- Create `cis-eks.json`, `cis-gke.json`, `cis-aks.json` with `version` matching exact verified control ID source (`04` §8.1 integrity rule: never label kube-bench 1.8.0 IDs as CIS 2.1.0 — report to user if portal-only 2.1.0 IDs unavailable and use honestly labeled version for verified profile IDs); fill `cis.json` `version` to verified version of its IDs or stop and report unverified IDs to user rather than guessing.\n- Original short paraphrased titles only (no verbatim CIS prose/audit steps copied); official CIS `URL`; `Rules` only full-condition rules; narrower rules in `Partial` + `Note`; node filesystem checks as `Note` manual controls with kube-bench guidance (explicit `--exit-code 1` and explicit profile version, single-node Job sample note); `Component: false` on cloud API rules; never `KSCAN-K08-001` in `Rules`; GKE audit sink check as `Note` manual control.\n\n## Acceptance criteria\n- Given Autopilot cluster, `NotPlatforms: [gke-autopilot]` controls evaluate to `not_applicable` and are excluded from both score and Coverage denominators.\n- Given EKS cluster, framework family selection returns `cis-eks` once (not both generic `cis` and `cis-eks` double-counted in same family).\n- All `Rules`/`Partial` rule IDs exist in `catalog.Rules()`; zero `Rules` reference `KSCAN-K08-001`; all new `version` fields non-empty.\n- Non-cloud golden compliance `Score` and `WithExceptions` unchanged from pre-change tests.\n\n## Required tests\n- Framework strict JSON decode, unique ID and rule-existence tests.\n- Multi-tag applicability and Coverage denominator tests.\n- Golden `tally.score()` regression tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F5-02",
+      "title": "[F5-02] Implement external evidence importers (Security Hub, SCC, Defender, EKS Insights, kube-bench JSON)",
+      "epic": "F5",
+      "milestone": "M3",
+      "labels": [
+        "backend",
+        "integrations",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F3-02",
+        "F4-01"
+      ],
+      "standards": [
+        "10-vendor-research-native-cloud-posture.md",
+        "09-vendor-research-devsecops-and-opensource.md",
+        "05-data-model-api-and-orchestration.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F5-02 -->\n**Epic:** F5 | **Story points (relative):** 13 | **Depends on (keys):** F3-02, F4-01\n**Standards (read before coding):** `10-vendor-research-native-cloud-posture.md`, `09-vendor-research-devsecops-and-opensource.md`, `05-data-model-api-and-orchestration.md`\n\n## Context\nBring native cloud scanner results into a separate `cloud_evidence` table with corroboration links and zero severity double-counting.\n\n## Scope\n- Common async `EvidenceImporter` runner post-scan or manual button — importer failure never fails main native scan (record last import status & message).\n- AWS Security Hub `GetFindings` (optional IAM statement documented off default): map `Severity.Label` and `Compliance.Status` (`PASSED` external pass badge only, `FAILED`/`WARNING` active, `NOT_AVAILABLE` never pass, `SUPPRESSED` suppressed state); record `origin_generator` from `GeneratorId` and skip findings generated by KubeHunt itself (self-import loop guard).\n- GCP SCC findings (`securitycenter/v2`): verified canonical filter or client-side verification on source display name `GKE Security Posture` and `state`/`mute` fields; classes `MISCONFIGURATION`/`VULNERABILITY`/`THREAT`; tolerate missing `cve` field on bulletins; `eventTime` -> `observed_at`; record queried location scope.\n- Defender assessments via ARG (`microsoft.security/assessments`) optional toggle (`Unhealthy`/`Healthy`/`NotApplicable` — `Healthy` never native pass); optional external `Microsoft Secure Score` displayed only under that explicit label.\n- EKS Insights importer (`observed_at` = AWS last refresh time, staleness badges when >24h refresh expected; UI notes CA_ROTATION node-type exclusions, rollback 7-day window and CRD non-detection).\n- kube-bench JSON upload (CSRF POST, <=50 MiB `MaxBytesReader`): tolerant decode of `{\"Controls\":...}` and `--nototals` roots, `test_number`, capital `AuditConfig` optional, `type: manual`/`scored:false` `WARN` -> manual/info review never failure, `FAIL` -> active evidence, `PASS` -> external pass only; user-confirmed `profile_version` required in form; `sample_scope` `single-node sample` tag.\n- Populate `native_rule_id` curated mapping table for UI corroboration links; feed active external failures ONLY into `Control.Partial` evaluation (never `Rules`) via clean read-only adapter in compliance.\n\n## Acceptance criteria\n- External evidence never creates rows in `findings` and never changes native severity KPIs; external `PASS` never makes any `Control` pass (even if external scanner reported `PASSED`).\n- Self-generator ASFF rows skipped by Security Hub importer; kube-bench `WARN` manual rows never counted as failures; bulletin without `cve` processed without panic; oversized upload rejected before allocation.\n\n## Required tests\n- Fixture JSON tests for each importer incl edge fields (`NOT_AVAILABLE`, missing `cve`, `AuditConfig`, `--nototals`).\n- Compliance `Partial`-only integration test.\n- Importer failure isolation test proving native scan unaffected.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F5-03",
+      "title": "[F5-03] Bridge cloud IAM identities into attack graph and deterministic cross-cloud attack paths",
+      "epic": "F5",
+      "milestone": "M3",
+      "labels": [
+        "backend",
+        "rules",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [
+        "F1-03",
+        "F3-03"
+      ],
+      "standards": [
+        "08-vendor-research-cnapp-leaders.md",
+        "11-uiux-information-architecture.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F5-03 -->\n**Epic:** F5 | **Story points (relative):** 8 | **Depends on (keys):** F1-03, F3-03\n**Standards (read before coding):** `08-vendor-research-cnapp-leaders.md`, `11-uiux-information-architecture.md`\n\n## Context\nConnect K8s RBAC/workload reachability to cloud IAM roles (incl. EKS Pod Identity, not just IRSA annotations) inside KubeHunt's existing typed attack graph.\n\n## Scope\n- Read `internal/graph/model`, `build`, `correlate` and `history` `pathNode` first and follow exact relationship naming and deterministic ID conventions.\n- Add Cloud IAM identity nodes keyed by canonical identity ARN/email/client ID scoped by account/project and edges from K8s `ServiceAccount` nodes for IRSA annotations, EKS Pod Identity associations from EKS API (works without SA annotation!), GKE WI and Entra WI mappings, with trust scope attributes.\n- Add bounded cloud permission-capability nodes (wildcard/admin escalation capability buckets — not thousands of per-action nodes) and known cloud target nodes matched by exact canonical ARN in policy `Resource`; ensure `AttackPathNode` `Resource` or `Attributes` yield deterministic `pathNode` strings (no UUIDs/timestamps).\n- Correlate cross-cloud attack paths deterministically from `ClusterState` graph (zero cloud API calls during correlation); add pure-English deterministic summary template data (no LLM).\n\n## Acceptance criteria\n- Given SA with EKS Pod Identity role association and no `role-arn` annotation, graph contains SA->IAMRole `pod-identity` edge and cross-cloud path correlation finds eligible escalation path when IAM policy wildcard condition true, and emits none when trust condition scopes `sub` strictly and policy narrow.\n- Shuffling input slices 10 times produces byte-identical graph IDs, path step lists and `history.PathIDs`.\n\n## Required tests\n- Graph node/edge builder tests and path determinism tests.\n- End-to-end `app.Scanner` cross-cloud attack path test with `CloudState` fixtures.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F5-04",
+      "title": "[F5-04] Harden OCSF (2003 cloud context, 2004 profile) and SARIF 2.1.0 exports for cloud findings",
+      "epic": "F5",
+      "milestone": "M3",
+      "labels": [
+        "integrations",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [
+        "F5-01"
+      ],
+      "standards": [
+        "06-remediation-export-and-siem-standards.md",
+        "07-vendor-research-datadog-splunk.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F5-04 -->\n**Epic:** F5 | **Story points (relative):** 8 | **Depends on (keys):** F5-01\n**Standards (read before coding):** `06-remediation-export-and-siem-standards.md`, `07-vendor-research-datadog-splunk.md`\n\n## Context\nSplunk's official OCSF-CIM add-on doesn't map 2003 to CIM Alerts — provide idiomatic 2003 default plus schema-validated 2004 profile and clean cloud context.\n\n## Scope\n- Add additive `cloud_*` fields on `connect.Record` populated in `service.record` from `store.Finding` columns and `Payload` (never rename existing JSON keys).\n- In `ocsf.go` add `unmapped.kubehunt.compliance` (framework names with versions + control strings from static index) and `unmapped.kubehunt.cloud` (`provider`, `platform`, `native_resource_id`, `resource_label`, `region`, `scope_id`, `scope_name`, non-secret `parameters`); `resources[]` uses canonical native `uid` and short label on pure cloud findings with cloud `labels`, and keeps `ClusterID/Object` `uid` on namespaced K8s findings while appending cloud `labels`; verify every key exists in snapshot `resource_details` attributes.\n- Add `ocsf_profile` connection config (`\"compliance\"` default -> unchanged 2003/2002; `\"detection\"` -> posture findings emitted by `detectionOCSF` as class `2004`, `vulnerabilities` findings stay `2002`): `detectionOCSF` includes ONLY keys allowed in `2004` 25-attribute map (NO `compliance` object — goes to `unmapped.kubehunt.compliance`), `class_uid: 2004`, `class_name: \"Detection Finding\"`, `type_uid: 2004*100 + activity_id`, `type_name: \"Detection Finding: ...\"` and passes existing `schema.check` (snapshot already has class `2004`).\n- Optionally emit `cvss.overall_score` (`= base_score`), `finding_info.product_uid`, and `cloud` profile attributes ONLY after extending `testdata/ocsf-1.10.0.json` by resolving those objects from upstream `ocsf/ocsf-schema` (Apache-2.0) and documenting additions in `testdata/README.md` — never hand-write schema entries. Never use class `2001`. Never export `cloud_evidence` rows in findings stream.\n- SARIF: emit `logicalLocations` outer-to-inner and `properties` bag (`provider`, `cloudAccount`, `region`, `cloudResourceId`, `category` when non-empty, `riskScore`) with NO fake `.yaml` `physicalLocation` URIs on cloud findings; add official SARIF 2.1.0 JSON schema to `testdata` (license/source noted) and schema validation test using same validator approach as `internal/sbom` (avoid new heavy dependency).\n\n## Acceptance criteria\n- Every emitted event in both `compliance` and `detection` profiles passes `ocsf_test.go` strict schema checker (incl `type_uid == class_uid*100 + activity_id` and valid `compliance`/`resource_details`/`cvss` keys).\n- Existing `ocsf` tests with default config pass unchanged; SARIF validates against official 2.1.0 schema and has zero fake `.yaml` physical locations for cloud findings.\n\n## Required tests\n- OCSF matrix state tests (open/close/muted/reopened, DomainCloud empty `Category`).\n- SARIF schema validation and permutation fingerprint stability tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F5-05",
+      "title": "[F5-05] Add Splunk cloud downloads and non-churn / verify-before-close ticket sync",
+      "epic": "F5",
+      "milestone": "M3",
+      "labels": [
+        "integrations",
+        "backend",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [
+        "F5-04"
+      ],
+      "standards": [
+        "06-remediation-export-and-siem-standards.md",
+        "08-vendor-research-cnapp-leaders.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F5-05 -->\n**Epic:** F5 | **Story points (relative):** 8 | **Depends on (keys):** F5-04\n**Standards (read before coding):** `06-remediation-export-and-siem-standards.md`, `08-vendor-research-cnapp-leaders.md`\n\n## Context\nGive Splunk customers CIM mapping and cloud searches without changing existing downloads, and make ticket sync safe on partial scans.\n\n## Scope\n- Keep `SavedSearches` and `Dashboard` outputs byte-identical (regression hash test on pre-change outputs!). Add `SavedCloudSearches` (`savedsearches-cloud.conf`, `enableSched = 0`) and `DashboardCloud` (`dashboard-cloud.xml` valid SimpleXML `<form version=\"1.1\">`) and `TA-kubehunt` bundle downloads (`props.conf`/`eventtypes.conf`/`tags.conf` mapping `sourcetype=\"kubehunt:finding\"` fields), using real `Record` JSON keys `cloud_provider`, `cloud_platform`, `cloud_region`, `cloud_scope_id`; wire download routes matching existing Splunk download route permission & `Content-Disposition` headers.\n- Ticket body cap <=24,000 runes (`utf8.ValidString` verified) with first 50 resources and `and N more` link built via `url.Values{\"q\": {query}}.Encode()`.\n- Jira transitions looked up dynamically by target status name via Jira transitions API (no hardcoded transition IDs); `test connection` verifies reopen transition available and fails fast with actionable message if workflow cannot reopen.\n- Reopen SAME ticket on finding recurrence via existing `tickets`/`ticket_findings` mapping (never create duplicate issues while ticket still open or reclosable); send Resolved/close ONLY on genuine `history` `EventResolved` — never on `not_assessed` scan, account deletion/un-enrollment, connection disable or rule delete.\n- Optional outbound polling ticket verification mode (no inbound webhooks): externally closed ticket triggers verification comment/status note and finding stays open until fresh scan verifies — config off by default (conservative).\n\n## Acceptance criteria\n- Original `SavedSearches`/`Dashboard` output hashes identical to baseline; new cloud `.conf` stanzas parse and XML validates and all `enableSched = 0`.\n- Ticket body <=24,000 runes with valid UTF-8 and encoded `q` URL; recurrence transitions same Jira issue key rather than creating new issue; `not_assessed` scan or account removal produces zero close/Resolved calls.\n\n## Required tests\n- Baseline byte-identical Splunk test + XML/stanza validation on new files.\n- Fake Jira/ServiceNow HTTP fixture tests for transitions, caps, recurrence and non-resolution.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F6-01",
+      "title": "[F6-01] Implement non-privileged outbound relay with typed work orders for private-only clusters",
+      "epic": "F6",
+      "milestone": "M4",
+      "labels": [
+        "post-v1",
+        "backend",
+        "security",
+        "cloud-scan"
+      ],
+      "story_points": 21,
+      "depends_on": [
+        "F5-04"
+      ],
+      "standards": [
+        "01-architecture-and-connection-models.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F6-01 -->\n**Epic:** F6 | **Story points (relative):** 21 | **Depends on (keys):** F5-04\n**Standards (read before coding):** `01-architecture-and-connection-models.md`\n\n## Context\nPOST-V1 ONLY (do not start before v1 M0–M3 shipped without explicit user approval): reach private-only clusters with zero inbound firewall ports and non-root in-cluster Deployment.\n\n## Scope\n- Add `kubehunt relay` subcommand and Helm chart under `deploy/charts/kubehunt-relay` (include chart packaging/lint in CI docs).\n- Relay Deployment 2 replicas with namespaced `Lease` Role in relay namespace only + `kubehunt-readonly` ClusterRole (`get,list` on exact 19 kinds — no Secrets, no `watch`); PodSecurityContext non-root, read-only rootfs, `allowPrivilegeEscalation: false`, `drop: [ALL]` caps, seccomp `RuntimeDefault` (passes PSA `restricted`!).\n- Use kubelet-rotated projected SA token (`BearerTokenFile` set and static `BearerToken` empty so client-go reloads rotated file).\n- Outbound-only HTTPS connection to hub (stdlib `net/http` long-poll `POST /relay/v1/poll` + chunk POSTs so zero heavy websocket dependencies); work orders typed enum ONLY `CollectInventory`, `CollectCloud`, `Ping` (strict JSON decode `DisallowUnknownFields` — NO URL/path/command fields). Relay reuses `readOnlyTransport` and read-only cloud client allowlist.\n- Upload zstd chunks (`klauspost/compress` already indirect — promote direct) with per-chunk SHA-256, sequence and total count; max 32 MiB uncompressed/chunk and 512 MiB total uncompressed per job (fail cleanly over cap without OOM); hub authenticates relays via mTLS or hashed per-relay tokens in DB with rate limits.\n- Hub reassembles verified chunks and evaluates via shared `app.Scanner` snapshot entry point (refactor `app.Scanner` to accept pre-collected `ClusterState` so rules/graph pipeline is 100% reused; `cloud_scan_contexts.source = 'relay'`).\n\n## Acceptance criteria\n- Malicious work order containing arbitrary K8s URL/path or unknown type rejected by relay with zero requests to fake K8s server; fake K8s server sees ONLY GET/HEAD on allowed 19 kinds.\n- Chunk SHA-256 mismatch or >512 MiB total rejected without marking scan succeeded and without resolving prior findings.\n- Helm-rendered manifests pass Pod Security `restricted` checks and non-root user with 2 replicas elects single active leader.\n\n## Required tests\n- End-to-end local test with in-process hub and fake K8s cluster proving relay-collected findings equal direct scanner findings.\n- Security negative tests for forged relay token, replayed sequence, hash mismatch and cap overflow.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F6-02",
+      "title": "[F6-02] Add opt-in ambient registry auth for headless ECR/GAR/ACR image scanning",
+      "epic": "F6",
+      "milestone": "M4",
+      "labels": [
+        "post-v1",
+        "backend",
+        "cloud-scan"
+      ],
+      "story_points": 8,
+      "depends_on": [
+        "F5-04"
+      ],
+      "standards": [
+        "02-cloud-auth-iam-and-discovery.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F6-02 -->\n**Epic:** F6 | **Story points (relative):** 8 | **Depends on (keys):** F5-04\n**Standards (read before coding):** `02-cloud-auth-iam-and-discovery.md`\n\n## Context\nPOST-V1: let `--images` pull private cloud registry layers headlessly via cloud token exchange — opt-in, never `imagePullSecrets`.\n\n## Scope\n- Extend `image.Source`/registry auth hook via `app.ScanImageSource` to mint ECR `GetAuthorizationToken` basic auth, GAR OAuth2 bearer token (`-docker.pkg.dev`), and ACR token exchange from `azidentity` in memory (never write `~/.docker/config.json` to disk).\n- `registryAuth` opt-in toggle per `CloudAccount` default OFF; separate optional IAM JSON statement for ECR pull permissions NOT added to default scanner policy.\n- Digest-dedup images BEFORE applying any optional per-repo cap (Prisma Aug 2026 lesson); stream layers without tar files on disk; never read `imagePullSecrets`.\n\n## Acceptance criteria\n- With `registryAuth` off zero cloud token calls made; with it on 3 tags resolving to 2 digests fetch 2 unique images and create zero files under test `HOME/.docker`.\n\n## Required tests\n- Fake `httptest` registry auth & streaming tests and digest-before-cap tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F6-03",
+      "title": "[F6-03] Spike and implement read-only Cosign signature verification with pinned issuer+subject",
+      "epic": "F6",
+      "milestone": "M4",
+      "labels": [
+        "post-v1",
+        "security",
+        "rules",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F0-05"
+      ],
+      "standards": [
+        "09-vendor-research-devsecops-and-opensource.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F6-03 -->\n**Epic:** F6 | **Story points (relative):** 13 | **Depends on (keys):** F0-05\n**Standards (read before coding):** `09-vendor-research-devsecops-and-opensource.md`\n\n## Context\nPOST-V1: verify image signatures read-only (no admission webhook) with strict trust pinning and hard separation of fetch errors from unsigned images.\n\n## Scope\n- SPIKE GATE FIRST: measure binary size impact of Sigstore verification libraries vs minimal DSSE/OCI+x509/Rekor verification with existing `go-containerregistry v0.22.1`. If budget (<+45MB total from `02`) exceeded, stop and report options to user before merging heavy modules.\n- Trust policy entries (`repositoryPattern`, `issuer` exact, `subject` exact or anchored `^...$` regex) AND-matched; verify signature on exact image digest, Fulcio cert chain/OIDC SAN+issuer extension, and Rekor inclusion timestamp within cert validity window (expired-now cert valid at signing time accepted).\n- Outcomes: `verified` (no finding), `unsigned` (no signature present -> finding), `signed_untrusted` (signature valid but identity not pinned -> High finding), `verification_error` (tampered/invalid signature -> High/Critical finding) vs `fetch_error`/`unknown` (registry network/auth failure -> `RuleCoverage.Unassessed` entry, ZERO finding and zero resolution of prior findings!). Primary OWASP **K04** (never K02:2025).\n\n## Acceptance criteria\n- Valid pinned issuer+subject passes; different subject or suffix-spoofed subject (`repo-evil`) fails as `signed_untrusted`; registry timeout on image marks `Unassessed` and emits no `unsigned` finding and leaves prior `unsigned` finding open.\n- Short-lived cert expired now but Rekor integratedTime within validity window verifies successfully.\n\n## Required tests\n- Crypto tests with generated test certs and Rekor fixtures.\n- Fetch-error vs unsigned classification and `Unassessed` non-resolution tests.\n- Binary size report.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    },
+    {
+      "key": "F6-04",
+      "title": "[F6-04] Add strict OpenVEX consumption, optional Gateway API exposure and NIST SP 800-190 pack",
+      "epic": "F6",
+      "milestone": "M4",
+      "labels": [
+        "post-v1",
+        "rules",
+        "backend",
+        "cloud-scan"
+      ],
+      "story_points": 13,
+      "depends_on": [
+        "F5-01"
+      ],
+      "standards": [
+        "09-vendor-research-devsecops-and-opensource.md"
+      ],
+      "body": "<!-- kubehunt-backlog-key: F6-04 -->\n**Epic:** F6 | **Story points (relative):** 13 | **Depends on (keys):** F5-01\n**Standards (read before coding):** `09-vendor-research-devsecops-and-opensource.md`\n\n## Context\nPOST-V1: auditable VEX consumption without over-suppression, CRD-optional Gateway API coverage and public-domain NIST 5-group framework.\n\n## Scope\n- OpenVEX parser/validator (`--vex` CLI and profile `vexFiles`): require doc metadata and canonical 4 statuses / 5 justifications for `not_affected` (or non-empty `impact_statement`); match exact package PURL ecosystem + name + **version** AND product/image digest scope; versionless PURLs rejected by default unless explicit `allowVersionlessVEX` opt-in warning flag; only `not_affected` suppresses (never `under_investigation`/`affected`/`fixed` mismatches). Never generate `not_affected` from non-observation.\n- Suppressed findings marked `muted` with VEX provenance note (document ID, author, justification, statement ID) preserved in DB and shown in VEX filter view; OCSF exports `status_id: 3` (`Suppressed`) via existing mapping.\n- Optional Gateway API reads (`gateways`, `httproutes` `get,list` in separate opt-in manifest — baseline ClusterRole unchanged): CRD API 404 -> `not_applicable` (not a blocking collection gap!); 200 + RBAC -> map external Gateway listeners -> HTTPRoutes -> Services into K06/reach extension rules.\n- Add `nist-800-190.json` framework (`id: \"nist-800-190\"`, `version` verified from PDF title page, 5 sections `3.1` Image, `3.2` Registry, `3.3` Orchestrator, `3.4` Container, `3.5` Host OS — 5 groups verified!) with original KubeHunt text and link to NIST PDF, no NIST logo/endorsement claims.\n\n## Acceptance criteria\n- VEX with wrong version, wrong digest, versionless PURL (default), or `under_investigation` status never suppresses finding; exact matching `not_affected` marks `muted` with audit provenance visible and preserved in DB.\n- Cluster without Gateway API CRDs (HTTP 404) gets zero blocking gaps from Gateway feature and `not_applicable` outcome.\n- NIST JSON passes strict loader tests with exact 5 sections and valid rule IDs.\n\n## Required tests\n- VEX matching and justification test matrix.\n- Gateway CRD 404/403/200 behavior tests.\n- NIST framework loader tests.\n\n## Out of scope / guardrails\nFollow non-negotiables in `docs/standards/cloud-kubernetes-scanning/00-README.md` and `pm/PM-CHARTER-AND-ROADMAP.md`: read-only Kubernetes transport (`GET`/`HEAD` outermost), zero write actions in scanner cloud IAM, never read Secret values, unassessed is never a pass, and `Merge != Resolved`. Do not merge PRs into `main` without maintainer approval."
+    }
+  ]
+}

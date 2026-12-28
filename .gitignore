@@ -3,7 +3,8 @@
 
 # Local engineering and architecture notes
 /AGENTS.md
-/docs/
+/docs/*
+!/docs/standards/
 
 # Local build outputs
 /bin/
