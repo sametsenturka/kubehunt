@@ -1,3 +1,6 @@
+/* Figtree, SIL Open Font License 1.1, see figtree-LICENSE.txt. Served from the program, never from another host. */
+@font-face { font-family: Figtree; font-style: normal; font-weight: 400 700; font-display: swap; src: url("figtree-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: Figtree; font-style: normal; font-weight: 400 700; font-display: swap; src: url("figtree-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 /* Tokens. Severity colors are fixed marks and always appear with their name. */
 :root {
   color-scheme: light;
@@ -52,7 +55,7 @@
   }
   :is(.sidebar, .table-wrap, .map-wrap, #canvas-scroll, .calendar, .case-board):focus-visible { mask: none; }
 }
-body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 Figtree, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
 h1 { font-size: 20px; line-height: 28px; font-weight: 600; }
 h2 { font-size: 14px; line-height: 20px; font-weight: 600; }
@@ -231,7 +234,7 @@ a.tile:hover { border-color: var(--accent); text-decoration: none; }
 
 /* Network map */
 .map-wrap { overflow-x: auto; margin-bottom: 16px; }
-.map { display: block; width: 100%; min-width: 720px; max-height: 560px; font: 12px system-ui, sans-serif; }
+.map { display: block; width: 100%; min-width: 720px; max-height: 560px; font: 12px Figtree, system-ui, sans-serif; }
 .map-line { fill: none; stroke: var(--control); stroke-width: 1.5; }
 .map-box { fill: var(--surface); stroke: var(--control); }
 .map-box.focus { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
