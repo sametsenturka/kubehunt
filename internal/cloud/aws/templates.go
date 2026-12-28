@@ -34,7 +34,7 @@ func ReadOnlyIAMPolicyJSON() string {
         "eks:ListInsights",
         "eks:DescribeInsight"
       ],
-      "Resource": "arn:aws:eks:*:*:cluster/*"
+      "Resource": ["arn:aws:eks:*:*:cluster/*", "arn:aws:eks:*:*:nodegroup/*", "arn:aws:eks:*:*:addon/*", "arn:aws:eks:*:*:access-entry/*", "arn:aws:eks:*:*:fargateprofile/*", "arn:aws:eks:*:*:podidentityassociation/*"]
     },
     {
       "Sid": "EKSAccountCatalogRead",
