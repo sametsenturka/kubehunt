@@ -193,12 +193,25 @@ func runCollectionTasks(ctx context.Context, tasks []collectionTask, concurrency
 type pageFetcher[T any] func(context.Context, metav1.ListOptions) ([]T, string, string, error)
 
 func listAll[T any](ctx context.Context, pageSize int64, fetch pageFetcher[T]) ([]T, string, error) {
+	if pageSize <= 0 || pageSize > defaultPageSize {
+		pageSize = defaultPageSize
+	}
 	var result []T
 	continueToken := ""
 	resourceVersion := ""
+	restarts := 0
 	for {
 		items, pageResourceVersion, nextToken, err := fetch(ctx, metav1.ListOptions{Limit: pageSize, Continue: continueToken})
 		if err != nil {
+			// Expired continue tokens return HTTP 410 Gone. Relist from the
+			// beginning (never keep half an old page set) up to 2 restarts.
+			if apierrors.IsGone(err) && continueToken != "" && restarts < 2 {
+				restarts++
+				result = nil
+				continueToken = ""
+				resourceVersion = ""
+				continue
+			}
 			return nil, "", err
 		}
 		if resourceVersion == "" {

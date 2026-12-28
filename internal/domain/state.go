@@ -29,6 +29,9 @@ type ClusterState struct {
 	// Gaps lists resource kinds that could not be collected. An empty resource
 	// list is only evidence of absence when its kind has no gap.
 	Gaps []CollectionGap
+	// Cloud is non-nil only when the scan ran with a cloud control-plane context.
+	// Cloud rules evaluate this snapshot and never call cloud APIs themselves.
+	Cloud *CloudState `json:"cloud,omitempty"`
 }
 
 type ClusterMetadata struct {

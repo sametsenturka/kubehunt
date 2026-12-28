@@ -205,6 +205,22 @@ func owasp(catalog []rules.Metadata) Framework {
 			})
 		}
 	}
+	// DomainCloud rules have no primary OWASP mapping. Keep OWASP sections purely
+	// OWASP-mapped and group them in their own section so every catalog rule is
+	// still represented in KubeHunt's complete built-in framework.
+	for _, rule := range catalog {
+		if rule.Domain != rules.DomainCloud {
+			continue
+		}
+		index := slices.IndexFunc(framework.Sections, func(section Section) bool { return section.ID == "CLOUD" })
+		if index < 0 {
+			index = len(framework.Sections)
+			framework.Sections = append(framework.Sections, Section{ID: "CLOUD", Title: "Cloud platform governance and context"})
+		}
+		framework.Sections[index].Controls = append(framework.Sections[index].Controls, Control{
+			ID: strings.TrimPrefix(rule.ID, "KSCAN-"), Title: rule.Title, Rules: []string{rule.ID},
+		})
+	}
 	slices.SortFunc(framework.Sections, func(left, right Section) int { return strings.Compare(left.ID, right.ID) })
 	for index := range framework.Sections {
 		section := &framework.Sections[index]

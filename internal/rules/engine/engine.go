@@ -84,6 +84,9 @@ func (engine *Engine) Coverage(state domain.ClusterState) []domain.CategoryCover
 	var order []string
 	for _, rule := range engine.rules {
 		metadata := rule.Metadata()
+		if !providerPlatformMatch(metadata, state) {
+			continue
+		}
 		status, reason := assess(metadata, state)
 		checked := 0
 		if status != domain.CoverageNotAssessed {
@@ -128,6 +131,47 @@ func (engine *Engine) Coverage(state domain.ClusterState) []domain.CategoryCover
 	return result
 }
 
+// CloudRules reports coverage of DomainCloud rules (which have no primary OWASP
+// mapping) applicable to the provider/platform of the scan.
+func (engine *Engine) CloudRules(state domain.ClusterState) []domain.RuleCoverage {
+	if engine == nil {
+		return nil
+	}
+	var result []domain.RuleCoverage
+	for _, rule := range engine.rules {
+		metadata := rule.Metadata()
+		if metadata.Domain != rules.DomainCloud || !providerPlatformMatch(metadata, state) {
+			continue
+		}
+		status, reason := assess(metadata, state)
+		checked := 0
+		if status != domain.CoverageNotAssessed {
+			checked = rule.Checked(state)
+		}
+		result = append(result, domain.RuleCoverage{
+			RuleID: metadata.ID, Title: metadata.Title, Severity: metadata.DefaultSeverity,
+			Status: status, Reason: reason, Checked: checked, CloudCategory: metadata.CloudCategory,
+			CrossNamespace: slices.Contains(metadata.RequiredCapabilities, domain.CapabilityRoleBindingsList),
+		})
+	}
+	return result
+}
+
+// providerPlatformMatch gates cloud rules on the scan's cloud provider and
+// platform, so non-cloud scans never list EKS rules as not_assessed.
+func providerPlatformMatch(metadata rules.Metadata, state domain.ClusterState) bool {
+	for _, capability := range metadata.RequiredCapabilities {
+		text := string(capability)
+		if strings.HasPrefix(text, "aws.eks.") && (state.Cloud == nil || state.Cloud.Provider != "aws" || state.Cloud.Platform != "eks") {
+			return false
+		}
+		if strings.HasPrefix(text, "aws.") && (state.Cloud == nil || state.Cloud.Provider != "aws") {
+			return false
+		}
+	}
+	return true
+}
+
 // categoryLimitations lists controls in each category that configuration
 // scanning cannot observe. A category with a limitation is never "evaluated".
 var categoryLimitations = map[string][]string{
@@ -157,6 +201,23 @@ var capabilityKinds = map[domain.CapabilityID][]domain.ResourceKind{
 	domain.CapabilityValidatingAdmissionPoliciesList:      {domain.KindValidatingAdmissionPolicies},
 	domain.CapabilityValidatingAdmissionBindingsList:      {domain.KindValidatingAdmissionPolicyBindings},
 	domain.CapabilityValidatingWebhookConfigurationsList:  {domain.KindValidatingWebhookConfigurations},
+	domain.CapabilityEKSClusterDescribe:                   {domain.KindEKSClusterSpec},
+	domain.CapabilityEKSNodegroupsDescribe:                {domain.KindEKSNodegroups},
+	domain.CapabilityEKSAddonsDescribe:                    {domain.KindEKSAddons},
+	domain.CapabilityEKSInsightsList:                      {domain.KindEKSInsights},
+	domain.CapabilityEKSClusterVersionsDescribe:           {domain.KindEKSClusterVersions},
+	domain.CapabilityEKSAccessEntriesDescribe:             {domain.KindEKSAccessEntries},
+	domain.CapabilityEC2SecurityGroupsDescribe:            {domain.KindEC2SecurityGroups},
+	domain.CapabilityEC2LaunchTemplatesDescribe:           {domain.KindEC2LaunchTemplates},
+	domain.CapabilityELBDescribe:                          {domain.KindCloudLoadBalancers},
+	domain.CapabilityIAMRoleRead:                          {domain.KindIAMRoles},
+	domain.CapabilityKMSDescribe:                          {domain.KindKMSKeys},
+}
+
+// partialCapabilities degrade coverage to partial rather than not_assessed
+// when their mapped kinds are missing.
+var partialCapabilities = map[domain.CapabilityID]bool{
+	domain.CapabilityWorkloadTemplatesList: true,
 }
 
 // assess decides whether a rule can run on the collected state. A missing
@@ -164,6 +225,9 @@ var capabilityKinds = map[domain.CapabilityID][]domain.ResourceKind{
 // or produce false positives. Workload templates are the exception: the
 // remaining workloads are still valid evidence, so the rule runs as partial.
 func assess(metadata rules.Metadata, state domain.ClusterState) (domain.CoverageStatus, string) {
+	if !providerPlatformMatch(metadata, state) {
+		return domain.CoverageNotAssessed, "cluster is not a matching cloud platform or cloud context was not collected"
+	}
 	if len(state.Gaps) == 0 {
 		return domain.CoverageEvaluated, ""
 	}
@@ -177,7 +241,7 @@ func assess(metadata rules.Metadata, state domain.ClusterState) (domain.Coverage
 			if _, missing := gaps[kind]; !missing {
 				continue
 			}
-			if capability == domain.CapabilityWorkloadTemplatesList {
+			if partialCapabilities[capability] {
 				degraded = append(degraded, string(kind))
 			} else {
 				blocking = append(blocking, string(kind))
@@ -232,10 +296,35 @@ func validateMetadata(metadata rules.Metadata) error {
 			return fmt.Errorf("rule %s has mapping with invalid type %q", metadata.ID, mapping.Type)
 		}
 	}
-	if primary != 1 {
-		return fmt.Errorf("rule %s must have exactly one primary OWASP mapping", metadata.ID)
+	for _, technique := range metadata.Techniques {
+		if technique == "" || strings.ContainsAny(technique, " \t\r\n") {
+			return fmt.Errorf("rule %s has an invalid technique ID %q", metadata.ID, technique)
+		}
+	}
+	switch metadata.Domain {
+	case "", rules.DomainOWASP:
+		if metadata.CloudCategory != "" {
+			return fmt.Errorf("rule %s sets cloudCategory without DomainCloud", metadata.ID)
+		}
+		if primary != 1 {
+			return fmt.Errorf("rule %s must have exactly one primary OWASP mapping", metadata.ID)
+		}
+	case rules.DomainCloud:
+		if !cloudCategories[metadata.CloudCategory] {
+			return fmt.Errorf("rule %s has invalid cloudCategory %q", metadata.ID, metadata.CloudCategory)
+		}
+		if primary != 0 {
+			return fmt.Errorf("rule %s DomainCloud rules must have no primary OWASP mapping", metadata.ID)
+		}
+	default:
+		return fmt.Errorf("rule %s has invalid domain %q", metadata.ID, metadata.Domain)
 	}
 	return nil
+}
+
+var cloudCategories = map[string]bool{
+	"network": true, "identity": true, "encryption": true, "secrets-encryption": true,
+	"logging": true, "lifecycle": true, "policy": true, "governance": true,
 }
 
 func applyMetadata(finding *domain.Finding, metadata rules.Metadata) {
@@ -251,6 +340,9 @@ func applyMetadata(finding *domain.Finding, metadata rules.Metadata) {
 		finding.Remediation = metadata.Remediation
 	}
 	finding.Namespace = finding.Resource.Namespace
+	if metadata.Domain == rules.DomainCloud {
+		finding.CloudCategory = metadata.CloudCategory
+	}
 	for _, mapping := range metadata.OWASPMappings {
 		if mapping.Type == rules.MappingPrimary {
 			finding.PrimaryOWASP = mapping.Category

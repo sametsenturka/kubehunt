@@ -47,7 +47,7 @@ type Changes map[string]Change
 var auditFields = []string{
 	"action", "assignee", "clusters", "color", "comment", "condition", "contexts", "count", "days", "description", "destination", "disabled", "disposition", "due_at", "enabled",
 	"endpoint", "expires_at", "expression", "filter", "format", "goal", "groups", "images", "interval", "kind", "model", "mode", "muted", "name", "namespaces", "order",
-	"priority", "query", "reason", "recipients", "resource", "retention_audit_days", "retention_measurement_days", "retention_snapshot_days",
+	"priority", "query", "reason", "recipients", "resource", "retention_audit_days", "retention_measurement_days", "retention_snapshot_days", "provider", "region",
 	"resolution", "role", "rule", "scope", "scopes", "severity", "status", "tags", "target", "teams", "timezone", "title", "trigger", "type", "until", "username", "version",
 }
 

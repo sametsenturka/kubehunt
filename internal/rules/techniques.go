@@ -70,6 +70,36 @@ var techniques = map[string][]string{
 
 	"KSCAN-K10-001": {"T1685"},
 	"KSCAN-K10-002": {"T1685"},
+
+	// EKS cloud control-plane rules. KSCAN-EKS-601 (ownership tags) and KSCAN-EKS-603 (hybrid auth context) have no fitting ATT&CK technique.
+	"KSCAN-EKS-101": {"T1133", "T1190"},
+	"KSCAN-EKS-102": {"T1133"},
+	"KSCAN-EKS-103": {"T1133"},
+	"KSCAN-EKS-104": {"T1078", "T1133"},
+	"KSCAN-EKS-105": {"T1046", "T1190"},
+	"KSCAN-EKS-106": {"T1190"},
+	"KSCAN-EKS-107": {"T1528", "T1552"},
+	"KSCAN-EKS-108": {"T1528", "T1552"},
+	"KSCAN-EKS-109": {"T1046", "T1190"},
+	"KSCAN-EKS-201": {"T1098", "T1528"},
+	"KSCAN-EKS-202": {"T1550.001"},
+	"KSCAN-EKS-203": {"T1098", "T1528"},
+	"KSCAN-EKS-204": {"T1098"},
+	"KSCAN-EKS-205": {"T1528"},
+	"KSCAN-EKS-206": {"T1078", "T1098.006"},
+	"KSCAN-EKS-210": {"T1078", "T1098.006"},
+	"KSCAN-EKS-211": {"T1078"},
+	"KSCAN-EKS-301": {"T1490", "T1552"},
+	"KSCAN-EKS-302": {"T1552"},
+	"KSCAN-EKS-303": {"T1552"},
+	"KSCAN-EKS-401": {"T1070", "T1685"},
+	"KSCAN-EKS-402": {"T1070", "T1685"},
+	"KSCAN-EKS-501": {"T1190"},
+	"KSCAN-EKS-502": {"T1190"},
+	"KSCAN-EKS-503": {"T1190"},
+	"KSCAN-EKS-504": {"T1190"},
+	"KSCAN-EKS-602": {"T1078"},
+	"KSCAN-EKS-604": {"T1098.006"},
 }
 
 // Techniques returns the MITRE ATT&CK techniques of a built-in rule, for its

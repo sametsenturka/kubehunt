@@ -138,6 +138,10 @@ func TestScopedPersonSeesOnlyTheirNamespace(t *testing.T) {
 		}
 		// The Navigator names this field, and one namespace is part of the word.
 		body = strings.ReplaceAll(body, `"platforms"`, "")
+		// Cloud platform is a fixed field label on FindingSchema, not a namespace name.
+		body = strings.ReplaceAll(body, "cloud_platform", "")
+		body = strings.ReplaceAll(body, "The managed platform of the cluster, such as eks.", "")
+		body = strings.ReplaceAll(body, "Cloud platform", "")
 		// The person typed these words, so the page can repeat them.
 		if parsed, err := url.Parse(path); err == nil {
 			for _, values := range parsed.Query() {

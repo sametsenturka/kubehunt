@@ -9,7 +9,7 @@ import (
 
 // A technique that MITRE renamed or removed must stop the build.
 func TestTechniquesAreInTheMatrix(t *testing.T) {
-	without := []string{"KSCAN-K01-010", "KSCAN-K01-011", "KSCAN-K01-014"}
+	without := []string{"KSCAN-K01-010", "KSCAN-K01-011", "KSCAN-K01-014", "KSCAN-EKS-601", "KSCAN-EKS-603"}
 	for _, rule := range Rules() {
 		metadata := rule.Metadata()
 		if (len(metadata.Techniques) == 0) != slices.Contains(without, metadata.ID) {

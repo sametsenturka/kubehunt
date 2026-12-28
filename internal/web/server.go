@@ -19,6 +19,8 @@ import (
 	"github.com/sametsenturka/kubehunt/internal/ai"
 	"github.com/sametsenturka/kubehunt/internal/app"
 	"github.com/sametsenturka/kubehunt/internal/auth"
+	"github.com/sametsenturka/kubehunt/internal/cloud"
+	kubeclient "github.com/sametsenturka/kubehunt/internal/kube/client"
 	"github.com/sametsenturka/kubehunt/internal/notify"
 	"github.com/sametsenturka/kubehunt/internal/schedule"
 	"github.com/sametsenturka/kubehunt/internal/store"
@@ -67,6 +69,15 @@ type Options struct {
 	OIDC                   auth.OIDCConfig
 	OIDCGroups             map[string]store.Role
 	DisablePasswordSignIns bool
+
+	// Multi-cloud scanning settings.
+	CloudSecretsDir    string
+	SecretsKey         string
+	CloudKMS           cloud.KMSWrapper
+	CloudControlPlanes map[string]app.CloudControlPlane
+	CloudCollectors    map[string]app.CloudCollector
+	CloudTokens        kubeclient.CloudTokenMinter
+	CloudAccountsYAML  []store.CloudAccount
 }
 
 // Cluster is one cluster that the console scans.
@@ -151,6 +162,9 @@ func (server *Server) run(parent context.Context, options Options) (err error) {
 		return err
 	}
 	if err := console.configure(server.Scanner, options); err != nil {
+		return err
+	}
+	if err := console.configureCloud(options, server.Scanner); err != nil {
 		return err
 	}
 	if options.SignIn {

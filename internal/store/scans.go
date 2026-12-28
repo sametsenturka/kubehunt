@@ -140,8 +140,8 @@ func (tx *Tx) SaveCluster(uid, fallback string, metadata domain.ClusterMetadata)
 	case uid == "":
 		id = fallback
 	}
-	return id, tx.exec(`INSERT INTO clusters (id, name, context, server, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, context = excluded.context, server = excluded.server, last_seen = excluded.last_seen`,
-		id, name, metadata.Context, metadata.Server, millis(tx.Now), millis(tx.Now))
+	return id, tx.exec(`INSERT INTO clusters (id, name, context, server, first_seen, last_seen, kube_system_uid) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, context = excluded.context, server = excluded.server, last_seen = excluded.last_seen, kube_system_uid = CASE WHEN excluded.kube_system_uid != '' THEN excluded.kube_system_uid ELSE clusters.kube_system_uid END`,
+		id, name, metadata.Context, metadata.Server, millis(tx.Now), millis(tx.Now), uid)
 }
 
 const clusterQuery = `SELECT id, name, context, server, first_seen, last_seen FROM clusters ORDER BY name, id`

@@ -58,4 +58,5 @@
   <symbol id="teams" viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.5 13c.3-2.600 2-3.900 4.500-3.900s4.200 1.300 4.500 3.900M10.500 3.300a2.200 2.200 0 010 4.300M12 9.500c1.500.500 2.300 1.700 2.500 3.500"/></symbol>
   <symbol id="ownership" viewBox="0 0 16 16"><path d="M2.500 2.500h5l6 6-5 5-6-6zM5.300 5.300v.1"/></symbol>
   <symbol id="asset-risk" viewBox="0 0 16 16"><path d="M2 13a6.5 6.5 0 1 1 12 0M8 10.5l3-4.5M8 11.5v.1"/></symbol>
+  <symbol id="clouds" viewBox="0 0 16 16"><path d="M4.2 12.2h7.3a2.3 2.3 0 0 0 .3-4.6A3.6 3.6 0 0 0 4.9 6.6 2.8 2.8 0 0 0 4.2 12.2z"/></symbol>
 </svg>
