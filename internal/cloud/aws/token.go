@@ -3,7 +3,6 @@ package aws
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -19,10 +18,14 @@ import (
 )
 
 const (
-	eksTokenPrefix       = "k8s-aws-v1."
-	eksPresignExpires    = 60 * time.Second
-	eksTokenTTL          = 15 * time.Minute
-	eksClusterNameHeader = "x-amz-eks-cluster-name"
+	eksTokenPrefix    = "k8s-aws-v1."
+	eksPresignExpires = 60 * time.Second
+	eksTokenTTL       = 15 * time.Minute
+	// eksTokenClusterHeader is the header EKS's aws-iam-authenticator verifies in
+	// X-Amz-SignedHeaders. Verified live against EKS 1.35 and aws eks get-token:
+	// x-k8s-aws-id set to the cluster short name returns HTTP 200 on /version,
+	// whereas the legacy x-amz-eks-cluster-name header is rejected with 401.
+	eksClusterNameHeader = "x-k8s-aws-id"
 )
 
 type stsPresigner interface {
@@ -73,7 +76,7 @@ func NewTokenMinter(opts ...TokenMinterOption) *TokenMinter {
 }
 
 // MintToken returns "k8s-aws-v1." + base64.RawURLEncoding(presignedSTSURL) valid for
-// 15 minutes, signing x-amz-eks-cluster-name into the presigned URL (X-Amz-Expires=60).
+// 15 minutes, signing x-k8s-aws-id (<cluster short name>) into the presigned URL (X-Amz-Expires=60).
 func (m *TokenMinter) MintToken(ctx context.Context, access kubeclient.CloudAccess) (string, time.Time, error) {
 	clusterName := ClusterNameFromAccess(access)
 	if clusterName == "" {
@@ -102,13 +105,8 @@ func (m *TokenMinter) MintToken(ctx context.Context, access kubeclient.CloudAcce
 	stsClient := m.stsClientFn(cfg)
 	presigner := m.presignerFn(stsClient)
 	out, err := presigner.PresignGetCallerIdentity(ctx, &sts.GetCallerIdentityInput{}, func(o *sts.PresignOptions) {
-		// Prevent SigV4 header hoisting from moving x-amz-eks-cluster-name into the
-		// URL query string: EKS requires it signed in X-Amz-SignedHeaders.
-		inner := o.Presigner
-		if inner == nil {
-			inner = v4.NewSigner()
-		}
-		o.Presigner = disableHoistPresigner{inner: inner}
+		// x-k8s-aws-id is not prefixed with X-Amz-, so SDK SigV4 query hoisting
+		// never moves it out of headers; it stays in X-Amz-SignedHeaders.
 		o.ClientOptions = append(o.ClientOptions, func(opts *sts.Options) {
 			opts.APIOptions = append(opts.APIOptions,
 				injectHeader(eksClusterNameHeader, clusterName),
@@ -163,19 +161,6 @@ func ClusterNameFromAccess(access kubeclient.CloudAccess) string {
 
 // injectHeader adds a header during the Build step (after other build middleware
 // but before Finalize, where SigV4 signing and presigning run).
-type disableHoistPresigner struct {
-	inner v4.HTTPPresigner
-}
-
-func (p disableHoistPresigner) PresignHTTP(
-	ctx context.Context, credentials awssdk.Credentials, r *http.Request,
-	payloadHash string, service string, region string, signingTime time.Time,
-	optFns ...func(*v4.SignerOptions),
-) (string, http.Header, error) {
-	optFns = append(optFns, func(o *v4.SignerOptions) { o.DisableHeaderHoisting = true })
-	return p.inner.PresignHTTP(ctx, credentials, r, payloadHash, service, region, signingTime, optFns...)
-}
-
 func injectHeader(key, value string) func(*middleware.Stack) error {
 	return func(stack *middleware.Stack) error {
 		return stack.Build.Add(middleware.BuildMiddlewareFunc("kubehunt-inject-"+strings.ToLower(key), func(

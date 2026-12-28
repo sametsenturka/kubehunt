@@ -59,8 +59,11 @@ func TestTokenMinterPresignFormat(t *testing.T) {
 		t.Fatalf("X-Amz-Expires = %q, want 60 (url: %s)", got, u.Redacted())
 	}
 	signedHeaders := strings.ToLower(u.Query().Get("X-Amz-SignedHeaders"))
-	if !strings.Contains(signedHeaders, "x-amz-eks-cluster-name") {
-		t.Fatalf("x-amz-eks-cluster-name not in X-Amz-SignedHeaders (%q)", signedHeaders)
+	if !strings.Contains(signedHeaders, "x-k8s-aws-id") {
+		t.Fatalf("x-k8s-aws-id not in X-Amz-SignedHeaders (%q)", signedHeaders)
+	}
+	if strings.Contains(signedHeaders, "x-amz-eks-cluster-name") {
+		t.Fatalf("legacy x-amz-eks-cluster-name must not replace x-k8s-aws-id (%q)", signedHeaders)
 	}
 	if u.Query().Get("X-Amz-Signature") == "" {
 		t.Fatal("missing X-Amz-Signature")
