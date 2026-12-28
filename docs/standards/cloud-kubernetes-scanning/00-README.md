@@ -32,6 +32,7 @@ Each file is normative for its topic. When a rule in these files conflicts with 
 | `04-cloud-rules-and-compliance-standards.md` | Rule engine integration, capability-to-gap mapping, OWASP mapping, `postureKey` stability, EKS/GKE/AKS rule catalogs, CIS per-distro frameworks, external evidence | `internal/domain`, `internal/rules`, `internal/compliance` |
 | `05-data-model-api-and-orchestration.md` | SQLite migration `0014`, tables & indexes, REST API v1 endpoints, CLI and `--config` YAML, preflight probes, orchestration, rate limits, partial-scan semantics, audit ingestion | `internal/store`, `internal/web`, `internal/cli`, `internal/schedule` |
 | `06-remediation-export-and-siem-standards.md` | Remediation snippet standards (kubectl/CLI/Terraform), SARIF, OCSF 1.10, Splunk/Datadog/Elastic/Jira/ServiceNow/GitHub export via `internal/connect`, query fields | `internal/report`, `internal/connect`, `internal/query` |
+| `appendix-iam-and-rbac-manifests.md` | Copy-paste IAM policies, ClusterRole YAML, Terraform modules, gcloud/AWS CLI/az CLI onboarding commands and preflight references | `02`, `03`, `internal/cloud/templates/` (planned) |
 
 ### Part 2 — Deep vendor research (most heavily researched part)
 
@@ -59,22 +60,27 @@ Every research file ends with a "What KubeHunt adopts / rejects" decision table 
 | --- | --- |
 | `pm/PM-CHARTER-AND-ROADMAP.md` | Product charter, epics & user stories with Given/When/Then acceptance criteria, effort estimates, dependency graph, risk register, release gates, definition of done, KPIs |
 | `pm/PM-EXECUTION-PROMPT.md` | Ready-to-paste master PM prompt plus per-epic implementation prompts for coding agents, and EC2 verification commands |
-| `pm/backlog.json` | Machine-readable epics and GitHub issues with labels, milestones, bodies, and acceptance criteria; ready to push to `sametsenturka/kubehunt` when implementation is approved |
+| `pm/backlog.json` | Machine-readable epics and GitHub issues (35 stories in topological order) with labels, milestones, bodies, and acceptance criteria |
+| `pm/create-github-issues.py` | Safe dry-run-by-default script to create milestones, labels and issues idempotently on GitHub (`--dry-run` default; `--apply` to write) |
 
 ---
 
 ## 3. Verified environment & access facts (2026-12-28)
 
-- **GitHub repository `sametsenturka/kubehunt`:** accessible. HTTPS `git fetch`/`git ls-remote` work. GitHub REST API authenticated via the user's git credential manager token (`GET /repos/sametsenturka/kubehunt`) succeeds: 0 open PRs, 0 open issues at verification time. Recent merges on `main`: #1–#15 (`b010c15 Show the console in the README (#15)`).
+> **Privacy note:** This repository (`sametsenturka/kubehunt`) is **public**. Real cloud account numbers, EC2 instance IDs, security group IDs, private IP addresses, and local Windows user paths are deliberately **not** written into these files. Where an example account ID appears (`123456789012`), it is AWS's standard documentation placeholder. Real deployment identifiers live in your private local config, deployment environment variables (`KUBEHUNT_DEMO_INSTANCE_ID`, `KUBEHUNT_DEMO_REGION`), or local Claude memory — never commit them to repo docs.
+
+- **GitHub repository `sametsenturka/kubehunt` (public):** accessible via `git` over HTTPS and the GitHub REST API (authenticated via git credential helper without materializing tokens into shell variables). Verified on 2026-12-28: 0 open PRs and 0 open issues at check time; merges #1–#15 on `main`.
   - Note: `gh` CLI is **not installed on PATH** on this Windows workstation. Use `git` plus the GitHub REST API (`https://api.github.com`) or install GitHub CLI if preferred.
-  - The local clone at `C:\Users\samet\Projects\kubehunt-preview` is checked out on `claude/project-thread-au3ty3` and has untracked local files (`ec2-setup.sh`, tunnel logs). Do **not** build this feature on that checkout directly; use a dedicated git worktree or clean clone branched from `origin/main`.
-  - `C:\Users\samet\GolandProjects\kubehunt` and `C:\Users\samet\Documents\ChatGPT\kubehunt` are **not** the upstream repo (the former falls inside a parent `File-I/O` git repo; the latter is a sandbox-owned folder). The canonical clone is `C:\Users\samet\Projects\kubehunt-preview` (`origin` = `https://github.com/sametsenturka/kubehunt.git`).
-- **EC2 demo server:** instance `i-06ee51715410638bc` (`c7i-flex.large`, `eu-north-1a`, private IP `172.31.30.71`, state `running`), region `eu-north-1` (account `864336760739`).
-  - SSM agent is `Online` (`PingStatus: Online`, agent `3.3.5828.0`).
-  - SSM `AWS-RunShellScript` verified working: `kubehunt.service` is `active (running)` on loopback port `8080` (`curl http://127.0.0.1:8080/` returned **HTTP 200**). The instance runs k3s `v1.35.12+k3s1` (`Ready` node) with `Kubeconfig` at `/var/lib/kubehunt/kubeconfig` and data in `/var/lib/kubehunt/data`.
-  - Binary: `/usr/local/bin/kubehunt`; previous binary `/usr/local/bin/kubehunt.previous`. Pre-upgrade data backups follow `/var/lib/kubehunt/data-backup-before-<shortsha>`.
-  - SSM `start-session` interactive port-forwarding requires interactive session privileges; if an automated session is policy-blocked, verify via `AWS-RunShellScript` + `curl http://127.0.0.1:8080/...` over SSM (no new inbound security-group rules — the dashboard has no public exposure by design).
-  - AWS profile defaults: `~/.aws/config` already sets region `eu-north-1`. Other profiles/accounts in `eu-central-1` may be denied by an org SCP — always pass `--region eu-north-1` for this demo account.
+  - `pm/create-github-issues.py` obtains a token in-process via `git credential fill` (or `GITHUB_TOKEN` env var) without printing it, and runs dry-run unless `--apply` is given.
+  - Work in a clean worktree or clean clone branched from `origin/main`. The pre-existing local checkout `kubehunt-preview` on branch `claude/project-thread-au3ty3` has untracked local files (`ec2-setup.sh`, tunnel logs) — leave that working tree untouched.
+  - During research, commit `1da74cc` on `main` uploaded earlier draft copies of `00`–`06` and `10` into `internal/app/`. Canonical, revised standards are in **`docs/standards/cloud-kubernetes-scanning/`** (this directory); the standards PR moves those draft `.md` files out of `internal/app/` (leaving all Go source files in `internal/app/` untouched) so drafts are never mistaken for live code or canonical docs.
+
+- **EC2 demo server:** runs k3s (`v1.35.12+k3s1`), systemd unit `kubehunt` on **loopback `127.0.0.1:8080`** (`/healthz` is public and `/` returned HTTP 200 when checked via SSM Run Command). Reach dashboard only via SSM port-forward to loopback — **never open inbound security-group rules**.
+  - Region is `eu-north-1` — always pass `--region eu-north-1` to AWS CLI (other regions like `eu-central-1` can be blocked by an org SCP in this account).
+  - Binary lives at `/usr/local/bin/kubehunt` (previous binary `/usr/local/bin/kubehunt.previous`), data in `/var/lib/kubehunt/data`, kubeconfig at `/var/lib/kubehunt/kubeconfig`.
+  - Amazon Linux Go environment defaults to `GOSUMDB=off` and `GOTOOLCHAIN=local` — override inside build subshells only (`CGO_ENABLED=0 GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org,direct GOTOOLCHAIN=auto`).
+  - Standing user approval covers **KubeHunt binary updates on that demo instance only** (not IAM changes, security group rules, or other AWS resources). Safe update procedure with backup, `.previous` binary and automatic rollback is specified in `pm/PM-EXECUTION-PROMPT.md` §4.
+  - Auto-mode permission note: interactive `start-session` port-forwarding and some SSM Run Command calls can be blocked by local auto-mode safety classifiers (`Sensitive Remote Exec` / `Production Reads`). Never bypass classifier denials with obfuscation — ask the user to approve or run them.
 
 ---
 
