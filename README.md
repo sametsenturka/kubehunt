@@ -1304,7 +1304,13 @@ For an EKS cluster, KubeHunt also reads the settings in AWS. The names in the pi
 
 <a href=".github/diagrams/eks-scan.png"><img alt="Seven steps of an EKS scan, from the AWS identity to the saved result, with the AWS services that each step reads" src=".github/diagrams/eks-scan.png"></a>
 
-The sources of both diagrams are in [`.github/diagrams`](.github/diagrams). Open the `.drawio` files with [draw.io](https://app.diagrams.net) to change them.
+### Example deployment on AWS
+
+KubeHunt runs on one EC2 instance without inbound rules. You open the console through an AWS Systems Manager tunnel, and it scans a local k3s cluster and an EKS cluster. The EKS cluster runs [Kubernetes Goat](https://github.com/madhuakula/kubernetes-goat), which is vulnerable on purpose.
+
+<a href=".github/diagrams/aws-environment.png"><img alt="A browser reaches KubeHunt on EC2 through Systems Manager, and KubeHunt reads a k3s cluster and an EKS cluster" src=".github/diagrams/aws-environment.png"></a>
+
+The sources of the diagrams are in [`.github/diagrams`](.github/diagrams). Open the `.drawio` files with [draw.io](https://app.diagrams.net) to change them.
 
 ## OWASP coverage and project status
 
