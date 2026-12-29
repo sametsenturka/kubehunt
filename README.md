@@ -1271,14 +1271,18 @@ Kubernetes resource names, labels, annotations, user names, group names, and ser
 
 ## Architecture
 
+<a href=".github/diagrams/application-architecture.png"><img alt="Data sources feed the scan pipeline and the signals, both are saved in the SQLite history, and the console, alerts, connections, assistant, and MCP server read from it" src=".github/diagrams/application-architecture.png"></a>
+
+The steps of a scan, in order:
+
 ```text
 CLI
   -> kubeconfig + guarded client-go client
   -> Kubernetes collectors
   -> normalized ClusterState
   -> deterministic K01-K10 rule engine and coverage
-  -> rules of the organization in CEL
   -> relationship graph and attack-path correlator
+  -> rules of the organization in CEL
   -> network reachability graph
   -> optional image and source code scanners
   -> risk score and ML insights
@@ -1293,6 +1297,14 @@ The main boundaries are kept separate:
 - The graph models resource and identity relationships.
 - Correlation emits ordinary findings supported by graph evidence.
 - Reporting formats already-computed results and never queries the cluster.
+
+### Scan of an EKS cluster
+
+For an EKS cluster, KubeHunt also reads the settings in AWS. The names in the picture are from an example cluster.
+
+<a href=".github/diagrams/eks-scan.png"><img alt="Seven steps of an EKS scan, from the AWS identity to the saved result, with the AWS services that each step reads" src=".github/diagrams/eks-scan.png"></a>
+
+The sources of both diagrams are in [`.github/diagrams`](.github/diagrams). Open the `.drawio` files with [draw.io](https://app.diagrams.net) to change them.
 
 ## OWASP coverage and project status
 
